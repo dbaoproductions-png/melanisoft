@@ -141,10 +141,20 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
       ["L'Arièjo",'FRAD009_2PER13_19210710',4]
     ]}
   ]};
+  assert.match(api.wrongSourceDiagnostic(unrelated,'gallica'),
+    /ressemble à un récolement prestataire/);
+  assert.match(api.wrongSourceDiagnostic(unrelated,'gallica'),
+    /zone « État Gallica »/);
+  assert.equal(api.wrongSourceDiagnostic(workbookAriege,'gallica'),'');
+  assert.match(api.wrongSourceDiagnostic(workbookAriege,'reco'),
+    /ressemble à un état Gallica/);
   assert.throws(()=>api.chooseGallicaSheetForReco(unrelated,recoAriejo,0,false),
-    /ne contient aucune feuille reconnue comme état Gallica/);
-  assert.throws(()=>api.chooseGallicaSheetForReco(unrelated,recoAriejo,0,false),
+    /Placez-le dans « Récolement prestataire »/);
+  const unknown={name:'inconnu.xlsx',sheets:[{name:'Données',rows:[['Colonne 1','Colonne 2']]}]};
+  assert.equal(api.wrongSourceDiagnostic(unknown,'gallica'),'');
+  assert.throws(()=>api.chooseGallicaSheetForReco(unknown,recoAriejo,0,false),
     /Date édition \(DOC181\)/);
+  assert.match(html,/sourceIssue\?'status-line error'/);
 
   const provider = api.parseProviderRef('FRB315556101_P015_1910_1_19100102-19100103.pdf');
   assert.equal(provider.dateKey, '19100102-19100103');
