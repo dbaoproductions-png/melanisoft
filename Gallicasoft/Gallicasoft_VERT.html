@@ -637,6 +637,28 @@
     }
     return {headerScore:header.score,matchedCotes};
   }
+  // Détecter un récolement déposé dans la zone "État Gallica", sans
+  // supposer qu'un classeur sans en-tête BnF est automatiquement un récolement.
+  function wrongSourceDiagnostic(workbook,expectedKind){
+    if(!workbook?.sheets?.length)return '';
+    const gallicaLike=workbook.sheets.some(sheet=>findHeaderRow(sheet.rows,'gallica').score>=10);
+    const recoLike=workbook.sheets.some(sheet=>{
+      const headers=sheet.rows.slice(0,15);
+      const headerStrength=Math.max(0,...headers.map(row=>rowHeaderScore(row,'reco')));
+      return headerStrength>=6&&compactRecoMatches(sheet.rows)>=1;
+    });
+    if(expectedKind==='gallica'&&!gallicaLike&&recoLike){
+      return 'Le fichier « '+(workbook.name||'')+
+        ' » ressemble à un récolement prestataire, mais a été chargé dans la zone « État Gallica ». '+
+        'Placez-le dans « Récolement prestataire » et sélectionnez le fichier de synthèse BnF dans « État Gallica ».';
+    }
+    if(expectedKind==='reco'&&gallicaLike&&!recoLike){
+      return 'Le fichier « '+(workbook.name||'')+
+        ' » ressemble à un état Gallica de la BnF, mais a été chargé dans la zone « Récolement prestataire ». '+
+        'Placez-le dans « État Gallica » et sélectionnez le récolement dans « Récolement prestataire ».';
+    }
+    return '';
+  }
   function chooseGallicaSheetForReco(workbook,reco,selectedIndex,manuallySelected=false){
     if(!workbook||!Array.isArray(workbook.sheets)||!workbook.sheets.length)
       throw new Error('Aucun classeur d’état Gallica n’est chargé.');
@@ -644,6 +666,8 @@
       index,sheet,...gallicaSheetScore(sheet,reco)
     })).filter(item=>item.headerScore>=10);
     if(!candidates.length){
+      const wrongSource=wrongSourceDiagnostic(workbook,'gallica');
+      if(wrongSource)throw new Error(wrongSource);
       const names=workbook.sheets.map(sheet=>'« '+sheet.name+' »').join(', ');
       throw new Error('Le fichier « '+(workbook.name||'état Gallica')+
         ' » ne contient aucune feuille reconnue comme état Gallica. Feuilles : '+names+
@@ -1233,8 +1257,9 @@
       const workbook=await readWorkbookFile(file);
       appState[kind+'Workbook']=workbook;
       populateSheetSelect(kind,workbook);
-      status.className='status-line ok';
-      status.textContent=`${file.name} : ${workbook.sheets.length} feuille(s) détectée(s). Vérifiez la feuille proposée.`;
+      const sourceIssue=wrongSourceDiagnostic(workbook,kind==='gallica'?'gallica':'reco');
+      status.className=sourceIssue?'status-line error':'status-line ok';
+      status.textContent=sourceIssue||`${file.name} : ${workbook.sheets.length} feuille(s) détectée(s). Vérifiez la feuille proposée.`;
       setProgress(100,'Fichier chargé.');
       hideProgress();
     }catch(error){
@@ -1493,6 +1518,8 @@
       $('analyze').disabled=true;
       setProgress(10,'Lecture des feuilles sélectionnées…');
       await new Promise(resolve=>setTimeout(resolve,0));
+      const recoWarning=wrongSourceDiagnostic(appState.recoWorkbook,'reco');
+      if(recoWarning)throw new Error(recoWarning);
       const reco=parseRecoSheet(selectedSheet('reco'));
       setProgress(40,`${reco.entries.length} références prestataire reconnues…`);
       await new Promise(resolve=>setTimeout(resolve,0));
@@ -1545,7 +1572,7 @@
 
   globalThis.__GallicasoftTest={
     parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,
-    gallicaSheetScore,chooseGallicaSheetForReco,compareData,
+    gallicaSheetScore,chooseGallicaSheetForReco,wrongSourceDiagnostic,compareData,
     detectSheetIndex,readWorkbookFile,buildResultsWorkbook,createManualSample,
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries
   };
