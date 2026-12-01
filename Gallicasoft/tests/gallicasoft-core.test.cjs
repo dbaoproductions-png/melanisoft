@@ -100,6 +100,52 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(api.parseGallicaDate('02/01/1910-03/01/1910'), '19100102-19100103');
   assert.equal(api.parseGallicaDate('31/02/1910'), '');
 
+  // Régression "synthese_inte23_ariege.xlsx" : les cinq onglets Gallica
+  // ont exactement les mêmes en-têtes BnF. Le premier "ax thermal" ne doit
+  // pas supplanter l'onglet "l'ariejo" attendu pour la cote 2PER13.
+  const sourceHeaders=[
+    'Id doc num (LIV02)','=> Origine collection (DOC111)',
+    'Identifiant pérenne du doc source (DOC121)','==> Cote original (DOC130)',
+    'Titre (DOC160)','Auteur (DOC170)','Date édition (DOC181)',
+    'Tomaisons 123 (LIV240)','==> Décision doc num (LIV250)',
+    'Nb doc num livrés (LIV260)','Nb doc num validés (LIV270)',
+    'Nb pages livrées (LIV280)','Nb pages valides (LIV290)','Url gallica (LIV360)'
+  ];
+  const stateRow=(cote,title,id)=>[
+    id,'Archives départementales de l’Ariège','ark:/12148/cb000000000',
+    cote,title,'','1921/07/10','Année 1 Numéro 1','AdmissionPartielle',
+    1,1,4,4,'https://gallica.bnf.fr/ark:/12148/example'
+  ];
+  const workbookAriege={name:'synthese_inte23_ariege.xlsx',sheets:[
+    {name:'ax thermal',rows:[sourceHeaders,stateRow('2PER31','Ax-thermal',101)]},
+    {name:'etoile',rows:[sourceHeaders,stateRow('2PER57','L’Étoile',102)]},
+    {name:"l'ariejo",rows:[sourceHeaders,stateRow('2PER13',"L'Arièjo",103)]},
+    {name:'croix du saint gironnais',rows:[sourceHeaders,stateRow('2PER47','La Croix',104)]},
+    {name:"croix de l'Ariege",rows:[sourceHeaders,stateRow('2PER49','La Croix',105)]},
+  ]};
+  const recoAriejo={entries:[
+    {cote:'2PER13',collectionKey:'2per13',title:"L'Arièjo",dateKey:'19210710',pages:4}
+  ]};
+  assert.equal(api.detectSheetIndex(workbookAriege,'gallica'),0); // défaut historique
+  assert.equal(api.gallicaSheetScore(workbookAriege.sheets[2],recoAriejo).headerScore,20);
+  assert.equal(api.gallicaSheetScore(workbookAriege.sheets[2],recoAriejo).matchedCotes,1);
+  const preferred=api.chooseGallicaSheetForReco(workbookAriege,recoAriejo,0,false);
+  assert.equal(preferred.sheet.name,"l'ariejo");
+  assert.equal(preferred.index,2);
+  assert.equal(api.parseGallicaSheet(preferred.sheet,true).entries.length,1);
+  assert.equal(api.chooseGallicaSheetForReco(workbookAriege,recoAriejo,0,true).index,0,
+    'Un choix valide fait explicitement par le contrôleur doit rester prioritaire');
+  const unrelated={name:'REC23_OLL_AD09_LIVRAISON.xlsx',sheets:[
+    {name:'Fichier de récolement',rows:[
+      ["Titre du périodique","Répertoire","Nb de fichiers produits"],
+      ["L'Arièjo",'FRAD009_2PER13_19210710',4]
+    ]}
+  ]};
+  assert.throws(()=>api.chooseGallicaSheetForReco(unrelated,recoAriejo,0,false),
+    /ne contient aucune feuille reconnue comme état Gallica/);
+  assert.throws(()=>api.chooseGallicaSheetForReco(unrelated,recoAriejo,0,false),
+    /Date édition \(DOC181\)/);
+
   const provider = api.parseProviderRef('FRB315556101_P015_1910_1_19100102-19100103.pdf');
   assert.equal(provider.dateKey, '19100102-19100103');
   assert.equal(provider.cote, 'P015');
