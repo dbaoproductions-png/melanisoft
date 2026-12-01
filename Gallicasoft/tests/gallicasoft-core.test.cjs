@@ -232,6 +232,51 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(uncertain.unmatchedState.length,2);
   assert.equal(api.gallicaDateSpan('19380231-19380331'),null);
 
+  // Régression de volume : 112 unités attendues / 111 Gallica /
+  // 555 pages des deux côtés, avec exactement deux rapprochements à revoir.
+  // Cas entièrement généré, distinct du récolement du contrôleur.
+  function syntheticMonth(i,endOfMonth=false){
+    const d=endOfMonth?new Date(Date.UTC(2010,i+1,0)):new Date(Date.UTC(2010,i,1));
+    return ''+d.getUTCFullYear()+String(d.getUTCMonth()+1).padStart(2,'0')+
+      String(d.getUTCDate()).padStart(2,'0');
+  }
+  const manyExpected=[],manyGallica=[];
+  for(let i=0;i<109;i++){
+    const date=syntheticMonth(i),pages=i<5?4:5;
+    manyExpected.push(pItem(date,pages,i+2));
+    manyGallica.push(stateItem(i>=40?date+'-'+syntheticMonth(i,true):date,pages,i+1));
+  }
+  manyExpected.push(pItem('20190301',5,200),pItem('20190401',2,201),pItem('20190415',8,202));
+  manyGallica.push(stateItem('20190228-20190331',5,110));
+  manyGallica.push(stateItem('20190401-20190430',10,111));
+  const large=api.compareData(
+    {entries:manyExpected,diagnostics:{sheetName:'Récolement généré'}},
+    {entries:manyGallica,diagnostics:{sheetName:'Gallica généré'},excluded:0}
+  );
+  assert.equal(large.summary.expectedCount,112);
+  assert.equal(large.summary.integratedCount,111);
+  assert.equal(large.summary.expectedPages,555);
+  assert.equal(large.summary.validPages,555);
+  assert.equal(large.summary.periodMatchedCount,70);
+  assert.equal(large.summary.groupedCount,1);
+  assert.equal(large.summary.dateOffsetCount,1);
+  assert.equal(large.summary.missingCount,0);
+  assert.equal(large.summary.unexpectedCount,0);
+  assert.equal(large.summary.pageMismatchCount,0);
+  assert.equal(large.summary.regularityBreakCount,0);
+  assert.equal(large.anomalies.filter(a=>a.type==='REGROUPEMENT_A_VERIFIER').length,1);
+  assert.equal(large.anomalies.filter(a=>a.type==='DEBUT_PLAGE_A_VERIFIER').length,1);
+  // Plusieurs fascicules le même jour : ne pas masquer l'alerte métier.
+  const sameDate=api.compareData(
+    {entries:[pItem('19400101',4,1),pItem('19400101',8,2)],diagnostics:{sheetName:'r'}},
+    {entries:[stateItem('19400101',8,31),stateItem('19400101',4,32)],
+      diagnostics:{sheetName:'g'},excluded:0}
+  );
+  assert.equal(sameDate.summary.missingCount,0);
+  assert.equal(sameDate.summary.unexpectedCount,0);
+  assert.equal(sameDate.summary.pageMismatchCount,0);
+  assert.ok(sameDate.anomalies.some(a=>a.type==='DATE_MULTIPLE'));
+
   const provider = api.parseProviderRef('FRB315556101_P015_1910_1_19100102-19100103.pdf');
   assert.equal(provider.dateKey, '19100102-19100103');
   assert.equal(provider.cote, 'P015');
