@@ -65,3 +65,68 @@ Avec les fichiers fournis pour la campagne Arkhenum 2022, le résultat attendu e
 ```bash
 node Gallicasoft/tests/gallicasoft-core.test.cjs chemin/recolement.zip chemin/etat-gallica.xlsx
 ```
+
+
+## Recette des périodes BnF et regroupements (branche de test — décembre 2026)
+
+Le fichier « état Gallica » peut utiliser une date simple (ex. `19380301`) ou une
+**période** (ex. `19380301-19380331`). Le contrôle suit le guide d’Occitanie Livre
+& Lecture *Le contrôle des données numérisées dans Gallica – pas à pas* (31 juillet
+2023), notamment le contrôle d'exhaustivité et les dates doubles (p. 5 à 12).
+
+- La date ou période brute BnF est **conservée** ; l'analyse ne réécrit pas le classeur.
+- Une date exacte est recherchée en priorité.
+- Pour une période, une seule date du récolement située dans la période est
+  rapprochée si aucune autre période ne la concurrence. Une date située **après**
+  le début de la plage fait l'objet d'un point d'attention.
+- Plusieurs références attendues sont rapprochées d'un même document Gallica
+  seulement si leurs **pages produites totalisées** correspondent aux **pages
+  valides** Gallica et que l'association n'est pas ambiguë.
+  Ce regroupement reste un **point à vérifier sur le document numérisé**, et
+  n'est jamais présenté comme une conformité documentaire automatique.
+- Si plusieurs périodes sont candidates pour la même référence, le programme
+  **n'invente aucun appariement** et conserve les entrées non rapprochées.
+- Le calendrier est désormais recalculé **à partir des références réellement
+  non rapprochées**, plutôt que des dates brutes des plages.
+- Les contrôles de tomaison, les critères de contrôle manuel et le tirage des
+  dix documents ne sont **pas modifiés** dans cette correction.
+
+### Jeu réel de validation L’Arièjo
+
+Deux classeurs de recette examinés hors dépôt : un récolement prestataire
+(`REC23_OLL_AD09_…_LIVRAISON.xlsx`) et la feuille `l'ariejo` de
+`synthese_inte23_ariege.xlsx`. L'analyse des dates et des paginations sur ces
+classeur donne les correspondances attendues suivantes :
+
+| Résultat de rapprochement | Nombre |
+|---|---:|
+| Dates simples identiques | 40 |
+| Date attendue = début de la plage BnF | 69 |
+| Date dans la plage mais début différent : à vérifier | 1 |
+| Deux références dans un document BnF : à vérifier | 1 |
+| **Documents Gallica appariés** | **111** |
+| Références du récolement couvertes | **112** |
+| Pages produites / pages valides | **555 / 555** |
+| Références non rapprochées, dates et pages | **0** |
+
+Cas particuliers à contrôler visuellement :
+- Avril 1937 : date récolement `19370401`, période Gallica
+  `19370331-19370430` (écart d'un jour).
+- Mars 1938 : deux références du récolement `19380301` (2 vues)
+  et `19380315` (8 vues) dans un document Gallica de 10 vues
+  avec période `19380301-19380331`.
+
+Ces rapprochements sont **techniques et documentaires, mais pas des décisions
+de conformité**. Les originales sont nécessaires pour confirmer les dates
+imprimées et l'opportunité du regroupement.
+
+### Tests
+
+Le test `Gallicasoft/tests/gallicasoft-core.test.cjs` contient des **données
+synthétiques** couvrant les cas et les contre-exemples (pagination différente,
+plages concurrentes, plusieurs fascicules à la même date), ainsi qu'un jeu de
+volume 112/111 unités et 555 pages.
+
+Les données réelles de numérisation et de récolement **ne sont pas versées au dépôt**.
+La recette dans un navigateur local avec les deux classeurs réels et une
+vérification visuelle restent nécessaires avant toute intégration à `main`.
