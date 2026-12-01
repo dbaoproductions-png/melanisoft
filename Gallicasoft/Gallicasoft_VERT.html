@@ -1116,6 +1116,7 @@
     const tomaisonChecks=[];
     let missingCount=0,unexpectedCount=0,pageMismatchCount=0,blankStateDates=0,duplicateDates=0,metadataIssues=0;
     let regularityBreakCount=0,periodicityDeterminedCount=0;
+    let periodMatchedCount=0,groupedCount=0,dateOffsetCount=0;
     let tomaisonIssueCount=0,blankTomaisonCount=0,tomaisonStructureCount=0,tomaisonChronologyCount=0;
 
     for(const key of allKeys){
@@ -1166,55 +1167,75 @@
         }));
       });
 
+      const reconciliation=reconcileGallicaPeriods(wanted,found);
+      periodMatchedCount+=reconciliation.periodMatched;
+      groupedCount+=reconciliation.grouped;
+      dateOffsetCount+=reconciliation.dateOffsets;
       const wantedByDate=groupBy(wanted.filter(item=>item.dateKey),item=>item.dateKey);
       const foundByDate=groupBy(found.filter(item=>item.dateKey),item=>item.dateKey);
       const dates=[...new Set([...wantedByDate.keys(),...foundByDate.keys()])].sort();
       for(const dateKey of dates){
-        const expectedAtDate=[...(wantedByDate.get(dateKey)||[])];
-        const stateAtDate=[...(foundByDate.get(dateKey)||[])];
-        if(expectedAtDate.length>1||stateAtDate.length>1){
-          duplicateDates++;
-          anomalies.push(makeAnomaly('DATE_MULTIPLE','Plusieurs fascicules associés à la même date','ALERTE',{
-            expected:expectedAtDate[0],state:stateAtDate[0],title,cote,dateKey,
-            finding:`${expectedAtDate.length} fascicule(s) attendu(s) et ${stateAtDate.length} ligne(s) Gallica pour cette date. Vérification manuelle nécessaire.`
-          }));
-        }
-        const remainingState=[...stateAtDate];
-        const remainingExpected=[];
-        for(const expectedItem of expectedAtDate){
-          const exactIndex=remainingState.findIndex(stateItem=>
-            Number.isFinite(expectedItem.pages)&&Number.isFinite(stateItem.validPages)&&expectedItem.pages===stateItem.validPages
-          );
-          if(exactIndex>=0)remainingState.splice(exactIndex,1);
-          else remainingExpected.push(expectedItem);
-        }
-        while(remainingExpected.length&&remainingState.length){
-          const expectedItem=remainingExpected.shift();
-          const stateItem=remainingState.shift();
-          if(expectedItem.pages!==stateItem.validPages){
-            groupPageMismatch++;pageMismatchCount++;
-            anomalies.push(makeAnomaly('ECART_PAGES','Nombre de pages différent','ALERTE',{
-              expected:expectedItem,state:stateItem,title,cote,
-              finding:`${expectedItem.pages??'—'} page(s) produite(s) selon le récolement, ${stateItem.validPages??'—'} page(s) valide(s) dans Gallica.`
-            }));
-          }
-        }
-        remainingExpected.forEach(expectedItem=>{
-          groupMissing++;missingCount++;
-          anomalies.push(makeAnomaly('ATTENDU_NON_INTEGRE','Fascicule attendu non retrouvé à cette date','ALERTE',{
-            expected:expectedItem,title,cote,
-            finding:'Aucune ligne datée correspondante n’a été trouvée dans l’état Gallica. Une ligne Gallica sans date peut toutefois empêcher l’appariement.'
-          }));
-        });
-        remainingState.forEach(stateItem=>{
-          groupUnexpected++;unexpectedCount++;
-          anomalies.push(makeAnomaly('INTEGRE_NON_ATTENDU','Fascicule intégré mais absent du récolement','ALERTE',{
-            state:stateItem,title,cote,
-            finding:'Une ligne datée figure dans l’état Gallica sans référence correspondante dans le récolement prestataire.'
-          }));
-        });
+        const expectedAtDate=wantedByDate.get(dateKey)||[];
+        const stateAtDate=foundByDate.get(dateKey)||[];
+        if(expectedAtDate.length<=1&&stateAtDate.length<=1)continue;
+        duplicateDates++;
+        anomalies.push(makeAnomaly('DATE_MULTIPLE','Plusieurs fascicules associés à la même date','ALERTE',{
+          expected:expectedAtDate[0],state:stateAtDate[0],title,cote,dateKey,
+          finding:expectedAtDate.length+' fascicule(s) attendu(s) et '+stateAtDate.length+
+            ' ligne(s) Gallica pour cette date. Vérification manuelle nécessaire.'
+        }));
       }
-      const regularity=analyzeRegularity(wanted,found);
+      for(const match of reconciliation.matches){
+        const stateItem=match.stateItem;
+        const expectedItems=match.expectedItems;
+        const expectedPages=sumNumbers(expectedItems,'pages');
+        if(match.kind==='REGROUPEMENT'){
+          const references=expectedItems.map(e=>formatDateKey(e.dateKey)).join(' et ');
+          anomalies.push(makeAnomaly('REGROUPEMENT_A_VERIFIER',
+            'Plusieurs fascicules dans un même document Gallica','ALERTE',{
+            expected:expectedItems[0],state:stateItem,title,cote,
+            finding:expectedItems.length+' références du récolement ('+references+
+              '), total '+expectedPages+' page(s), rattachées à un document Gallica de '+
+              stateItem.validPages+' page(s) sur la période '+formatDateKey(stateItem.dateKey)+
+              '. Regroupement à confirmer sur le document.'
+          }));
+        }
+        if(match.kind==='DATE_DANS_PLAGE'){
+          anomalies.push(makeAnomaly('DEBUT_PLAGE_A_VERIFIER',
+            'Date du récolement différente du début de la plage Gallica','ALERTE',{
+            expected:expectedItems[0],state:stateItem,title,cote,
+            finding:'Le récolement indique le '+formatDateKey(expectedItems[0].dateKey)+
+              ', compris dans la période Gallica '+formatDateKey(stateItem.dateKey)+
+              ', mais différent de son premier jour. Contrôler la date imprimée.'
+          }));
+        }
+        if(expectedPages!==stateItem.validPages){
+          groupPageMismatch++;pageMismatchCount++;
+          anomalies.push(makeAnomaly('ECART_PAGES','Nombre de pages différent','ALERTE',{
+            expected:expectedItems[0],state:stateItem,title,cote,
+            finding:String(expectedPages)+' page(s) produite(s) selon le récolement, '+
+              String(stateItem.validPages??'—')+' page(s) valide(s) dans Gallica ; correspondance par '+
+              (match.kind==='DATE_EXACTE'?'date':'période')+'.'
+          }));
+        }
+      }
+      for(const expectedItem of reconciliation.unmatchedExpected){
+        groupMissing++;missingCount++;
+        anomalies.push(makeAnomaly('ATTENDU_NON_INTEGRE',
+          'Fascicule attendu non rapproché de Gallica','ALERTE',{
+          expected:expectedItem,title,cote,
+          finding:'Aucune ligne datée, ni plage de dates non ambiguë, ne correspond à cette référence. Une ligne Gallica sans date peut empêcher le rapprochement.'
+        }));
+      }
+      for(const stateItem of reconciliation.unmatchedState){
+        groupUnexpected++;unexpectedCount++;
+        anomalies.push(makeAnomaly('INTEGRE_NON_ATTENDU',
+          'Document Gallica non rapproché du récolement','ALERTE',{
+          state:stateItem,title,cote,
+          finding:'Aucune référence datée correspondante n’a été rapprochée de ce document Gallica. Vérifier les dates, la pagination et les regroupements possibles.'
+        }));
+      }
+      const regularity=analyzeRegularity(wanted,found,reconciliation.unmatchedExpected);
       regularityBreakCount+=regularity.breakCount;
       if(regularity.label!=='Indéterminée'&&regularity.label!=='Irrégulière ou indéterminée')periodicityDeterminedCount++;
       titleSummaries.push({
@@ -1263,6 +1284,7 @@
       pageDelta:sumNumbers(integrated,'validPages')-sumNumbers(expected,'pages'),
       missingCount,unexpectedCount,pageMismatchCount,blankStateDates,duplicateDates,metadataIssues,
       regularityBreakCount,periodicityDeterminedCount,
+      periodMatchedCount,groupedCount,dateOffsetCount,
       tomaisonIssueCount,blankTomaisonCount,tomaisonStructureCount,tomaisonChronologyCount,
       excludedByDecision:gallicaParsed.excluded,
       anomalyCount:anomalies.length
@@ -1655,6 +1677,7 @@
     parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,
     gallicaSheetScore,chooseGallicaSheetForReco,wrongSourceDiagnostic,compareData,
     detectSheetIndex,readWorkbookFile,buildResultsWorkbook,createManualSample,
+    reconcileGallicaPeriods,gallicaDateSpan,
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries
   };
 
