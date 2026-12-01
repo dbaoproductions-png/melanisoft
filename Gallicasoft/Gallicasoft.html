@@ -619,6 +619,46 @@
     });
     return best;
   }
+  // Récolement et état Gallica peuvent être répartis sur plusieurs onglets.
+  // Une synthèse BnF multi-titres possède souvent les mêmes en-têtes dans
+  // chaque feuille : se fier au premier onglet est alors une erreur métier.
+  function gallicaSheetScore(sheet,reco){
+    if(!sheet||!Array.isArray(sheet.rows))return {headerScore:0,matchedCotes:0};
+    const header=findHeaderRow(sheet.rows,'gallica');
+    if(header.score<10)return {headerScore:header.score,matchedCotes:0};
+    const headers=(sheet.rows[header.index]||[]).map(normalizeText);
+    const coteIndex=findHeaderIndex(headers,[/cote original/,/doc130/]);
+    const cotes=new Set((reco?.entries||[]).map(e=>
+      e.collectionKey||normalizeCote(e.cote)).filter(Boolean));
+    let matchedCotes=0;
+    if(coteIndex>=0&&cotes.size){
+      const samples=sheet.rows.slice(header.index+1,header.index+301);
+      for(const row of samples)if(cotes.has(normalizeCote((row||[])[coteIndex])))matchedCotes++;
+    }
+    return {headerScore:header.score,matchedCotes};
+  }
+  function chooseGallicaSheetForReco(workbook,reco,selectedIndex,manuallySelected=false){
+    if(!workbook||!Array.isArray(workbook.sheets)||!workbook.sheets.length)
+      throw new Error('Aucun classeur d’état Gallica n’est chargé.');
+    const candidates=workbook.sheets.map((sheet,index)=>({
+      index,sheet,...gallicaSheetScore(sheet,reco)
+    })).filter(item=>item.headerScore>=10);
+    if(!candidates.length){
+      const names=workbook.sheets.map(sheet=>'« '+sheet.name+' »').join(', ');
+      throw new Error('Le fichier « '+(workbook.name||'état Gallica')+
+        ' » ne contient aucune feuille reconnue comme état Gallica. Feuilles : '+names+
+        '. Colonnes attendues notamment : « Date édition (DOC181) » et « Nb pages valides (LIV290) ». Vérifiez la zone de dépôt des fichiers et le contenu du classeur.');
+    }
+    const selected=candidates.find(item=>item.index===selectedIndex);
+    if(manuallySelected&&selected)return selected;
+    const ranked=[...candidates].sort((a,b)=>b.matchedCotes-a.matchedCotes||b.headerScore-a.headerScore||a.index-b.index);
+    if(ranked[0].matchedCotes>0)return ranked[0];
+    if(selected)return selected;
+    if(candidates.length===1)return candidates[0];
+    throw new Error('Plusieurs feuilles Gallica sont disponibles dans « '+(workbook.name||'état Gallica')+
+      ' », sans cote commune identifiable avec le récolement. Choisissez manuellement l’onglet du titre concerné : '+
+      candidates.map(item=>'« '+item.sheet.name+' »').join(', ')+'.');
+  }
   function findHeaderIndex(headers,patterns){
     return headers.findIndex(header=>patterns.some(pattern=>pattern.test(header)));
   }
@@ -1182,6 +1222,7 @@
     select.innerHTML=workbook.sheets.map((sheet,index)=>`<option value="${index}">${escapeHtml(sheet.name)} — ${sheet.rows.length} ligne(s)</option>`).join('');
     select.value=String(detectSheetIndex(workbook,kind==='gallica'?'gallica':'reco'));
     select.disabled=false;
+    select.dataset.userSelected='0';
   }
   async function loadSource(kind,file){
     const status=$(kind+'Status');
@@ -1455,7 +1496,15 @@
       const reco=parseRecoSheet(selectedSheet('reco'));
       setProgress(40,`${reco.entries.length} références prestataire reconnues…`);
       await new Promise(resolve=>setTimeout(resolve,0));
-      const gallica=parseGallicaSheet(selectedSheet('gallica'),$('admissionsOnly').checked);
+      const selectedIndex=Number($('gallicaSheet').value);
+      const chosen=chooseGallicaSheetForReco(appState.gallicaWorkbook,reco,selectedIndex,
+        $('gallicaSheet').dataset.userSelected==='1');
+      if(chosen.index!==selectedIndex){
+        $('gallicaSheet').value=String(chosen.index);
+        $('gallicaStatus').textContent='Feuille Gallica sélectionnée automatiquement : « '+
+          chosen.sheet.name+' », correspondant à la cote du récolement.';
+      }
+      const gallica=parseGallicaSheet(chosen.sheet,$('admissionsOnly').checked);
       setProgress(65,`${gallica.entries.length} lignes Gallica reconnues…`);
       await new Promise(resolve=>setTimeout(resolve,0));
       appState.result=compareData(reco,gallica);
@@ -1495,13 +1544,15 @@
   }
 
   globalThis.__GallicasoftTest={
-    parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,compareData,
+    parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,
+    gallicaSheetScore,chooseGallicaSheetForReco,compareData,
     detectSheetIndex,readWorkbookFile,buildResultsWorkbook,createManualSample,
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries
   };
 
   $('recoFile').addEventListener('change',event=>event.target.files[0]&&loadSource('reco',event.target.files[0]));
   $('gallicaFile').addEventListener('change',event=>event.target.files[0]&&loadSource('gallica',event.target.files[0]));
+  $('gallicaSheet').addEventListener('change',()=>{$('gallicaSheet').dataset.userSelected='1';});
   $('analyze').addEventListener('click',analyze);
   $('reset').addEventListener('click',resetApplication);
   $('anomalyFilter').addEventListener('change',renderAnomalies);
