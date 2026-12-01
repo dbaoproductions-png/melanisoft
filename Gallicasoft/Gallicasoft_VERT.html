@@ -884,15 +884,19 @@
       confidence,confidenceRate,dateCount:dates.length,intervalCount:gaps.length
     };
   }
-  function analyzeRegularity(wanted,found){
+  function analyzeRegularity(wanted,found,unmatchedExpected=null){
     const periodicity=inferPeriodicity(wanted);
     const wantedByDate=groupBy(wanted.filter(item=>item.dateKey),item=>item.dateKey);
     const foundByDate=groupBy(found.filter(item=>item.dateKey),item=>item.dateKey);
     const expectedDates=[...wantedByDate.keys()].sort();
+    const unmatchedByDate=unmatchedExpected===null?null:
+      groupBy(unmatchedExpected.filter(item=>item.dateKey),item=>item.dateKey);
     const segments=[];
     let current=null,missingIssues=0;
     expectedDates.forEach(dateKey=>{
-      const deficit=Math.max(0,(wantedByDate.get(dateKey)||[]).length-(foundByDate.get(dateKey)||[]).length);
+      const deficit=unmatchedByDate===null?
+        Math.max(0,(wantedByDate.get(dateKey)||[]).length-(foundByDate.get(dateKey)||[]).length):
+        (unmatchedByDate.get(dateKey)||[]).length;
       if(deficit){
         missingIssues+=deficit;
         if(!current)current={start:dateKey,end:dateKey,missing:0};
@@ -916,6 +920,83 @@
       })
     };
   }
+  // Réconciliation des unités documentaires de périodiques :
+  // - conserver la date BnF complète (plage comprise), sans écraser sa valeur ;
+  // - apparier un fascicule dans la plage s'il est le seul candidat non ambigu ;
+  // - regrouper plusieurs fascicules uniquement lorsque leurs pages produites
+  //   totalisent les pages valides d'un même document Gallica ;
+  // - une date dans la plage mais différente du début reste à vérifier.
+  // Aucun regroupement n'est considéré comme une conformité documentaire.
+  function gallicaDateSpan(dateKey){
+    const value=String(dateKey||'');
+    const parts=value.split('-');
+    if(parts.length<1||parts.length>2||!parts.every(validYmd))return null;
+    if(parts.length===2&&parts[1]<parts[0])return null;
+    return {start:parts[0],end:parts[1]||parts[0],range:parts.length===2};
+  }
+  function reconcileGallicaPeriods(wanted,found){
+    const expected=wanted.filter(item=>gallicaDateSpan(item.dateKey));
+    const states=found.filter(item=>gallicaDateSpan(item.dateKey));
+    const availableExpected=new Set(expected),availableState=new Set(states);
+    const matches=[];
+    const within=(e,s)=>{
+      const date=gallicaDateSpan(e.dateKey)?.start;
+      const span=gallicaDateSpan(s.dateKey);
+      return !!(date&&span&&date>=span.start&&date<=span.end);
+    };
+    const register=(items,state,kind)=>{
+      for(const item of items)availableExpected.delete(item);
+      availableState.delete(state);
+      matches.push({expectedItems:items,stateItem:state,kind});
+    };
+    // Premier passage : dates simples exactes, en préservant la comparaison
+    // de pagination existante lorsque plusieurs fascicules ont la même date.
+    for(const state of states){
+      const span=gallicaDateSpan(state.dateKey);
+      if(!span||span.range||!availableState.has(state))continue;
+      const possible=[...availableExpected].filter(e=>gallicaDateSpan(e.dateKey)?.start===span.start);
+      if(!possible.length)continue;
+      const equal=possible.find(e=>Number.isFinite(e.pages)&&Number.isFinite(state.validPages)&&e.pages===state.validPages);
+      const chosen=equal||(possible.length===1?possible[0]:null);
+      if(chosen)register([chosen],state,'DATE_EXACTE');
+    }
+    // Deuxième passage : plages contenant plusieurs fascicules. Ne considérer
+    // le regroupement que si le total des pages concorde et si aucun autre
+    // document Gallica restant n'est candidat pour ces références.
+    for(const state of states){
+      const span=gallicaDateSpan(state.dateKey);
+      if(!availableState.has(state)||!span?.range)continue;
+      const possible=[...availableExpected].filter(e=>within(e,state));
+      if(possible.length<2)continue;
+      const pages=possible.reduce((sum,e)=>sum+(Number.isFinite(e.pages)?e.pages:0),0);
+      if(!possible.every(e=>Number.isFinite(e.pages))||
+        !Number.isFinite(state.validPages)||pages!==state.validPages)continue;
+      const ambiguity=possible.some(e=>[...availableState].some(other=>
+        other!==state&&within(e,other)));
+      if(!ambiguity)register(possible,state,'REGROUPEMENT');
+    }
+    // Troisième passage : une unique référence rattachable à une plage.
+    // Les plages concurrentes ne sont pas appariées par hasard.
+    for(const state of states){
+      const span=gallicaDateSpan(state.dateKey);
+      if(!availableState.has(state)||!span?.range)continue;
+      const possible=[...availableExpected].filter(e=>within(e,state));
+      if(possible.length!==1)continue;
+      const only=possible[0];
+      if([...availableState].some(other=>other!==state&&within(only,other)))continue;
+      register([only],state,gallicaDateSpan(only.dateKey).start===span.start?
+        'DEBUT_PLAGE':'DATE_DANS_PLAGE');
+    }
+    return {
+      matches,
+      unmatchedExpected:[...availableExpected],
+      unmatchedState:[...availableState],
+      periodMatched:matches.filter(m=>m.kind==='DEBUT_PLAGE'||m.kind==='DATE_DANS_PLAGE').length,
+      grouped:matches.filter(m=>m.kind==='REGROUPEMENT').length,
+      dateOffsets:matches.filter(m=>m.kind==='DATE_DANS_PLAGE').length
+    };
+  }
+
   function parseTomaison(value){
     const raw=String(value??'').trim();
     const normalized=normalizeText(raw);
