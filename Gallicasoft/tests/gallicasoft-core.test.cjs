@@ -156,6 +156,82 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
     /Date édition \(DOC181\)/);
   assert.match(html,/sourceIssue\?'status-line error'/);
 
+  // Régression des plages de dates BnF (cas de figure de L'Arièjo).
+  // Les références et numéros sont synthétiques : aucune ligne du récolement
+  // transmis n'est publiée dans le dépôt.
+  const pItem=(dateKey,pages,line)=>({
+    dateKey,pages,line,collectionKey:'2per13',title:'Titre test',cote:'2PER13',
+    reference:'TEST_2PER13_'+dateKey
+  });
+  const stateItem=(dateKey,validPages,id)=>({
+    dateKey,validPages,id:String(id),line:id+2,collectionKey:'2per13',cote:'2PER13',
+    title:'Titre test',origin:'Archives départementales',
+    url:'https://gallica.bnf.fr/ark:/12148/test'+id,
+    tomaison:'Année 1 Numéro '+id
+  });
+  const recoRange={
+    entries:[
+      pItem('19210710',5,2),
+      pItem('19221201',7,3),
+      pItem('19370401',4,4),
+      pItem('19380301',2,5),
+      pItem('19380315',8,6)
+    ],
+    diagnostics:{sheetName:'Récolement'}
+  };
+  const stateRange={
+    entries:[
+      stateItem('19210710',5,1),
+      stateItem('19221201',7,2),
+      stateItem('19370331-19370430',4,3),
+      stateItem('19380301-19380331',10,4)
+    ],
+    diagnostics:{sheetName:'État Gallica'},
+    excluded:0
+  };
+  const reconciled=api.reconcileGallicaPeriods(recoRange.entries,stateRange.entries);
+  assert.equal(reconciled.matches.length,4);
+  assert.equal(reconciled.unmatchedExpected.length,0);
+  assert.equal(reconciled.unmatchedState.length,0);
+  assert.equal(reconciled.grouped,1);
+  assert.equal(reconciled.dateOffsets,1);
+  assert.equal(reconciled.periodMatched,1);
+  assert.equal(stateRange.entries[2].dateKey,'19370331-19370430',
+    'Ne jamais effacer les dates de début et de fin de la source BnF.');
+  const resultRange=api.compareData(recoRange,stateRange);
+  assert.equal(resultRange.summary.expectedCount,5);
+  assert.equal(resultRange.summary.integratedCount,4);
+  assert.equal(resultRange.summary.documentDelta,-1);
+  assert.equal(resultRange.summary.missingCount,0);
+  assert.equal(resultRange.summary.unexpectedCount,0);
+  assert.equal(resultRange.summary.pageMismatchCount,0);
+  assert.equal(resultRange.summary.pageDelta,0);
+  assert.equal(resultRange.summary.regularityBreakCount,0);
+  assert.equal(resultRange.summary.groupedCount,1);
+  assert.equal(resultRange.summary.dateOffsetCount,1);
+  assert.equal(resultRange.anomalies.filter(a=>a.type==='REGROUPEMENT_A_VERIFIER').length,1);
+  assert.equal(resultRange.anomalies.filter(a=>a.type==='DEBUT_PLAGE_A_VERIFIER').length,1);
+  assert.ok(resultRange.controls.some(x=>x.name==='Plages de dates et regroupements documentaires'));
+  assert.ok(resultRange.titleSummaries.every(x=>x.missing===0&&x.unexpected===0));
+
+  // Contre-exemples : un vrai écart de pages continue d'être remonté et
+  // deux plages concurrentes ne sont jamais rapprochées arbitrairement.
+  const wrongPages=api.compareData(
+    {entries:[pItem('19400101',5,1)],diagnostics:{sheetName:'Récolement'}},
+    {entries:[stateItem('19400101-19400131',4,5)],
+      diagnostics:{sheetName:'Gallica'},excluded:0}
+  );
+  assert.equal(wrongPages.summary.pageMismatchCount,1);
+  assert.ok(wrongPages.anomalies.some(a=>a.type==='ECART_PAGES'));
+  const uncertain=api.reconcileGallicaPeriods(
+    [pItem('19400115',4,1)],
+    [stateItem('19400101-19400131',4,5),stateItem('19400110-19400120',4,6)]
+  );
+  assert.equal(uncertain.matches.length,0);
+  assert.equal(uncertain.unmatchedExpected.length,1);
+  assert.equal(uncertain.unmatchedState.length,2);
+  assert.equal(api.gallicaDateSpan('19380231-19380331'),null);
+
   const provider = api.parseProviderRef('FRB315556101_P015_1910_1_19100102-19100103.pdf');
   assert.equal(provider.dateKey, '19100102-19100103');
   assert.equal(provider.cote, 'P015');
