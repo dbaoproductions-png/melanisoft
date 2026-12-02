@@ -210,6 +210,13 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(resultRange.summary.groupedCount,1);
   assert.equal(resultRange.summary.dateOffsetCount,1);
   assert.equal(resultRange.anomalies.filter(a=>a.type==='REGROUPEMENT_A_VERIFIER').length,1);
+  const grouping=resultRange.anomalies.find(a=>a.type==='REGROUPEMENT_A_VERIFIER');
+  assert.equal(grouping.pagesExpected,10,
+    'Le total affiché dans le CSV/Excel doit être 2 + 8 et non la première référence seule.');
+  assert.equal(grouping.pagesGallica,10);
+  assert.match(grouping.providerRef,/TEST_2PER13_19380301/);
+  assert.match(grouping.providerRef,/TEST_2PER13_19380315/);
+  assert.match(grouping.recoLine,/5 ; 6/);
   assert.equal(resultRange.anomalies.filter(a=>a.type==='DEBUT_PLAGE_A_VERIFIER').length,1);
   assert.ok(resultRange.controls.some(x=>x.name==='Plages de dates et regroupements documentaires'));
   assert.ok(resultRange.titleSummaries.every(x=>x.missing===0&&x.unexpected===0));
