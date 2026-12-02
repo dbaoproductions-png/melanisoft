@@ -1089,12 +1089,12 @@
       cote:data.cote||data.state?.cote||data.expected?.cote||'',
       dateExpected:data.expected?.dateKey||data.dateKey||'',
       dateGallica:data.state?.dateKey||'',
-      pagesExpected:data.expected?.pages??'',
+      pagesExpected:data.pagesExpected??data.expected?.pages??'',
       pagesGallica:data.state?.validPages??'',
-      providerRef:data.expected?.reference||'',
+      providerRef:data.providerRef??data.expected?.reference??'',
       id:data.state?.id||'',
       url:data.state?.url||'',
-      recoLine:data.expected?.line||'',
+      recoLine:data.recoLine??data.expected?.line??'',
       stateLine:data.state?.line||'',
       finding:data.finding||''
     };
@@ -1194,6 +1194,9 @@
           anomalies.push(makeAnomaly('REGROUPEMENT_A_VERIFIER',
             'Plusieurs fascicules dans un même document Gallica','ALERTE',{
             expected:expectedItems[0],state:stateItem,title,cote,
+            pagesExpected:expectedPages,
+            providerRef:expectedItems.map(e=>e.reference||'').filter(Boolean).join(' ; '),
+            recoLine:expectedItems.map(e=>e.line).filter(v=>v!==undefined&&v!==null).join(' ; '),
             finding:expectedItems.length+' références du récolement ('+references+
               '), total '+expectedPages+' page(s), rattachées à un document Gallica de '+
               stateItem.validPages+' page(s) sur la période '+formatDateKey(stateItem.dateKey)+
