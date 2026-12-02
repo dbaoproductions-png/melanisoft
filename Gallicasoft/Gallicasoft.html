@@ -1010,7 +1010,7 @@
     const expected=unmatchedExpected.map(item=>({item,day:parseDay(item.dateKey)})).filter(e=>e.day!==null);
     const states=unmatchedState.map(item=>({item,day:parseDay(item.dateKey)})).filter(e=>e.day!==null);
     // N'admettre que des propositions réciproquement uniques et de même pagination.
-    const options=expected.map(e=>({e,candidates:states.filter(s=>Math.abs(s.day-e.day)<=maxDays&&
+    const options=expected.map(e=>({e,candidates:states.filter(s=>Math.abs(s.day-e.day)>0&&Math.abs(s.day-e.day)<=maxDays&&
       Number.isFinite(e.item.pages)&&Number.isFinite(s.item.validPages)&&e.item.pages===s.item.validPages)}));
     const reverseCount=new Map();
     for(const entry of options)for(const candidate of entry.candidates)reverseCount.set(candidate.item,(reverseCount.get(candidate.item)||0)+1);
@@ -1481,6 +1481,9 @@
     const attention=summary.anomalyCount
       ? qty(summary.anomalyCount,'point demande une vérification','points demandent une vérification')+' : '+reasons.join(' ; ')+'.'
       : 'Aucun point d’attention détecté automatiquement.';
+    const probable=summary.probableMatchCount
+      ? 'Le logiciel propose '+qty(summary.probableMatchCount,'correspondance probable entre dates voisines','correspondances probables entre dates voisines')+' dans les points d’attention et l’onglet « Dates_probables » de l’export Excel. Ces propositions ne sont pas considérées comme des références retrouvées.'
+      : 'Aucune correspondance probable entre dates voisines n’a été retenue.';
     const periods=summary.periodMatchedCount
       ? qty(summary.periodMatchedCount,'document a été rapproché','documents ont été rapprochés')+' grâce aux plages de dates Gallica.'
       : 'Aucun rapprochement par plage de dates nécessaire.';
@@ -1495,8 +1498,8 @@
       ? 'Sur '+qty(summary.tomaisonIssueCount,'tomaison à examiner','tomaisons à examiner')+' : '+qty(summary.tomaisonChronologyCount,'incohérence chronologique','incohérences chronologiques')+', '+qty(summary.blankTomaisonCount,'valeur entièrement absente','valeurs entièrement absentes')+' et '+qty(Math.max(0,summary.tomaisonIssueCount-summary.tomaisonChronologyCount-summary.blankTomaisonCount),'autre mention manquante ou inhabituelle','autres mentions manquantes ou inhabituelles')+'. Une absence de métadonnée ne prouve pas une erreur : vérifier les mentions imprimées.'
       : 'Aucune anomalie de structure ou de chronologie détectée ; la concordance avec les originaux reste à vérifier.';
     return {
-      summary:'<p><strong>Exhaustivité et pages.</strong> '+intro+' '+grouping+' '+pages+' '+calendar+'</p><p><strong>À examiner.</strong> '+attention+'</p><p><strong>Rapprochement.</strong> '+periods+'</p>',
-      report:'<p><strong>Périmètre et exhaustivité.</strong> '+intro+' '+grouping+'</p><p><strong>Pagination.</strong> '+pages+'</p><p><strong>Dates et calendrier.</strong> '+periods+' '+dates+' '+repeats+' '+frequency+' '+calendar+'</p><p><strong>Tomaisons.</strong> '+tomaison+'</p><p><strong>Vérifications à effectuer.</strong> '+attention+'</p><p><strong>Conclusion.</strong> Les contrôles automatiques ne remplacent pas la consultation des originaux. Confirmer les exceptions documentaires, puis vérifier sur l’échantillon les dates, les tomaisons, le titre et la source.</p>'
+      summary:'<p><strong>Exhaustivité et pages.</strong> '+intro+' '+grouping+' '+pages+' '+calendar+'</p><p><strong>À examiner.</strong> '+attention+'</p><p><strong>Rapprochement.</strong> '+periods+' '+probable+'</p>',
+      report:'<p><strong>Périmètre et exhaustivité.</strong> '+intro+' '+grouping+'</p><p><strong>Pagination.</strong> '+pages+'</p><p><strong>Dates et calendrier.</strong> '+periods+' '+dates+' '+repeats+' '+frequency+' '+calendar+' '+probable+'</p><p><strong>Tomaisons.</strong> '+tomaison+'</p><p><strong>Vérifications à effectuer.</strong> '+attention+'</p><p><strong>Conclusion.</strong> Les contrôles automatiques ne remplacent pas la consultation des originaux. Confirmer les exceptions documentaires, puis vérifier sur l’échantillon les dates, les tomaisons, le titre et la source.</p>'
     };
   }
   function renderResult(){
