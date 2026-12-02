@@ -385,6 +385,31 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.ok(syntheticResult.anomalies.some(item => item.type === 'ECART_PAGES'));
   assert.ok(syntheticResult.anomalies.some(item => item.type === 'DATE_GALLICA_ABSENTE'));
 
+  // Les contrôles documentaires doivent suivre les incohérences prioritaires.
+  const sortedReco = {
+    entries: [
+      {line:2,reference:'A_19301201',dateKey:'19301201',pages:4,cote:'P 015',title:'Titre test',collectionKey:'p015'},
+      {line:3,reference:'A_19310201',dateKey:'19310201',pages:4,cote:'P 015',title:'Titre test',collectionKey:'p015'},
+      {line:4,reference:'A_19500101',dateKey:'19500101',pages:4,cote:'P 015',title:'Titre test',collectionKey:'p015'}
+    ],diagnostics:{sheetName:'Récolement test'}
+  };
+  const sortedState = {
+    entries: [
+      {line:2,id:'1',dateKey:'19301201',tomaison:'Année 31 Numéro 79',validPages:4,cote:'P 015',title:'Titre test',origin:'Bibliothèque',url:'https://gallica.bnf.fr/ark:/12148/test1',collectionKey:'p015'},
+      {line:3,id:'2',dateKey:'19310201',tomaison:'Année 45 Numéro 81',validPages:4,cote:'P 015',title:'Titre test',origin:'Bibliothèque',url:'https://gallica.bnf.fr/ark:/12148/test2',collectionKey:'p015'},
+      {line:4,id:'3',dateKey:'19500101',tomaison:'',validPages:4,cote:'P 015',title:'Titre test',origin:'Bibliothèque',url:'https://gallica.bnf.fr/ark:/12148/test3',collectionKey:'p015'}
+    ],excluded:0,diagnostics:{sheetName:'État test'}
+  };
+  const prioritized = api.compareData(sortedReco,sortedState);
+  const tomaisonAnomalies = prioritized.anomalies.filter(item=>item.type.startsWith('TOMAISON_'));
+  assert.equal(tomaisonAnomalies.length,2);
+  assert.equal(tomaisonAnomalies[0].type,'TOMAISON_CHRONOLOGIE');
+  assert.equal(tomaisonAnomalies[0].number,1);
+  assert.equal(tomaisonAnomalies[1].type,'TOMAISON_ABSENTE');
+  assert.ok(tomaisonAnomalies[1].finding.includes('Vérifier la mention imprimée'));
+  assert.equal(prioritized.summary.pageMismatchCount,0);
+  assert.equal(prioritized.summary.missingCount,0);
+
   const workbookBytes = api.buildResultsWorkbook(
     syntheticResult,
     api.createManualSample(syntheticResult.integrated, 2),
