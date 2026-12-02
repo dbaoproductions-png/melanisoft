@@ -1190,7 +1190,11 @@
           isChronology?'TOMAISON_CHRONOLOGIE':check.raw?'TOMAISON_INFORMATION':'TOMAISON_ABSENTE',
           category,isChronology?'ALERTE':'DOCUMENTAIRE',{
             state:check.item,title,cote,
-            finding:`Priorité : ${tomaisonPriority(check)}. Tomaison Gallica : « ${check.raw||'—'} » — ${check.issues.join(' ')}`
+            finding:check.chronologyIssue
+              ? `Tomaison « ${check.raw||'—'} » : ${check.issues.filter(issue=>!issue.includes('Année de tomaison absente')).join(' ')}`
+              : check.raw
+                ? `Tomaison « ${check.raw} » : ${check.issues.join(' ')} Vérifier la mention imprimée.`
+                : 'Tomaison non renseignée dans l’état Gallica. Vérifier la mention imprimée.'
           }
         ));
       });
@@ -1304,6 +1308,15 @@
       }));
     });
 
+    // Même ordre dans l'interface, le rapport HTML et l'export Excel.
+    // Les anomalies signalées comme ALERTE précèdent les contrôles documentaires.
+    const anomalyRank=anomaly=>anomaly.type==='TOMAISON_CHRONOLOGIE'?0:
+      anomaly.level==='ALERTE'?1:anomaly.type==='TOMAISON_ABSENTE'?2:3;
+    anomalies.sort((a,b)=>
+      anomalyRank(a)-anomalyRank(b)||
+      String(a.dateGallica||a.dateExpected).localeCompare(String(b.dateGallica||b.dateExpected))||
+      Number(a.stateLine||a.recoLine||0)-Number(b.stateLine||b.recoLine||0)
+    );
     anomalies.forEach((anomaly,index)=>anomaly.number=index+1);
     titleSummaries.sort((a,b)=>a.title.localeCompare(b.title,'fr')||a.cote.localeCompare(b.cote,'fr'));
     const summary={
