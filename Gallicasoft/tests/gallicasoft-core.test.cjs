@@ -359,6 +359,33 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(api.tomaisonCategory(missingYearCheck), 'Année de tomaison non renseignée');
   assert.equal(api.tomaisonCategory(ordinaryTomaisonChange.checks[1]), 'Conforme');
 
+  // Une correspondance proche ne doit jamais être convertie en rapprochement certain.
+  const neighbor=api.suggestNearbyDateMatches(
+    [{reference:'P_19000106',dateKey:'19000106',pages:4}],
+    [{id:'g1',dateKey:'19000105',validPages:4}]
+  );
+  assert.equal(neighbor.length,1);
+  assert.equal(neighbor[0].deltaDays,-1);
+  assert.equal(api.suggestNearbyDateMatches([{dateKey:'19000106',pages:4}],[{dateKey:'19000105',validPages:6}]).length,0);
+  assert.equal(api.suggestNearbyDateMatches([{dateKey:'19000106',pages:4}],[{dateKey:'19000115',validPages:4}]).length,0);
+  assert.equal(api.suggestNearbyDateMatches(
+    [{dateKey:'19000106',pages:4}],
+    [{dateKey:'19000105',validPages:4},{dateKey:'19000107',validPages:4}]
+  ).length,0);
+  assert.equal(api.suggestNearbyDateMatches(
+    [{dateKey:'19000106',pages:4},{dateKey:'19000107',pages:4}],
+    [{dateKey:'19000105',validPages:4}]
+  ).length,0);
+  const closeReco={entries:[{reference:'P_19000106',dateKey:'19000106',pages:4,cote:'P 1',title:'Hebdo',line:2,collectionKey:'p1'}],diagnostics:{sheetName:'Récolement'}};
+  const closeState={entries:[{id:'g1',dateKey:'19000105',validPages:4,cote:'P 1',title:'Hebdo',line:2,origin:'Bibliothèque',url:'https://gallica.bnf.fr/ark:/12148/test1',collectionKey:'p1',tomaison:'Année 1 Numéro 1'}],excluded:0,diagnostics:{sheetName:'Gallica'}};
+  const closeResult=api.compareData(closeReco,closeState);
+  assert.equal(closeResult.summary.probableMatchCount,1);
+  assert.equal(closeResult.summary.missingCount,1);
+  assert.equal(closeResult.summary.unexpectedCount,1);
+  assert.equal(closeResult.summary.pageMismatchCount,0);
+  assert.ok(closeResult.anomalies.some(a=>a.type==='ATTENDU_NON_INTEGRE'&&a.finding.includes('Correspondance probable')));
+  assert.ok(closeResult.anomalies.some(a=>a.type==='INTEGRE_NON_ATTENDU'&&a.finding.includes('Correspondance probable')));
+
   const syntheticReco = {
     entries: [
       { line: 2, reference: 'A_19100101', dateKey: '19100101', pages: 6, cote: 'P 015', title: 'Titre test', collectionKey: 'p015' },
