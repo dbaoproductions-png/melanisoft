@@ -1060,8 +1060,16 @@
     );
     let previousYear=null;
     datedByCollection.forEach(check=>{
-      if(previousYear&&firstDateKey(previousYear.item.dateKey)!==firstDateKey(check.item.dateKey)&&check.yearNumber<previousYear.yearNumber){
-        addChronologyIssue(check,`Année ${check.yearNumber} inférieure à l’année ${previousYear.yearNumber} observée à la date précédente.`);
+      if(previousYear&&firstDateKey(previousYear.item.dateKey)!==firstDateKey(check.item.dateKey)){
+        const previousCalendarYear=Number(firstDateKey(previousYear.item.dateKey).slice(0,4));
+        const currentCalendarYear=Number(firstDateKey(check.item.dateKey).slice(0,4));
+        const elapsedCalendarYears=Math.max(0,currentCalendarYear-previousCalendarYear);
+        const tomaisonJump=check.yearNumber-previousYear.yearNumber;
+        if(tomaisonJump<0){
+          addChronologyIssue(check,`Année ${check.yearNumber} inférieure à l’année ${previousYear.yearNumber} observée à la date précédente.`);
+        }else if(tomaisonJump>elapsedCalendarYears+1){
+          addChronologyIssue(check,`Saut de tomaison à vérifier : année ${previousYear.yearNumber} → ${check.yearNumber} (+${tomaisonJump}) entre ${formatDateKey(firstDateKey(previousYear.item.dateKey))} et ${formatDateKey(firstDateKey(check.item.dateKey))} ; ${elapsedCalendarYears} année(s) civile(s) écoulée(s). Vérifier sur l'original.`);
+        }
       }
       previousYear=check;
     });
