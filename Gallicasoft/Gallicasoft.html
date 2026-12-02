@@ -1022,6 +1022,17 @@
       hasEdition:Boolean(edition),issues
     };
   }
+  function tomaisonCategory(check){
+    if(check.chronologyIssue)return 'Incohérence chronologique';
+    if(!check.raw)return 'Tomaison absente';
+    if(!check.year||!check.number)return 'Information absente ou illisible';
+    if(check.structureIssue)return 'Structure à vérifier';
+    return 'Conforme';
+  }
+  function tomaisonPriority(check){
+    const category=tomaisonCategory(check);
+    return category==='Incohérence chronologique'?'Prioritaire':category==='Conforme'?'—':'Vérification documentaire';
+  }
   function analyzeTomaisonEntries(found){
     const checks=found.map(item=>{
       const parsed=parseTomaison(item.tomaison);
@@ -1169,10 +1180,15 @@
       tomaisonStructureCount+=tomaisonAnalysis.structureCount;
       tomaisonChronologyCount+=tomaisonAnalysis.chronologyCount;
       tomaisonAnalysis.checks.filter(check=>check.issues.length).forEach(check=>{
-        anomalies.push(makeAnomaly('TOMAISON_INCOHERENTE','Tomaison absente, mal structurée ou incohérente','ALERTE',{
-          state:check.item,title,cote,
-          finding:`Tomaison Gallica : « ${check.raw||'—'} » — ${check.issues.join(' ')}`
-        }));
+        const category=tomaisonCategory(check);
+        const isChronology=check.chronologyIssue;
+        anomalies.push(makeAnomaly(
+          isChronology?'TOMAISON_CHRONOLOGIE':check.raw?'TOMAISON_INFORMATION':'TOMAISON_ABSENTE',
+          category,isChronology?'ALERTE':'À VÉRIFIER',{
+            state:check.item,title,cote,
+            finding:`Priorité : ${tomaisonPriority(check)}. Tomaison Gallica : « ${check.raw||'—'} » — ${check.issues.join(' ')}`
+          }
+        ));
       });
 
       const reconciliation=reconcileGallicaPeriods(wanted,found);
@@ -1415,7 +1431,7 @@
     $('report').innerHTML=`<p><strong>Périmètre.</strong> ${formatNumber(summary.expectedCount)} fascicule(s) du récolement ont été comparés à ${formatNumber(summary.integratedCount)} ligne(s) de l’état Gallica${summary.excludedByDecision?`, après exclusion de ${formatNumber(summary.excludedByDecision)} ligne(s) dont la décision n’est pas « Admission partielle »`:''}.</p>
       <p><strong>Exhaustivité.</strong> L’écart global est de ${summary.documentDelta>0?'+':''}${summary.documentDelta} fascicule(s). Le rapprochement par cote, date exacte ou période identifie ${summary.missingCount} référence(s) attendue(s) non rapprochée(s) et ${summary.unexpectedCount} ligne(s) Gallica datée(s) non rapprochée(s). ${summary.periodMatchedCount} document(s) sont rapprochés par une plage de dates ; ${summary.groupedCount} regroupement(s) documentaires et ${summary.dateOffsetCount} décalage(s) de début de plage restent à confirmer visuellement. Les dates originales sont conservées.</p>
       <p><strong>Dates et régularité.</strong> ${summary.blankStateDates} ligne(s) Gallica ne comportent pas de date exploitable et ${summary.duplicateDates} date(s) regroupent plusieurs fascicules. La périodicité probable a été déterminée pour ${summary.periodicityDeterminedCount} titre(s) à partir du récolement ; ${summary.regularityBreakCount} rupture(s) du calendrier Gallica regroupent ${summary.missingCount} fascicule(s) attendu(s) non retrouvé(s). Ces cas nécessitent une revue manuelle du calendrier.</p>
-      <p><strong>Tomaison.</strong> Le contrôle automatique relève ${summary.tomaisonIssueCount} tomaison(s) absente(s), mal structurée(s) ou incohérente(s), dont ${summary.tomaisonStructureCount} avec défaut de structure (${summary.blankTomaisonCount} valeur(s) vide(s)) et ${summary.tomaisonChronologyCount} avec incohérence chronologique. L’année, l’édition éventuelle et le numéro sont extraits automatiquement ; leur concordance avec les mentions imprimées reste à confirmer sur l’échantillon.</p>
+      <p><strong>Tomaison.</strong> Le contrôle automatique relève ${summary.tomaisonIssueCount} tomaison(s) absente(s), mal structurée(s) ou incohérente(s), dont ${summary.tomaisonChronologyCount} avec incohérence chronologique (prioritaires), et ${summary.tomaisonStructureCount} avec information absente ou structure à vérifier, dont ${summary.blankTomaisonCount} valeur(s) totalement vide(s). L’année, l’édition éventuelle et le numéro sont extraits automatiquement ; leur concordance avec les mentions imprimées reste à confirmer sur l’échantillon.</p>
       <p><strong>Pages.</strong> Le total Gallica diffère de ${summary.pageDelta>0?'+':''}${summary.pageDelta} page(s) par rapport au récolement. ${summary.pageMismatchCount} écart(s) de pages sont établis sur des fascicules appariés par date.</p>
       <p><strong>Conclusion.</strong> Les écarts automatiques doivent être examinés avant de conclure sur la bonne intégration. La qualité des dates, l’appariement, le titre, la tomaison et la source doivent ensuite être vérifiés visuellement sur l’échantillon proposé.</p>`;
     $('controls').className='';
@@ -1570,6 +1586,8 @@
       ['Écarts certains de pages',summary.pageMismatchCount],
       ['Ruptures de régularité du calendrier',summary.regularityBreakCount],
       ['Tomaisons à vérifier',summary.tomaisonIssueCount],
+      ['Dont incohérences chronologiques',summary.tomaisonChronologyCount],
+      ['Dont tomaisons entièrement absentes',summary.blankTomaisonCount],
       [],
       ['Titre','Cote','Périodicité probable','Fascicules attendus','Fascicules Gallica','Pages attendues','Pages valides','Dates non retrouvées','Intégrés non attendus','Dates Gallica absentes','Écarts de pages','Ruptures calendrier','Tomaisons à vérifier','Points d’attention','Statut'],
       ...result.titleSummaries.map(item=>[item.title,item.cote,item.periodicity,item.expectedCount,item.integratedCount,item.expectedPages,item.validPages,item.missing,item.unexpected,item.blankDates,item.pageMismatches,item.regularityBreaks,item.tomaisonIssues,item.anomalies,item.anomalies?'À vérifier':'Conforme'])
@@ -1579,10 +1597,10 @@
       item.title,item.cote,item.periodicity,item.typicalDays??'',item.periodicityConfidence,
       item.expectedCount,item.integratedCount-item.blankDates,item.regularityMissingIssues,item.regularityBreaks,item.regularityDetails.join(' ; ')
     ])];
-    const tomaisonHeaders=['Titre','Cote','Date','Tomaison Gallica','Année extraite','Édition extraite','Numéro extrait','Statut','Constat','ID DOC NUM','URL Gallica','Ligne état'];
+    const tomaisonHeaders=['Titre','Cote','Date','Tomaison Gallica','Année extraite','Édition extraite','Numéro extrait','Catégorie','Constat','ID DOC NUM','URL Gallica','Ligne état'];
     const tomaisonRows=[tomaisonHeaders,...sortedTomaisonChecks.map(check=>[
       check.item.title,check.item.cote,formatDateKey(check.item.dateKey),check.raw,check.year,check.edition,check.number,
-      check.issues.length?'À vérifier':'Conforme',check.issues.join(' '),check.item.id,check.item.url,check.item.line
+      tomaisonCategory(check),check.issues.join(' '),check.item.id,check.item.url,check.item.line
     ])];
     const anomalyHeaders=['N°','Niveau','Nature du problème','Titre','Cote','Date attendue','Date Gallica','Pages attendues','Pages valides Gallica','Référence prestataire','ID DOC NUM','URL Gallica','Ligne récolement','Ligne état','Constat consolidé','Commentaire de contrôle'];
     const anomalyRows=[anomalyHeaders,...result.anomalies.map(item=>[
@@ -1602,7 +1620,7 @@
       ['Dates multiples','Plusieurs fascicules peuvent être attendus le même jour. Vérifier chaque exemplaire et ne pas conclure à un doublon sans contrôle visuel.'],
       ['Pages','Comparer le nombre de fichiers/pages produits avec le nombre de pages valides dans Gallica.'],
       ['Calendrier','La périodicité probable est déduite des intervalles entre les dates du récolement, titre par titre. Les absences consécutives dans Gallica sont regroupées en ruptures de régularité. Cette périodicité reste indicative et chaque rupture doit être vérifiée visuellement dans le calendrier.'],
-      ['Tomaison','GALLICASOFT extrait l’année, l’édition éventuelle et le numéro, puis signale les valeurs absentes, mal structurées, répétées ou chronologiquement incohérentes. Comparer ensuite la tomaison Gallica aux mentions réellement imprimées sur le fascicule de l’échantillon.'],
+      ['Tomaison','Dans Tomaisons et Points_attention, traiter en priorité les incohérences chronologiques ; examiner ensuite les valeurs entièrement absentes et les informations absentes ou illisibles. Les absences ne prouvent pas une erreur : toujours respecter les mentions effectivement imprimées sur le fascicule.'],
       ['Concordance','Sur l’échantillon, comparer titre, date, tomaison, établissement de conservation et cote avec l’exemplaire numérisé.'],
       ['Collections partagées','La source affichée dans Gallica peut être celle du premier établissement intégré conservant le fascicule.'],
       ['Correction BnF','Si le journal porte lui-même une date erronée fidèlement reproduite, renseigner « Correction BnF ».'],
