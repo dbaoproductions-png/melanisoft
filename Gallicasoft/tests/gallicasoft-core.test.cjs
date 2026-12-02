@@ -322,6 +322,30 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
     { line: 3, dateKey: '19100102', tomaison: 'Année 1 Numéro 9' },
   ]);
   assert.equal(chronologicalTomaisons.chronologyCount, 1);
+  // Une hausse disproportionnée doit être signalée même si la tomaison ne recule jamais.
+  const abruptTomaisonJump = api.analyzeTomaisonEntries([
+    { line: 2, dateKey: '19301201', tomaison: 'Année 31 Numéro 100' },
+    { line: 3, dateKey: '19310201', tomaison: 'Année 45 Numéro 101' },
+  ]);
+  assert.equal(abruptTomaisonJump.chronologyCount, 1);
+  assert.ok(abruptTomaisonJump.checks[1].issues.some(issue => issue.includes('Saut de tomaison')));
+  // Progression annuelle ordinaire : aucune alerte supplémentaire.
+  const ordinaryTomaisonChange = api.analyzeTomaisonEntries([
+    { line: 2, dateKey: '19301201', tomaison: 'Année 31 Numéro 100' },
+    { line: 3, dateKey: '19310201', tomaison: 'Année 32 Numéro 1' },
+  ]);
+  assert.equal(ordinaryTomaisonChange.chronologyCount, 0);
+  // Une interruption documentaire de plusieurs années ne constitue pas un saut excessif.
+  const multiYearGap = api.analyzeTomaisonEntries([
+    { line: 2, dateKey: '19300101', tomaison: 'Année 31 Numéro 100' },
+    { line: 3, dateKey: '19340101', tomaison: 'Année 35 Numéro 1' },
+  ]);
+  assert.equal(multiYearGap.chronologyCount, 0);
+  const intraYearJump = api.analyzeTomaisonEntries([
+    { line: 2, dateKey: '19300101', tomaison: 'Année 31 Numéro 1' },
+    { line: 3, dateKey: '19300601', tomaison: 'Année 45 Numéro 2' },
+  ]);
+  assert.equal(intraYearJump.chronologyCount, 1);
 
   const syntheticReco = {
     entries: [
