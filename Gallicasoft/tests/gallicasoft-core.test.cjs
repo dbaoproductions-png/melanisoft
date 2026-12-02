@@ -346,6 +346,18 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
     { line: 3, dateKey: '19300601', tomaison: 'Année 45 Numéro 2' },
   ]);
   assert.equal(intraYearJump.chronologyCount, 1);
+  assert.equal(api.tomaisonCategory(intraYearJump.checks[1]), 'Incohérence chronologique');
+  assert.equal(api.tomaisonPriority(intraYearJump.checks[1]), 'Prioritaire');
+  const absentTomaisonCheck = api.analyzeTomaisonEntries([
+    { line: 2, dateKey: '19500101', tomaison: '' },
+  ]).checks[0];
+  assert.equal(api.tomaisonCategory(absentTomaisonCheck), 'Tomaison absente');
+  assert.equal(api.tomaisonPriority(absentTomaisonCheck), 'Vérification documentaire');
+  const missingYearCheck = api.analyzeTomaisonEntries([
+    { line: 2, dateKey: '19500101', tomaison: 'Numéro 7' },
+  ]).checks[0];
+  assert.equal(api.tomaisonCategory(missingYearCheck), 'Information absente ou illisible');
+  assert.equal(api.tomaisonCategory(ordinaryTomaisonChange.checks[1]), 'Conforme');
 
   const syntheticReco = {
     entries: [
