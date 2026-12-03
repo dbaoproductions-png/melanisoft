@@ -1702,9 +1702,14 @@
       formatNumber(summary.pageDelta)+') ; '+summary.pageMismatchCount+' écart(s) par fascicule'+
       (summary.compensationCount||summary.symmetricPageCount?', dont '+(summary.compensationCount+summary.symmetricPageCount)+' compensation(s) possibles à contrôler':'')+'.</p>'+
       absentDetails+
+      (summary.invalidStateRanges?'<p><strong>Dates Gallica.</strong> '+summary.invalidStateRanges+
+        ' plage(s) de dates incohérente(s) exclue(s) du rapprochement automatique. À vérifier avant de conclure à une lacune.</p>':'')+
       '<p><strong>Autres contrôles.</strong> '+summary.regularityBreakCount+' rupture(s) de régularité'+
       (summary.checkTomaison?' ; '+summary.tomaisonIssueCount+' anomalie(s) de tomaison à vérifier'+
-        (summary.tomaisonPartialCount?' ('+summary.tomaisonPartialCount+' mentions partielles non fautives)':'')
+        (result.verificationGroups.some(g=>g.kind==='Série de tomaisons à vérifier')?
+          ' (dont '+result.verificationGroups.filter(g=>g.kind==='Série de tomaisons à vérifier').length+
+          ' dossier(s) de séries chronologiques)':'')+
+        (summary.tomaisonPartialCount?' ; '+summary.tomaisonPartialCount+' mentions partielles non fautives':'')
         :' ; contrôle facultatif de tomaison non réalisé')+'.</p>'+escapeHtml(ambiguity);
     $('titleSummary').innerHTML='<h3>Synthèse par titre ou cote</h3><div class="table-wrap"><table><thead><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Attendus</th><th>Gallica</th><th>Pages attendues</th><th>Pages valides</th><th>Dates non retrouvées</th><th>Dates Gallica absentes</th><th>Écarts de pages</th><th>Ruptures du calendrier</th><th>Tomaisons à vérifier</th><th>Statut</th></tr></thead><tbody>'+
       result.titleSummaries.map(item=>`<tr><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(item.periodicity)}<br><span class="small">${item.typicalDays===null?'Intervalle insuffisant':`Intervalle type : ${item.typicalDays} jour(s)`} — confiance ${escapeHtml(item.periodicityConfidence.toLowerCase())}</span></td><td class="num">${item.expectedCount}</td><td class="num">${item.integratedCount}</td><td class="num">${item.expectedPages}</td><td class="num">${item.validPages}</td><td class="num">${item.missing}</td><td class="num">${item.blankDates}</td><td class="num">${item.pageMismatches}</td><td class="num">${item.regularityBreaks}</td><td class="num">${item.tomaisonIssues}</td><td><span class="badge ${item.anomalies?'ALERTE':'OK'}">${item.anomalies?'À vérifier':'Conforme'}</span></td></tr>`).join('')+
