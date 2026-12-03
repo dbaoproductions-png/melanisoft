@@ -112,6 +112,7 @@
     .badge.ALERTE{background:var(--warn-bg);color:var(--warn)}
     .badge.VERIFICATION{background:var(--vert-soft);color:var(--vert-dark)}
     .badge.ERREUR{background:var(--error-bg);color:var(--error)}
+    .badge.NON_EXECUTE{background:#edf1f0;color:#52675e}
     .filters{display:grid;grid-template-columns:240px 1fr;gap:10px;margin-bottom:12px}
     a.url{color:var(--vert-dark);font-weight:700;word-break:break-all}
     .empty{padding:24px;text-align:center;color:var(--muted)}
@@ -176,10 +177,9 @@
           <a class="navlink" href="#synthese"><strong>Synthèse du contrôle</strong><span>03</span></a>
           <a class="navlink" href="#rapport"><strong>Rapport de contrôle qualité</strong><span>04</span></a>
           <a class="navlink" href="#automatiques"><strong>Contrôles automatiques (déplier)</strong><span>05</span></a>
-          <a class="navlink" href="#attention"><strong>Points d’attention détaillés</strong><span>06</span></a>
-          <a class="navlink" href="#cibles"><strong>Vérifications ciblées</strong><span>07</span></a>
-          <a class="navlink" href="#manuel"><strong>Contrôle manuel sur échantillon</strong><span>08</span></a>
-          <a class="navlink" href="#bilan"><strong>Bilan général consolidé</strong><span>09</span></a>
+          <a class="navlink" href="#attention"><strong>Points d’attention et suivi</strong><span>06</span></a>
+          <a class="navlink" href="#manuel"><strong>Contrôle manuel sur échantillon</strong><span>07</span></a>
+          <a class="navlink" href="#bilan"><strong>Bilan général consolidé</strong><span>08</span></a>
         </nav>
       </aside>
       <main class="main">
@@ -212,6 +212,8 @@
       <h2>Paramètres du contrôle</h2>
       <div class="options">
         <label class="check"><input id="admissionsOnly" type="checkbox" checked> Comparer uniquement les lignes « Admission partielle »</label>
+        <label class="check"><input id="verifyTomaison" type="checkbox"> Vérifier les tomaisons (facultatif)</label>
+        <p class="small" id="tomaisonOptionNote">Option désactivée : aucune analyse automatique des tomaisons, aucune alerte correspondante et aucune vérification manuelle de tomaison exigée dans l’échantillon. Cochez puis relancez la comparaison pour l’activer.</p>
         <div class="sample-settings">
           <label class="check" for="autoSample"><input id="autoSample" type="checkbox" checked> Calcul automatique de l’échantillon (recommandé)</label>
           <label class="sample-size" for="sampleSize">Nombre de fascicules par titre (saisie manuelle)
@@ -223,7 +225,7 @@
       <p class="small">Le logiciel confronte les fichiers de récolement et de Gallica. Le contrôle des originaux (titre, date, tomaison, source), l’identification des erreurs et la décision sur le lot restent manuels. Les contrôles techniques des fichiers images, METS et ALTO sont réalisés en amont par la BnF, pas par Gallicasoft.</p>
       <div class="actions">
         <button id="analyze" disabled>Comparer le récolement et Gallica</button>
-        <button id="exportExcel" disabled>Exporter les résultats (Excel)</button>
+        <button id="exportExcel" disabled>Exporter le bilan et le suivi (Excel .xlsx)</button>
         <button id="exportReport" class="secondary" disabled>Exporter le rapport détaillé (HTML)</button>
         <button id="exportGeneral" class="secondary" disabled>Exporter le bilan général (HTML)</button>
         <button id="reset" class="secondary">Réinitialiser</button>
@@ -256,22 +258,22 @@
     </section>
 
 
-    <section id="attention">
-      <h2>Points d’attention détaillés</h2>
-      <div class="filters">
-        <select id="anomalyFilter" disabled><option value="">Toutes les natures</option></select>
-        <input id="anomalySearch" type="search" placeholder="Rechercher une date, une cote, un titre, un ID ou un constat…" disabled>
-      </div>
-      <div id="anomalies" class="empty">Aucun résultat à afficher.</div>
-    </section>
 
-    <section id="cibles">
-      <h2>Vérifications ciblées des points d’attention</h2>
-      <p class="small">Ce circuit examine les anomalies signalées automatiquement. <strong>Il ne fait pas partie du tirage aléatoire.</strong> Quand un fascicule figure dans les deux circuits, un lien permet d’accéder à sa deuxième fiche : les conclusions restent distinctes. Les codes proposés proviennent de la liste visible du guide 2023, qui n’est pas nécessairement exhaustive.</p>
-      <details class="control-details" id="targetedPanel">
-        <summary><strong>Liste de suivi des anomalies — cliquer pour déplier / replier</strong><span class="small" id="targetedSummary">Disponible après la comparaison</span></summary>
-        <div id="targetedChecks" class="review-list empty">Aucune anomalie analysée.</div>
+    <section id="attention">
+      <h2>Points d’attention et suivi des anomalies</h2>
+      <p class="small">Une seule liste rassemble <strong>les anomalies détectées automatiquement</strong> et leur <strong>vérification manuelle</strong>. Utilisez les filtres pour retrouver un cas, puis dépliez sa fiche pour consulter le constat complet, ouvrir Gallica, renseigner un code d’erreur et enregistrer votre conclusion. Cette liste est distincte de l’échantillon aléatoire.</p>
+      <div class="filters">
+        <select id="anomalyFilter" disabled aria-label="Filtrer les points d'attention par nature"><option value="">Toutes les natures d’anomalie</option></select>
+        <input id="anomalySearch" type="search" placeholder="Rechercher une date, une cote, une référence, un ID ou un constat…" disabled aria-label="Rechercher dans les points d'attention">
+      </div>
+      <details class="control-details" id="targetedPanel" open>
+        <summary><strong>Consulter et renseigner les points d’attention — déplier / replier</strong><span class="small" id="targetedSummary">Disponible après la comparaison</span></summary>
+        <div id="targetedChecks" class="review-list empty">Aucun point à examiner.</div>
       </details>
+      <p class="small">Une fiche « Non commencée » n’a pas été vérifiée sur l’original. Les codes proposés proviennent de l’extrait du guide de 2023 ; ils peuvent être complétés par un autre code BnF.</p>
+      <div class="actions">
+        <button id="exportAttentionExcel" class="secondary" disabled>Exporter cette liste et son suivi (Excel .xlsx)</button>
+      </div>
     </section>
 
     <section id="manuel">
@@ -279,13 +281,13 @@
       <ul class="manual-list">
         <li><strong>Calendrier et dates</strong><br>Repérer visuellement les oublis, dates incohérentes et erreurs d’appariement. La périodicité reste une indication, pas une preuve d’erreur.</li>
         <li><strong>Titre et fascicule</strong><br>Comparer le titre et la date du pavé notice avec l’exemplaire numérisé.</li>
-        <li><strong>Description</strong><br>Le contrôle automatique vérifie la structure et la chronologie de la tomaison. Confirmer visuellement l’année, l’édition éventuelle et le numéro sur le fascicule.</li>
+        <li><strong>Tomaison (facultatif)</strong><br>Si l’option « Vérifier les tomaisons » est activée dans les paramètres, comparer l’année, l’édition éventuelle et le numéro avec le fascicule original. Sinon, ce contrôle n’est pas requis.</li>
         <li><strong>Source</strong><br>Vérifier l’établissement et la cote. Pour une collection partagée, Gallica peut afficher la source du premier établissement intégré.</li>
         <li><strong>Erreur du journal</strong><br>Si l’original porte une date manifestement erronée mais fidèlement reproduite, indiquer « Correction BnF » plutôt qu’une erreur prestataire.</li>
         <li><strong>Date impossible</strong><br>Une date matériellement impossible, par exemple le 31 février, doit être corrigée pour franchir la chaîne d’entrée.</li>
       </ul>
       <p class="small">La liste déroulante des codes d’erreur s’appuie sur les codes visibles dans le guide de 2023 ; elle n’est pas nécessairement exhaustive. Pour un code absent, choisir « Autre code BnF » puis saisir la référence exacte.</p>
-      <p class="small">Chaque fascicule a quatre critères à contrôler (titre, date, tomaison, source), puis une conclusion à saisir. <strong>« Terminé » exige que les quatre critères et la conclusion soient renseignés.</strong> Les anomalies présentes dans les deux circuits sont reliées, sans fusionner les décisions.</p>
+      <p class="small">Chaque fascicule comporte le titre, la date et la source à contrôler, plus la tomaison si cette option est activée, puis une conclusion à saisir. <strong>« Terminé » exige que les trois critères obligatoires, l’éventuel critère de tomaison et la conclusion soient renseignés.</strong> Les anomalies présentes dans les deux circuits sont reliées, sans fusionner les décisions.</p>
       <p class="small">Le tirage est effectué sur les références PDF du récolement, titre par titre. Une référence non intégrée à Gallica peut donc faire partie de l’échantillon. Les correspondances non certaines sont signalées ; les vérifications restent à effectuer sur l’original. <strong>Les saisies ne sont pas enregistrées durablement dans le navigateur : exportez le rapport ou le tableur avant de fermer ou réinitialiser cette page.</strong></p>
       <p class="small" id="sampleProgress">Avancement : disponible après le tirage.</p>
       <div id="samplePlan" class="small">Le plan de prélèvement par titre apparaîtra après la comparaison.</div>
@@ -1270,7 +1272,8 @@
       finding:data.finding||''
     };
   }
-  function compareData(recoParsed,gallicaParsed){
+  function compareData(recoParsed,gallicaParsed,options={}){
+    const verifyTomaison=options.verifyTomaison!==false;
     const expected=recoParsed.entries;
     const integrated=gallicaParsed.entries;
     const anomalies=[];
@@ -1326,7 +1329,7 @@
           }));
         }
       });
-      const tomaisonAnalysis=analyzeTomaisonEntries(found);
+      const tomaisonAnalysis=verifyTomaison?analyzeTomaisonEntries(found):{checks:[],issueCount:0,blankCount:0,structureCount:0,chronologyCount:0};
       tomaisonChecks.push(...tomaisonAnalysis.checks);
       tomaisonIssueCount+=tomaisonAnalysis.issueCount;
       blankTomaisonCount+=tomaisonAnalysis.blankCount;
@@ -1494,6 +1497,7 @@
       regularityBreakCount,periodicityDeterminedCount,
       periodMatchedCount,groupedCount,dateOffsetCount,probableMatchCount:probableMatches.length,probableSeriesCount:new Set(probableMatches.filter(m=>m.kind==='SERIE').map(m=>(m.expected.mappedCollectionKey||m.expected.collectionKey||'')+'|'+m.seriesId)).size,
       tomaisonIssueCount,blankTomaisonCount,tomaisonStructureCount,tomaisonChronologyCount,
+      tomaisonChecked:verifyTomaison,
       excludedByDecision:gallicaParsed.excluded,
       anomalyCount:anomalies.length
     };
@@ -1511,7 +1515,7 @@
       {domain:'Dates',name:'Dates Gallica exploitables',status:blankStateDates===0?'OK':'ALERTE',count:blankStateDates,detail:blankStateDates===0?'Toutes les dates Gallica comparées sont exploitables.':`${blankStateDates} dates absentes ou non exploitables.`},
       {domain:'Dates',name:'Plusieurs fascicules à la même date',status:duplicateDates===0?'OK':'VERIFICATION',count:duplicateDates,detail:duplicateDates===0?'Aucune date associée à plusieurs fascicules à vérifier.':`${duplicateDates} dates concernent plusieurs fascicules ; vérifier si ces cas sont attendus.`},
       {domain:'Calendrier',name:'Régularité des parutions',status:regularityBreakCount===0?'OK':'VERIFICATION',count:regularityBreakCount,detail:`Périodicité probable déterminée pour ${periodicityDeterminedCount} titre(s) (${periodicityDetail||'non déterminée'}). `+(regularityBreakCount?`${regularityBreakCount} rupture(s) de calendrier à examiner.`:'Aucune rupture de calendrier détectée.')},
-      {domain:'Tomaison',name:'Présence et cohérence des tomaisons',status:tomaisonChronologyCount?'ALERTE':tomaisonIssueCount?'VERIFICATION':'OK',count:tomaisonIssueCount,detail:`${tomaisonChronologyCount} variation(s) chronologiques inhabituelles, ${blankTomaisonCount} tomaison(s) non renseignées et ${Math.max(0,tomaisonIssueCount-tomaisonChronologyCount-blankTomaisonCount)} autre(s) mention(s) à vérifier sur les originaux.`},
+      verifyTomaison?{domain:'Tomaison',name:'Présence et cohérence des tomaisons',status:tomaisonChronologyCount?'ALERTE':tomaisonIssueCount?'VERIFICATION':'OK',count:tomaisonIssueCount,detail:`${tomaisonChronologyCount} variation(s) chronologiques inhabituelles, ${blankTomaisonCount} tomaison(s) non renseignées et ${Math.max(0,tomaisonIssueCount-tomaisonChronologyCount-blankTomaisonCount)} autre(s) mention(s) à vérifier sur les originaux.`}:{domain:'Tomaison',name:'Présence et cohérence des tomaisons',status:'NON_EXECUTE',count:'—',detail:'Contrôle non effectué : option « Vérifier les tomaisons » désactivée. Aucune conclusion de conformité ne peut en être tirée.'},
       {domain:'Pages',name:'Total des pages attendues et intégrées',status:summary.pageDelta===0?'OK':'ALERTE',count:Math.abs(summary.pageDelta),detail:summary.pageDelta===0?`${summary.expectedPages} pages attendues et ${summary.validPages} pages valides : totaux identiques.`:`${summary.expectedPages} pages attendues pour ${summary.validPages} pages valides.`},
       {domain:'Pages',name:'Pagination des fascicules rapprochés',status:pageMismatchCount===0?'OK':'ALERTE',count:pageMismatchCount,detail:pageMismatchCount===0?'Aucun écart de pagination détecté dans les rapprochements.':`${pageMismatchCount} écarts de pagination à examiner.`},
       {domain:'Métadonnées',name:'Informations essentielles des notices',status:metadataIssues===0?'OK':'VERIFICATION',count:metadataIssues,detail:metadataIssues===0?'Identifiant, URL, titre, cote et établissement d’origine renseignés.':`${metadataIssues} notices présentent une information manquante ou une URL inhabituelle.`},
@@ -1677,7 +1681,7 @@
           id:state?.id||'',url:state?.url||'',tomaison:state?.tomaison||'',
           origin:state?.origin||'',sourceArk:state?.sourceArk||'',
           linkStatus,result:'Non vérifié',titleCheck:'Non vérifié',dateCheck:'Non vérifié',
-          tomaisonCheck:'Non vérifié',sourceCheck:'Non vérifié',
+          tomaisonCheck:result.summary?.tomaisonChecked===false?'Sans objet':'Non vérifié',sourceCheck:'Non vérifié',
           imageNumbers:'',errorCode:'',errorCodeOther:'',issueOrigin:'À déterminer',comment:''
         });
       }
@@ -1705,7 +1709,7 @@
   const controlExplanations={"Sources":"Vérifie que les deux classeurs ont été lus et indique les feuilles utilisées. Ce contrôle ne juge pas la qualité des images.","Exhaustivité":"Compare les références du récolement aux documents Gallica : références retrouvées, documents supplémentaires et regroupements éventuels. Une différence de nombre n’est pas à elle seule une perte de fascicule.","Dates":"Compare les dates et les périodes éditoriales. Les correspondances probables sont des pistes à confirmer sur les fascicules, jamais des correspondances validées automatiquement.","Calendrier":"Recherche les interruptions apparentes d’une publication selon sa périodicité estimée. Un changement éditorial ou une lacune du récolement peut expliquer une rupture.","Pages":"Compare le total des pages, puis la pagination des fascicules ayant une correspondance certaine. Un total identique ne garantit pas que chaque fascicule est complet.","Tomaison":"Analyse les mentions d’année, d’édition et de numéro ainsi que leur succession. Une variation peut provenir de la notice ou du journal lui-même : seul l’original permet de trancher.","Métadonnées":"Recherche les informations manquantes, les identifiants répétés et les liens Gallica dupliqués. Ces vérifications portent sur les données fournies, pas sur leur conformité visuelle à l’original."};
   const controlOrder=['Sources','Exhaustivité','Dates','Calendrier','Pages','Tomaison','Métadonnées'];
   function renderAutomaticControls(controls){
-    const label=status=>status==='VERIFICATION'?'À VÉRIFIER':status;
+    const label=status=>status==='VERIFICATION'?'À VÉRIFIER':status==='NON_EXECUTE'?'NON EFFECTUÉ':status;
     const groups=controlOrder.map(domain=>{
       const rows=controls.filter(item=>item.domain===domain);
       if(!rows.length)return '';
@@ -1756,12 +1760,14 @@
     const frequency=summary.periodicityDeterminedCount
       ? 'Une périodicité probable a été estimée pour '+qty(summary.periodicityDeterminedCount,'titre','titres')+'.'
       : 'Aucune périodicité probable n’a pu être déterminée.';
-    const tomaison=summary.tomaisonIssueCount
+    const tomaison=summary.tomaisonChecked===false?
+      'Contrôle des tomaisons non effectué : option désactivée lors de la comparaison. Les métadonnées de tomaison n’ont pas été évaluées.'
+      : summary.tomaisonIssueCount
       ? 'Sur '+qty(summary.tomaisonIssueCount,'tomaison à examiner','tomaisons à examiner')+' : '+qty(summary.tomaisonChronologyCount,'incohérence chronologique','incohérences chronologiques')+', '+qty(summary.blankTomaisonCount,'valeur entièrement absente','valeurs entièrement absentes')+' et '+qty(Math.max(0,summary.tomaisonIssueCount-summary.tomaisonChronologyCount-summary.blankTomaisonCount),'autre mention manquante ou inhabituelle','autres mentions manquantes ou inhabituelles')+'. Une absence de métadonnée ne prouve pas une erreur : vérifier les mentions imprimées.'
       : 'Aucune anomalie de structure ou de chronologie détectée ; la concordance avec les originaux reste à vérifier.';
     return {
       summary:'<p><strong>Exhaustivité et pages.</strong> '+intro+' '+grouping+' '+pages+' '+calendar+'</p><p><strong>À examiner.</strong> '+attention+'</p><p><strong>Rapprochement.</strong> '+periods+' '+probable+'</p>',
-      report:'<p><strong>Périmètre et exhaustivité.</strong> '+intro+' '+grouping+'</p><p><strong>Pagination.</strong> '+pages+'</p><p><strong>Dates et calendrier.</strong> '+periods+' '+dates+' '+repeats+' '+frequency+' '+calendar+' '+probable+'</p><p><strong>Tomaisons.</strong> '+tomaison+'</p><p><strong>Vérifications à effectuer.</strong> '+attention+'</p><p><strong>Conclusion.</strong> Les contrôles automatiques ne remplacent pas la consultation des originaux. Confirmer les exceptions documentaires, puis vérifier sur l’échantillon les dates, les tomaisons, le titre et la source.</p>'
+      report:'<p><strong>Périmètre et exhaustivité.</strong> '+intro+' '+grouping+'</p><p><strong>Pagination.</strong> '+pages+'</p><p><strong>Dates et calendrier.</strong> '+periods+' '+dates+' '+repeats+' '+frequency+' '+calendar+' '+probable+'</p><p><strong>Tomaisons.</strong> '+tomaison+'</p><p><strong>Vérifications à effectuer.</strong> '+attention+'</p><p><strong>Conclusion.</strong> Les contrôles automatiques ne remplacent pas la consultation des originaux. Confirmer les exceptions documentaires, puis vérifier sur l’échantillon le titre, la date et la source'+(summary.tomaisonChecked===false?'.':' ainsi que la tomaison.')+'</p>'
     };
   }
   function renderResult(){
@@ -1776,7 +1782,7 @@
     $('summaryNote').className=summary.anomalyCount?'notice':'notice success';
     $('summaryNote').innerHTML=narrative.summary;
     $('titleSummary').innerHTML='<h3>Synthèse par titre ou cote</h3><div class="table-wrap"><table><thead><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Attendus</th><th>Gallica</th><th>Pages attendues</th><th>Pages valides</th><th>Dates non retrouvées</th><th>Dates Gallica absentes</th><th>Écarts de pages</th><th>Ruptures du calendrier</th><th>Tomaisons à vérifier</th><th>Statut</th></tr></thead><tbody>'+
-      result.titleSummaries.map(item=>`<tr><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(item.periodicity)}<br><span class="small">${item.typicalDays===null?'Intervalle insuffisant':`Intervalle type : ${item.typicalDays} jour(s)`} — confiance ${escapeHtml(item.periodicityConfidence.toLowerCase())}</span></td><td class="num">${item.expectedCount}</td><td class="num">${item.integratedCount}</td><td class="num">${item.expectedPages}</td><td class="num">${item.validPages}</td><td class="num">${item.missing}</td><td class="num">${item.blankDates}</td><td class="num">${item.pageMismatches}</td><td class="num">${item.regularityBreaks}</td><td class="num">${item.tomaisonIssues}</td><td><span class="badge ${item.anomalies?'ALERTE':'OK'}">${item.anomalies?'À vérifier':'Conforme'}</span></td></tr>`).join('')+
+      result.titleSummaries.map(item=>`<tr><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(item.periodicity)}<br><span class="small">${item.typicalDays===null?'Intervalle insuffisant':`Intervalle type : ${item.typicalDays} jour(s)`} — confiance ${escapeHtml(item.periodicityConfidence.toLowerCase())}</span></td><td class="num">${item.expectedCount}</td><td class="num">${item.integratedCount}</td><td class="num">${item.expectedPages}</td><td class="num">${item.validPages}</td><td class="num">${item.missing}</td><td class="num">${item.blankDates}</td><td class="num">${item.pageMismatches}</td><td class="num">${item.regularityBreaks}</td><td class="num" >${summary.tomaisonChecked===false?'Non effectué':item.tomaisonIssues}</td><td><span class="badge ${item.anomalies?'ALERTE':'OK'}">${item.anomalies?'À vérifier':'Conforme'}</span></td></tr>`).join('')+
       '</tbody></table></div>';
     $('report').className='report';
     $('report').innerHTML=narrative.report;
@@ -1784,37 +1790,31 @@
     $('controls').innerHTML=renderAutomaticControls(result.controls);
     populateAnomalyFilters();
     renderAnomalies();
-    renderTargetedChecks();
     renderSample();
     updateReviewProgress();
   }
   function populateAnomalyFilters(){
     const values=[...new Set(appState.result.anomalies.map(item=>item.nature))].sort((a,b)=>a.localeCompare(b,'fr'));
-    $('anomalyFilter').innerHTML='<option value="">Toutes les natures</option>'+values.map(value=>`<option>${escapeHtml(value)}</option>`).join('');
+    $('anomalyFilter').innerHTML='<option value="">Toutes les natures d’anomalie</option>'+values.map(value=>`<option>${escapeHtml(value)}</option>`).join('');
     $('anomalyFilter').disabled=false;
     $('anomalySearch').disabled=false;
   }
   function filteredAnomalies(){
     const nature=$('anomalyFilter').value;
     const search=normalizeText($('anomalySearch').value);
-    return appState.result.anomalies.filter(item=>{
+    return (appState.targetedReviews||[]).map((item,index)=>({item,index})).filter(({item})=>{
       if(nature&&item.nature!==nature)return false;
       if(!search)return true;
-      return normalizeText(Object.values(item).join(' ')).includes(search);
+      return normalizeText([
+        item.number,item.nature,item.title,item.cote,item.dateExpected,item.dateGallica,
+        item.providerRef,item.id,item.url,item.finding,item.result,item.comment,
+        item.errorCode,item.errorCodeOther,item.sharedObservation?.text
+      ].join(' ')).includes(search);
     });
   }
   function renderAnomalies(){
-    if(!appState.result)return;
-    const rows=filteredAnomalies();
-    if(!rows.length){
-      $('anomalies').className='empty';
-      $('anomalies').textContent='Aucun point d’attention correspondant au filtre.';
-      return;
-    }
-    $('anomalies').className='table-wrap';
-    $('anomalies').innerHTML='<table><thead><tr><th>N°</th><th>Statut</th><th>Point à examiner</th><th>Titre / cote</th><th>Date</th><th>Pages</th><th>Référence ou ID</th><th>Constat consolidé</th></tr></thead><tbody>'+
-      rows.slice(0,5000).map(item=>`<tr><td>${item.number}</td><td><span class="badge ${item.level}">${item.level==='VERIFICATION'?'À VÉRIFIER':item.level}</span></td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}<br><span class="small">${escapeHtml(item.cote)}</span></td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${item.pagesExpected!==''?escapeHtml(item.pagesExpected):'—'} / ${item.pagesGallica!==''?escapeHtml(item.pagesGallica):'—'}</td><td>${escapeHtml(item.providerRef||item.id||'')}${item.url?`<br><a class="url" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Ouvrir dans Gallica</a>`:''}</td><td>${escapeHtml(item.finding)}</td></tr>`).join('')+
-      '</tbody></table>'+(rows.length>5000?'<p class="small">Affichage limité à 5 000 lignes. L’export Excel contient la liste complète.</p>':'');
+    renderTargetedChecks();
+    if($('anomalyFilter').value||$('anomalySearch').value)$('targetedPanel').open=true;
   }
 
   // Extrait des codes présentés dans le guide Occitanie Livre & Lecture, 31/07/2023, p. 3.
@@ -1885,7 +1885,7 @@
   function reviewFields(item,index,kind,withCriteria){
     const fields=[];
     if(withCriteria){
-      for(const [field,label] of [['titleCheck','Titre'],['dateCheck','Date'],['tomaisonCheck','Tomaison'],['sourceCheck','Source / cote']])
+      for(const [field,label] of [['titleCheck','Titre'],['dateCheck','Date'],...(appState.result?.summary?.tomaisonChecked===false?[]:[['tomaisonCheck','Tomaison']]),['sourceCheck','Source / cote']])
         fields.push(reviewSelect(kind,index,field,label,REVIEW_STATES,item[field]));
     }
     fields.push(reviewSelect(kind,index,'result','Conclusion manuelle',REVIEW_RESULTS,item.result));
@@ -1950,7 +1950,7 @@
   }
   function reviewStage(item,kind){
     const isSample=kind==='sample';
-    const checks=isSample?['titleCheck','dateCheck','tomaisonCheck','sourceCheck']:[];
+    const checks=isSample?['titleCheck','dateCheck',...(item.tomaisonCheck==='Sans objet'?[]:['tomaisonCheck']),'sourceCheck']:[];
     const complete=item.result!=='Non vérifié'&&checks.every(key=>item[key]!=='Non vérifié');
     const started=item.result!=='Non vérifié'||checks.some(key=>item[key]!=='Non vérifié')||
       !!(item.comment||item.imageNumbers||item.errorCode||
@@ -1993,12 +1993,14 @@
     const sample=appState.manualSample||[],targets=appState.targetedReviews||[];
     const p1=countReviewProgress(sample,'sample'),p2=countReviewProgress(targets,'target');
     $('sampleProgress').textContent='Avancement de l’échantillon — '+progressLabel(p1,'fascicule')+
-      '. Un fascicule est terminé lorsque ses quatre critères et sa conclusion sont renseignés.'+
+      (appState.result?.summary?.tomaisonChecked===false?'. Une fiche est terminée lorsque le titre, la date, la source et la conclusion sont renseignés (tomaison non contrôlée).':'. Une fiche est terminée lorsque ses quatre critères et sa conclusion sont renseignés.')+
       (appState.result?.reviewOverlap?.linkedSamples?' '+appState.result.reviewOverlap.linkedSamples+(appState.result.reviewOverlap.linkedSamples===1?' fascicule figure':' fascicules figurent')+' aussi dans le suivi ciblé.':'');
-    $('targetedSummary').textContent=progressLabel(p2,'anomalie');
+    const shown=filteredAnomalies().length;
+    $('targetedSummary').textContent=progressLabel(p2,'anomalie')+(shown!==targets.length?' · '+shown+' affichée(s) sur '+targets.length:'');
     for(const [container,kind,items] of [['sample','sample',sample],['targetedChecks','target',targets]]){
       const cards=$(container).querySelectorAll?.('details.review-card')||[];
-      cards.forEach((card,index)=>{
+      cards.forEach((card,position)=>{
+        const index=kind==='target'?Number(card.dataset.reviewIndex):position;
         const item=items[index];if(!item)return;
         const text=card.querySelector('[data-review-status]');
         if(text)text.textContent=(kind==='sample'?item.linkStatus+' · ':'')+reviewStage(item,kind)+
@@ -2010,7 +2012,12 @@
   function jumpToReviewCard(event){
     const link=event.target.closest('a[data-review-jump]');
     if(!link)return;
-    const card=document.getElementById(link.dataset.reviewJump);
+    let card=document.getElementById(link.dataset.reviewJump);
+    if(!card&&link.dataset.reviewJump.startsWith('target-card-')&&appState.result){
+      $('anomalyFilter').value='';$('anomalySearch').value='';
+      renderTargetedChecks();
+      card=document.getElementById(link.dataset.reviewJump);
+    }
     if(!card)return;
     event.preventDefault();
     if(card.closest('#targetedPanel'))$('targetedPanel').open=true;
@@ -2019,17 +2026,33 @@
   }
   function renderTargetedChecks(){
     const items=appState.targetedReviews||[];
-    $('targetedSummary').textContent=progressLabel(countReviewProgress(items,'target'),'anomalie(s)');
-    if(!items.length){$('targetedChecks').className='review-list empty';$('targetedChecks').textContent='Aucun point à examiner.';return;}
+    const rows=filteredAnomalies();
+    const stage=countReviewProgress(items,'target');
+    $('targetedSummary').textContent=progressLabel(stage,'anomalie')+
+      (rows.length!==items.length?' · '+rows.length+' résultat(s) affiché(s) sur '+items.length:'');
+    if(!rows.length){
+      $('targetedChecks').className='review-list empty';
+      $('targetedChecks').textContent=items.length?'Aucun point d’attention ne correspond aux filtres. Modifiez la recherche pour retrouver les fiches.':'Aucune anomalie automatique à examiner avec les paramètres sélectionnés.';
+      return;
+    }
     $('targetedChecks').className='review-list';
-    $('targetedChecks').innerHTML=items.map((item,index)=>
-      '<details class="review-card" id="target-card-'+item.number+'"><summary><strong>N° '+item.number+' — '+escapeHtml(item.nature)+'</strong><span>'+escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))+'</span><span class="small" data-review-status>'+reviewStage(item,'target')+(item.result!=='Non vérifié'?' · Conclusion : '+escapeHtml(item.result):'')+'</span></summary>'+
-      '<div class="review-body"><p><strong>'+escapeHtml(item.title)+'</strong> — '+escapeHtml(item.cote)+'<br>'+escapeHtml(item.finding)+'</p>'+
-      '<p class="small">Référence du récolement : '+escapeHtml(item.providerRef||'—')+' · ID Gallica : '+escapeHtml(item.id||'—')+
+    $('targetedChecks').innerHTML=rows.slice(0,5000).map(({item,index})=>
+      '<details class="review-card" data-review-index="'+index+'" id="target-card-'+item.number+'">'+
+      '<summary><strong>Point n° '+item.number+' — '+escapeHtml(item.nature)+'</strong>'+
+      '<span>'+escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))+'</span>'+
+      '<span class="badge '+escapeHtml(item.level)+'">'+escapeHtml(item.level==='VERIFICATION'?'À VÉRIFIER':item.level)+'</span>'+
+      '<span class="small" data-review-status>'+reviewStage(item,'target')+
+      (item.result!=='Non vérifié'?' · Conclusion : '+escapeHtml(item.result):'')+'</span></summary>'+
+      '<div class="review-body"><p><strong>'+escapeHtml(item.title)+'</strong> — '+escapeHtml(item.cote)+'</p>'+
+      '<p><strong>Constat automatique :</strong> '+escapeHtml(item.finding)+'</p>'+
+      '<p class="small">Référence du récolement : '+escapeHtml(item.providerRef||'—')+
+      ' · ID Gallica : '+escapeHtml(item.id||'—')+
+      ' · Pages attendues / Gallica : '+escapeHtml(item.pagesExpected===''?'—':item.pagesExpected)+
+      ' / '+escapeHtml(item.pagesGallica===''?'—':item.pagesGallica)+
       (item.url?' · <a class="url" href="'+escapeHtml(item.url)+'" target="_blank" rel="noopener">Ouvrir Gallica</a>':'')+'</p>'+
       crossLinks(item,'target')+sharedObservationField(item)+
       reviewFields(item,index,'target',false)+'</div></details>'
-    ).join('');
+    ).join('')+(rows.length>5000?'<p class="small">Affichage limité aux 5 000 premiers points. Le tableur Excel conserve les fiches exhaustives.</p>':'');
   }
   function renderSample(){
     const sample=appState.manualSample;
@@ -2143,7 +2166,7 @@
     const el=$('generalOverview');
     el.className='report';
     el.innerHTML='<p class="general-status">'+escapeHtml(st.label)+'</p>'+
-      '<div class="general-metrics">'+
+      '<p><strong>Tomaisons : '+(result.summary.tomaisonChecked===false?'contrôle non effectué (option désactivée)':'contrôle effectué')+'</strong></p><div class="general-metrics">'+
       '<div><strong>'+formatNumber(result.summary.anomalyCount)+'</strong>Alertes automatiques à examiner (non validées)</div>'+
       '<div><strong>'+st.sampling.done+'/'+st.sampling.total+'</strong>Fiches d’échantillon renseignées</div>'+
       '<div><strong>'+st.targeted.done+'/'+st.targeted.total+'</strong>Fiches d’anomalies ciblées renseignées</div>'+
@@ -2188,8 +2211,8 @@
       ' ; écart global de pages : '+q.pageDelta+' ; écarts de pagination : '+q.pageMismatchCount+'.</p>'+
       '<h2>2. Contrôles automatiques</h2><p>'+q.anomalyCount+' points d’attention, '+q.probableMatchCount+
       ' rapprochements probables non confirmés, '+q.regularityBreakCount+
-      ' ruptures de calendrier et '+q.tomaisonIssueCount+
-      ' tomaisons à examiner. Aucun de ces signaux n’est automatiquement une erreur confirmée.</p>'+
+      ' ruptures de calendrier. '+(q.tomaisonChecked===false?'Contrôle des tomaisons : <strong>NON EFFECTUÉ</strong> (option désactivée).':q.tomaisonIssueCount+' tomaisons à examiner.')+
+      ' Aucun de ces signaux n’est automatiquement une erreur confirmée.</p>'+
       '<table><tr><th>Nature du signalement</th><th>Nombre</th></tr>'+grouped+'</table>'+
       '<h2>3. Contrôles manuels</h2><p>Échantillon : '+info.sampling.done+' terminées, '+
       info.sampling.ongoing+' en cours, '+info.sampling.todo+' non commencées (sur '+info.sampling.total+
@@ -2224,9 +2247,13 @@
     const tomaisonIssues=sortedTomaisonChecks.filter(check=>check.issues.length);
     const tomaisonRows=tomaisonIssues.map(check=>`<tr><td>${escapeHtml(check.item.title)}</td><td>${escapeHtml(check.item.cote)}</td><td>${escapeHtml(formatDateKey(check.item.dateKey))}</td><td>${escapeHtml(check.raw)}</td><td>${escapeHtml(check.year)}</td><td>${escapeHtml(check.edition||'—')}</td><td>${escapeHtml(check.number)}</td><td>À vérifier</td><td>${escapeHtml(check.issues.join(' '))}</td></tr>`).join('');
 
+    const tomaisonSection=result.summary.tomaisonChecked===false?
+      '<h2>Tomaisons — contrôle non effectué</h2><p>Le contrôle facultatif des tomaisons a été désactivé lors de cette analyse. Aucune anomalie de tomaison n’a été recherchée et aucune conclusion ne peut en être tirée. Pour effectuer ce contrôle, cochez l’option dans les paramètres et relancez la comparaison.</p>':
+      `<h2>Tomaisons : uniquement les points à vérifier</h2><p>${tomaisonIssues.length} tomaison(s) présentant au moins une anomalie automatique sur ${sortedTomaisonChecks.length} documents examinés. Les ${sortedTomaisonChecks.length-tomaisonIssues.length} autres ne présentent aucune anomalie détectée par les règles du logiciel : cela <strong>ne signifie pas</strong> que leurs mentions ont été vérifiées sur les originaux. La liste intégrale demeure dans l’onglet « Tomaisons » du tableur Excel.</p><table><tr><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison Gallica</th><th>Année</th><th>Édition</th><th>Numéro</th><th>Statut</th><th>Constat</th></tr>${tomaisonRows}</table>`;
+
     const sampleRows=sample.map(item=>`<tr><td>${item.sampleNumber}</td><td>${escapeHtml(item.reference)}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateKey))}</td><td>${escapeHtml(item.pagesExpected)}</td><td>${escapeHtml(item.linkStatus)}</td><td>${escapeHtml(item.tomaison)}</td><td>${escapeHtml(item.id)}</td><td>${escapeHtml(item.url)}</td><td>${escapeHtml(item.titleCheck)}</td><td>${escapeHtml(item.dateCheck)}</td><td>${escapeHtml(item.tomaisonCheck)}</td><td>${escapeHtml(item.sourceCheck)}</td><td>${escapeHtml(item.result)}</td><td>${escapeHtml(item.imageNumbers)}</td><td>${escapeHtml(displayErrorCode(item))}</td><td>${escapeHtml(errorCodeMeaning(item.errorCode))}</td><td>${escapeHtml(item.issueOrigin)}</td><td>${escapeHtml(item.comment)}</td><td>${escapeHtml(reviewStage(item,'sample'))}</td><td>${escapeHtml((item.relatedTargetIndexes||[]).map(index=>result.targetedReviews[index].number).join(', '))}</td><td>${escapeHtml(item.sharedObservation?.text||'')}</td></tr>`).join('');
     const targetRows=(result.targetedReviews||[]).map(item=>`<tr><td>${item.number}</td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${escapeHtml(item.providerRef)}</td><td>${escapeHtml(item.id)}</td><td>${escapeHtml(item.finding)}</td><td>${escapeHtml(item.result)}</td><td>${escapeHtml(item.imageNumbers)}</td><td>${escapeHtml(displayErrorCode(item))}</td><td>${escapeHtml(errorCodeMeaning(item.errorCode))}</td><td>${escapeHtml(item.issueOrigin)}</td><td>${escapeHtml(item.comment)}</td><td>${escapeHtml(reviewStage(item,'target'))}</td><td>${escapeHtml((item.relatedSampleIndexes||[]).map(index=>sample[index].sampleNumber).join(', '))}</td><td>${escapeHtml(item.sharedObservation?.text||'')}</td></tr>`).join('');
-    return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>GALLICASOFT — Rapport</title><style>body{font-family:Arial;margin:24px;color:#183328}h1,h2{color:#064426}table{width:100%;border-collapse:collapse;font-size:11px;margin:14px 0 24px}th{background:#0a6b3b;color:white;text-align:left}th,td{border:1px solid #b8d8c5;padding:6px;vertical-align:top}tr:nth-child(even){background:#f1f8f4}.small{color:#516f61;font-size:12px}</style></head><body><h1>GALLICASOFT</h1><h2>Rapport de contrôle de l’intégration dans Gallica</h2><p class="small">Généré le ${escapeHtml(generated)}.</p>${qualityNarrative(result.summary).report}<h2>Avancement des vérifications visuelles</h2><p><strong>Échantillon aléatoire :</strong> ${sampleProgress.done} fiches terminées, ${sampleProgress.ongoing} en cours et ${sampleProgress.todo} non commencées (sur ${sampleProgress.total}). <strong>Anomalies ciblées :</strong> ${targetedProgress.done} terminées, ${targetedProgress.ongoing} en cours et ${targetedProgress.todo} non commencées (sur ${targetedProgress.total}).</p><p>Les deux circuits restent indépendants. ${result.reviewOverlap?.linkedSamples||0} ${result.reviewOverlap?.linkedSamples===1?'fascicule est également présent':'fascicules sont également présents'} dans les anomalies ciblées. « Terminé » signifie uniquement que les rubriques manuelles prévues ont été renseignées ; cela ne constitue ni une conformité ni une acceptation du lot.</p><h2>Échantillonnage manuel — guide 2023</h2><p>Niveau général II, NQA 1 %. Tirage depuis les références PDF du récolement (y compris les références sans correspondant Gallica). Identifiant reproductible : ${escapeHtml(result.sampleSeed||'—')} ; date du tirage : ${escapeHtml(result.sampleDrawnAt||'—')}. Le NQA ne correspond pas au pourcentage prélevé. Aucune décision automatique d’acceptation ou de rejet.</p><table><tr><th>Titre</th><th>Cote</th><th>Lot</th><th>Lettre-code</th><th>Taille guide</th><th>Taille tirée</th><th>Méthode</th></tr>${samplingRows}</table><h2>Correspondances probables à confirmer</h2><p>Propositions de même pagination, à sept jours maximum, isolées ou appartenant à des séries régulières ; elles ne sont pas considérées comme des rapprochements certains.</p><table><tr><th>Type</th><th>Série</th><th>Référence prestataire</th><th>Date du récolement</th><th>ID Gallica</th><th>Date Gallica</th><th>Décalage (jours)</th><th>Pages</th></tr>${nearbyRows}</table><h2>Régularité des parutions</h2><table><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Intervalle type (jours)</th><th>Confiance</th><th>Fascicules manquants</th><th>Ruptures</th><th>Détail</th></tr>${regularityRows}</table><h2>Tomaisons : uniquement les points à vérifier</h2><p>${tomaisonIssues.length} tomaison(s) présentant au moins une anomalie automatique sur ${sortedTomaisonChecks.length} documents examinés. Les ${sortedTomaisonChecks.length-tomaisonIssues.length} autres ne présentent aucune anomalie détectée par les règles du logiciel : cela <strong>ne signifie pas</strong> que leurs mentions ont été vérifiées sur les originaux. La liste intégrale demeure dans l’onglet « Tomaisons » du tableur Excel.</p><table><tr><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison Gallica</th><th>Année</th><th>Édition</th><th>Numéro</th><th>Statut</th><th>Constat</th></tr>${tomaisonRows}</table><h2>Points d’attention détaillés</h2><table><tr><th>N°</th><th>Statut</th><th>Point à examiner</th><th>Titre</th><th>Cote</th><th>Date</th><th>Pages attendu / Gallica</th><th>Référence ou ID</th><th>Constat</th></tr>${rows}</table><h2>Suivi manuel des anomalies ciblées (hors échantillon)</h2><table><tr><th>N°</th><th>Nature</th><th>Titre</th><th>Cote</th><th>Date</th><th>Référence</th><th>ID Gallica</th><th>Constat</th><th>Conclusion</th><th>Images</th><th>Code erreur</th><th>Signification du code</th><th>Origine</th><th>Commentaire</th><th>Avancement manuel</th><th>Fiche(s) d’échantillon liée(s)</th><th>Constat commun</th></tr>${targetRows}</table><h2>Contrôle manuel de l’échantillon aléatoire</h2><table><tr><th>N°</th><th>Référence PDF</th><th>Titre</th><th>Cote</th><th>Date récolement</th><th>Pages</th><th>Correspondance</th><th>Tomaison Gallica</th><th>ID DOC NUM</th><th>URL</th><th>Titre vérifié</th><th>Date vérifiée</th><th>Tomaison vérifiée</th><th>Source vérifiée</th><th>Conclusion</th><th>Images</th><th>Code erreur</th><th>Signification du code</th><th>Origine</th><th>Commentaire</th><th>Avancement manuel</th><th>Anomalies liées</th><th>Constat commun</th></tr>${sampleRows}</table></body></html>`;
+    return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>GALLICASOFT — Rapport</title><style>body{font-family:Arial;margin:24px;color:#183328}h1,h2{color:#064426}table{width:100%;border-collapse:collapse;font-size:11px;margin:14px 0 24px}th{background:#0a6b3b;color:white;text-align:left}th,td{border:1px solid #b8d8c5;padding:6px;vertical-align:top}tr:nth-child(even){background:#f1f8f4}.small{color:#516f61;font-size:12px}</style></head><body><h1>GALLICASOFT</h1><h2>Rapport de contrôle de l’intégration dans Gallica</h2><p class="small">Généré le ${escapeHtml(generated)}.</p>${qualityNarrative(result.summary).report}<h2>Avancement des vérifications visuelles</h2><p><strong>Échantillon aléatoire :</strong> ${sampleProgress.done} fiches terminées, ${sampleProgress.ongoing} en cours et ${sampleProgress.todo} non commencées (sur ${sampleProgress.total}). <strong>Anomalies ciblées :</strong> ${targetedProgress.done} terminées, ${targetedProgress.ongoing} en cours et ${targetedProgress.todo} non commencées (sur ${targetedProgress.total}).</p><p>Les deux circuits restent indépendants. ${result.reviewOverlap?.linkedSamples||0} ${result.reviewOverlap?.linkedSamples===1?'fascicule est également présent':'fascicules sont également présents'} dans les anomalies ciblées. « Terminé » signifie uniquement que les rubriques manuelles prévues ont été renseignées ; cela ne constitue ni une conformité ni une acceptation du lot.</p><h2>Échantillonnage manuel — guide 2023</h2><p>Niveau général II, NQA 1 %. Tirage depuis les références PDF du récolement (y compris les références sans correspondant Gallica). Identifiant reproductible : ${escapeHtml(result.sampleSeed||'—')} ; date du tirage : ${escapeHtml(result.sampleDrawnAt||'—')}. Le NQA ne correspond pas au pourcentage prélevé. Aucune décision automatique d’acceptation ou de rejet.</p><table><tr><th>Titre</th><th>Cote</th><th>Lot</th><th>Lettre-code</th><th>Taille guide</th><th>Taille tirée</th><th>Méthode</th></tr>${samplingRows}</table><h2>Correspondances probables à confirmer</h2><p>Propositions de même pagination, à sept jours maximum, isolées ou appartenant à des séries régulières ; elles ne sont pas considérées comme des rapprochements certains.</p><table><tr><th>Type</th><th>Série</th><th>Référence prestataire</th><th>Date du récolement</th><th>ID Gallica</th><th>Date Gallica</th><th>Décalage (jours)</th><th>Pages</th></tr>${nearbyRows}</table><h2>Régularité des parutions</h2><table><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Intervalle type (jours)</th><th>Confiance</th><th>Fascicules manquants</th><th>Ruptures</th><th>Détail</th></tr>${regularityRows}</table>${tomaisonSection}<h2>Points d’attention détaillés</h2><table><tr><th>N°</th><th>Statut</th><th>Point à examiner</th><th>Titre</th><th>Cote</th><th>Date</th><th>Pages attendu / Gallica</th><th>Référence ou ID</th><th>Constat</th></tr>${rows}</table><h2>Suivi manuel des anomalies ciblées (hors échantillon)</h2><table><tr><th>N°</th><th>Nature</th><th>Titre</th><th>Cote</th><th>Date</th><th>Référence</th><th>ID Gallica</th><th>Constat</th><th>Conclusion</th><th>Images</th><th>Code erreur</th><th>Signification du code</th><th>Origine</th><th>Commentaire</th><th>Avancement manuel</th><th>Fiche(s) d’échantillon liée(s)</th><th>Constat commun</th></tr>${targetRows}</table><h2>Contrôle manuel de l’échantillon aléatoire</h2><table><tr><th>N°</th><th>Référence PDF</th><th>Titre</th><th>Cote</th><th>Date récolement</th><th>Pages</th><th>Correspondance</th><th>Tomaison Gallica</th><th>ID DOC NUM</th><th>URL</th><th>Titre vérifié</th><th>Date vérifiée</th><th>Tomaison vérifiée</th><th>Source vérifiée</th><th>Conclusion</th><th>Images</th><th>Code erreur</th><th>Signification du code</th><th>Origine</th><th>Commentaire</th><th>Avancement manuel</th><th>Anomalies liées</th><th>Constat commun</th></tr>${sampleRows}</table></body></html>`;
   }
 
   function xmlEscape(value){
@@ -2291,7 +2318,7 @@
     const end=new Uint8Array([...uint32(0x06054b50),...uint16(0),...uint16(0),...uint16(Object.keys(files).length),...uint16(Object.keys(files).length),...uint32(centralSize),...uint32(offset),...uint16(0)]);
     return concatenate([...locals,...centrals,end]);
   }
-  function buildResultsWorkbook(result,sample){
+  function buildResultsWorkbook(result,sample,exportScope='complete'){
     const summary=result.summary;
     const sampleProgress=countReviewProgress(sample,'sample');
     const targetedProgress=countReviewProgress(result.targetedReviews||[],'target');
@@ -2332,9 +2359,10 @@
       ['Bilan général — fiches à compléter',consolidated.pending],
       ['Bilan général — corrections sans code',consolidated.unresolvedCode],
       ['Bilan général — suites déclarées',consolidated.actions.length],
-      ['Tomaisons à vérifier',summary.tomaisonIssueCount],
-      ['Dont incohérences chronologiques',summary.tomaisonChronologyCount],
-      ['Dont tomaisons entièrement absentes',summary.blankTomaisonCount],
+      ['Contrôle des tomaisons',summary.tomaisonChecked===false?'Non effectué (option désactivée)':'Effectué'],
+      ['Tomaisons à vérifier',summary.tomaisonChecked===false?'Non évalué':summary.tomaisonIssueCount],
+      ['Dont incohérences chronologiques',summary.tomaisonChecked===false?'Non évalué':summary.tomaisonChronologyCount],
+      ['Dont tomaisons entièrement absentes',summary.tomaisonChecked===false?'Non évalué':summary.blankTomaisonCount],
       [],
       ['Titre','Cote','Périodicité probable','Fascicules attendus','Fascicules Gallica','Pages attendues','Pages valides','Dates non retrouvées','Intégrés non attendus','Dates Gallica absentes','Écarts de pages','Ruptures calendrier','Tomaisons à vérifier','Points d’attention','Statut'],
       ...result.titleSummaries.map(item=>[item.title,item.cote,item.periodicity,item.expectedCount,item.integratedCount,item.expectedPages,item.validPages,item.missing,item.unexpected,item.blankDates,item.pageMismatches,item.regularityBreaks,item.tomaisonIssues,item.anomalies,item.anomalies?'À vérifier':'Conforme'])
@@ -2345,10 +2373,10 @@
       item.expectedCount,item.integratedCount-item.blankDates,item.regularityMissingIssues,item.regularityBreaks,item.regularityDetails.join(' ; ')
     ])];
     const tomaisonHeaders=['Titre','Cote','Date','Tomaison Gallica','Année extraite','Édition extraite','Numéro extrait','Catégorie','Constat','ID DOC NUM','URL Gallica','Ligne état'];
-    const tomaisonRows=[tomaisonHeaders,...sortedTomaisonChecks.map(check=>[
+    const tomaisonRows=[tomaisonHeaders,...(summary.tomaisonChecked===false?[['Contrôle non effectué — option désactivée','','','','','','','Non exécuté','Cocher « Vérifier les tomaisons » et relancer la comparaison.','','','']]:sortedTomaisonChecks.map(check=>[
       check.item.title,check.item.cote,formatDateKey(check.item.dateKey),check.raw,check.year,check.edition,check.number,
       tomaisonCategory(check),check.issues.join(' '),check.item.id,check.item.url,check.item.line
-    ])];
+    ]))];
     const nearbyHeaders=['Type de proposition','Série','Référence prestataire','Date récolement','ID Gallica','Date Gallica','Décalage (jours)','Pages attendues','Pages Gallica','URL Gallica','Statut'];
     const nearbySheetRows=[nearbyHeaders,...(result.probableMatches||[]).map(match=>[
       match.kind==='SERIE'?'Série régulière':'Date voisine',match.seriesId||'',match.expected.reference,formatDateKey(match.expected.dateKey),match.state.id,
@@ -2382,6 +2410,25 @@
       reviewStage(item,'target'),(item.relatedSampleIndexes||[]).map(index=>sample[index].sampleNumber).join(', '),item.sharedObservation?.text||'',
       item.errorCodeOther||'',errorCodeMeaning(item.errorCode)
     ])];
+
+    // Feuille opérationnelle unique : les signalements et leur suivi, sans bascule
+    // entre deux onglets. Les autres feuilles détaillées sont conservées pour l'audit.
+    const unitedHeaders=['N°','Statut du contrôle automatique','Point à examiner','Titre','Cote',
+      'Date attendue','Date Gallica','Pages attendues','Pages valides Gallica',
+      'Référence prestataire','ID DOC NUM','URL Gallica','Ligne récolement','Ligne état',
+      'Constat automatique','Avancement manuel','Conclusion manuelle','N° des images',
+      'Code erreur','Code hors liste','Légende du code','Origine de correction',
+      'Commentaire manuel','Fiche échantillon liée','Constat commun'];
+    const unitedRows=[unitedHeaders,...(result.targetedReviews||[]).map(item=>[
+      item.number,item.level==='VERIFICATION'?'À VÉRIFIER':item.level,item.nature,item.title,item.cote,
+      formatDateKey(item.dateExpected),formatDateKey(item.dateGallica),
+      item.pagesExpected,item.pagesGallica,item.providerRef,item.id,item.url,
+      item.recoLine,item.stateLine,item.finding,reviewStage(item,'target'),
+      item.result,item.imageNumbers,item.errorCode,item.errorCodeOther||'',
+      errorCodeMeaning(item.errorCode),item.issueOrigin,item.comment,
+      (item.relatedSampleIndexes||[]).map(index=>sample[index].sampleNumber).join(', '),
+      item.sharedObservation?.text||''
+    ])];
     const instructionRows=[
       ['Point de contrôle','Consigne'],
       ['Exhaustivité','Comparer les références et pages produites aux documents Gallica. Une plage peut correspondre à une référence, ou à plusieurs références regroupées à vérifier. Le nombre brut de documents peut donc différer sans constituer une perte.'],
@@ -2392,10 +2439,10 @@
       ['Pages','Comparer le nombre de fichiers/pages produits avec le nombre de pages valides dans Gallica.'],
       ['Calendrier','La périodicité probable est déduite des intervalles entre les dates du récolement, titre par titre. Les absences consécutives dans Gallica sont regroupées en ruptures de régularité. Cette périodicité reste indicative et chaque rupture doit être vérifiée visuellement dans le calendrier.'],
       ['Tomaison','Dans Tomaisons et Points_attention, traiter en priorité les incohérences chronologiques ; examiner ensuite les valeurs entièrement absentes et les informations absentes ou illisibles. Les absences ne prouvent pas une erreur : toujours respecter les mentions effectivement imprimées sur le fascicule.'],
-      ['Concordance','Le tirage est effectué sur les références PDF du récolement. Vérifier séparément titre, date, tomaison et établissement/cote sur les originaux. Une correspondance probable n’est jamais une validation.'],
-      ['Suivi des anomalies','Les anomalies ciblées sont indépendantes de l’échantillon aléatoire. Renseigner les images concernées, le code d’erreur fourni par le référentiel métier et la nature de la correction.'],
+      ['Concordance','Le tirage est effectué sur les références PDF du récolement. Vérifier le titre, la date et l’établissement/cote sur les originaux ; vérifier la tomaison seulement si l’option correspondante est activée. Une correspondance probable n’est jamais une validation.'],
+      ['Suivi des anomalies','L’onglet « Points_et_suivi » rassemble le signalement automatique et les vérifications manuelles dans une même ligne, avec filtres, conclusion, code d’erreur et commentaire. Les autres onglets détaillés sont conservés comme annexes pour l’audit.'],
       ['Fiches communes','Les fiches présentes dans les deux circuits sont reliées par référence PDF ou identifiant Gallica. Le constat commun est partagé, mais les critères et les conclusions restent indépendants.'],
-      ['Avancement manuel','Non commencé : aucune saisie. En cours : une ou plusieurs informations sont saisies. Terminé : conclusion renseignée et, pour l’échantillon, les quatre critères renseignés. Une conclusion manuelle ne vaut pas acceptation du lot.'],
+      ['Avancement manuel','Non commencé : aucune saisie. En cours : une ou plusieurs informations sont saisies. Terminé : conclusion renseignée et, pour l’échantillon, tous les critères activés renseignés. Une conclusion manuelle ne vaut pas acceptation du lot.'],
       ['Traçabilité du tirage','Conserver le numéro de graine et les fichiers sources : le même jeu de références dans le même ordre reproduit la sélection. Exporter le résultat avant de fermer la page.'],
       ['Collections partagées','La source affichée dans Gallica peut être celle du premier établissement intégré conservant le fascicule.'],
       ['Correction BnF','Si le journal porte lui-même une date erronée fidèlement reproduite, renseigner « Correction BnF ».'],
@@ -2413,6 +2460,7 @@
       ['Précaution','Aucune décision d’acceptation ou de rejet du lot n’est prise par le logiciel.'],
       [],
       ['CONTRÔLE AUTOMATIQUE','Résultat'],
+      ['Contrôle facultatif des tomaisons',summary.tomaisonChecked===false?'NON EFFECTUÉ':'Effectué'],
       ['Références attendues',summary.expectedCount],
       ['Documents Gallica',summary.integratedCount],
       ['Pages attendues',summary.expectedPages],
@@ -2421,7 +2469,7 @@
       ['Documents sans correspondance certaine',summary.unexpectedCount],
       ['Correspondances probables à confirmer',summary.probableMatchCount],
       ['Écarts de pagination',summary.pageMismatchCount],
-      ['Tomaisons à examiner',summary.tomaisonIssueCount],
+      ['Tomaisons à examiner',summary.tomaisonChecked===false?'Non évalué':summary.tomaisonIssueCount],
       ['Ruptures du calendrier',summary.regularityBreakCount],
       ['Points d’attention automatiques',summary.anomalyCount],
       [],
@@ -2455,7 +2503,13 @@
     ])];
     const summaryHeaderRow=summaryRows.findIndex(row=>row[0]==='Titre')+1;
     const sheets=[
-      {name:'Bilan_general',xml:worksheetXml(bilanRows,[50,65,26],{headerRows:[6,19,25,32,37,44],titleRows:[1],freezeRows:1})},
+      {name:'Points_et_suivi',xml:worksheetXml(unitedRows,
+        [8,20,36,43,17,17,17,18,18,43,20,44,17,17,75,18,22,18,18,19,65,23,55,22,55],
+        {headerRows:[1],filterRef:`A1:Y${unitedRows.length}`,freezeRows:1,validation:[
+          {range:`Q2:Q${Math.max(2,unitedRows.length)}`,formula:"'Listes'!$A$1:$A$5"},
+          {range:`S2:S${Math.max(2,unitedRows.length)}`,formula:codeValidationFormula}
+        ]})},
+      {name:'Bilan_general',xml:worksheetXml(bilanRows,[50,65,26],{headerRows:bilanRows.flatMap((row,index)=>/^(CONTRÔLE|SUITES À DONNER|CONCLUSIONS MANUELLES|CODES D’ERREUR)/.test(row[0]||'')?[index+1]:[]),titleRows:[1],freezeRows:1})},
       {name:'Actions_a_traiter',xml:worksheetXml(actionsRows,[20,12,42,18,70,22,18,22,50,50],{headerRows:[1],filterRef:`A1:J${actionsRows.length}`,freezeRows:1})},
       {name:'Codes_erreur',xml:worksheetXml(codeRows,[16,28,62,90,52],{headerRows:[1],filterRef:`A1:E${codeRows.length}`,freezeRows:1})},
       {name:'Synthese',xml:worksheetXml(summaryRows,[34,18,30,18,18,18,18,19,19,20,17,18,20,18,16],{headerRows:[4,summaryHeaderRow],titleRows:[1],merges:['A1:O1'],filterRef:`A${summaryHeaderRow}:O${summaryRows.length}`,freezeRows:1})},
@@ -2475,6 +2529,12 @@
       {name:'Consignes',xml:worksheetXml(instructionRows,[30,100],{headerRows:[1],freezeRows:1})},
       {name:'Listes',xml:worksheetXml(listRows,[22],{headerRows:[],freezeRows:0})}
     ];
+    if(exportScope==='attention'){
+      const preserved=new Set(['Points_et_suivi','Codes_erreur','Consignes','Listes']);
+      for(let index=sheets.length-1;index>=0;index--){
+        if(!preserved.has(sheets[index].name))sheets.splice(index,1);
+      }
+    }
     const created=new Date().toISOString();
     const files={
       '[Content_Types].xml':`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_,index)=>`<Override PartName="/xl/worksheets/sheet${index+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`,
@@ -2510,7 +2570,7 @@
       const gallica=parseGallicaSheet(chosen.sheet,$('admissionsOnly').checked);
       setProgress(65,`${gallica.entries.length} lignes Gallica reconnues…`);
       await new Promise(resolve=>setTimeout(resolve,0));
-      appState.result=compareData(reco,gallica);
+      appState.result=compareData(reco,gallica,{verifyTomaison:$('verifyTomaison').checked});
       appState.samplePlan=selectedSamplingPlan(appState.result);
       appState.result.samplePlan=appState.samplePlan;
       appState.sampleSeed=freshSampleSeed();
@@ -2529,6 +2589,7 @@
       $('exportReport').disabled=false;
       $('exportGeneral').disabled=false;
       $('exportGeneralBottom').disabled=false;
+      $('exportAttentionExcel').disabled=false;
       $('regenerateSample').disabled=false;
       setProgress(100,'Contrôle terminé.');
       hideProgress();
@@ -2543,6 +2604,8 @@
   function resetApplication(){
     appState.recoWorkbook=null;appState.gallicaWorkbook=null;appState.result=null;appState.manualSample=[];appState.samplePlan=[];appState.targetedReviews=[];appState.sampleSeed='';appState.sampleDrawnAt='';
     $('autoSample').checked=true;$('sampleSize').value='10';$('sampleSize').disabled=true;
+    $('verifyTomaison').checked=false;
+    $('tomaisonOptionNote').textContent='Option désactivée : aucun contrôle de tomaison ne sera effectué. Cochez puis relancez la comparaison pour l’activer.';
     $('sampleRule').textContent='Après analyse : calcul par titre selon le guide 2023, niveau général II, NQA 1 %. Seuils d’acceptation non automatisés.';
     ['recoFile','gallicaFile'].forEach(id=>$(id).value='');
     ['recoSheet','gallicaSheet'].forEach(id=>{$(id).innerHTML='<option>Aucun fichier chargé</option>';$(id).disabled=true});
@@ -2553,15 +2616,16 @@
     $('titleSummary').innerHTML='';$('report').className='report empty';$('report').textContent='Le rapport sera généré après l’analyse.';
     $('generalOverview').className='report empty';$('generalOverview').textContent='Le bilan sera disponible après la comparaison.';
     $('controls').className='empty';$('controls').textContent='Aucun contrôle exécuté.';
-    $('anomalies').className='empty';$('anomalies').textContent='Aucun résultat à afficher.';
+
     $('targetedChecks').className='review-list empty';$('targetedChecks').textContent='Aucune anomalie analysée.';
     $('targetedSummary').textContent='Disponible après la comparaison';
+    $('targetedPanel').open=true;
     $('sample').className='empty';$('sample').textContent='L’échantillon sera créé après l’analyse.';
     $('samplePlan').textContent='Le plan de prélèvement par titre apparaîtra après la comparaison.';
     $('sampleProgress').textContent='Avancement : disponible après le tirage.';
-    $('anomalyFilter').innerHTML='<option value="">Toutes les natures</option>';$('anomalyFilter').disabled=true;
+    $('anomalyFilter').innerHTML='<option value="">Toutes les natures d’anomalie</option>';$('anomalyFilter').disabled=true;
     $('anomalySearch').value='';$('anomalySearch').disabled=true;
-    $('exportExcel').disabled=true;$('exportReport').disabled=true;$('exportGeneral').disabled=true;$('exportGeneralBottom').disabled=true;$('regenerateSample').disabled=true;
+    $('exportExcel').disabled=true;$('exportReport').disabled=true;$('exportGeneral').disabled=true;$('exportGeneralBottom').disabled=true;$('exportAttentionExcel').disabled=true;$('regenerateSample').disabled=true;
     updateAnalyzeAvailability();
   }
 
@@ -2587,6 +2651,11 @@
   });
   $('analyze').addEventListener('click',analyze);
   $('reset').addEventListener('click',resetApplication);
+  $('verifyTomaison').addEventListener('change',()=>{
+    $('tomaisonOptionNote').textContent=$('verifyTomaison').checked?
+      'Option activée : la structure et la chronologie des tomaisons seront contrôlées. '+(appState.result?'Relancez la comparaison pour appliquer cette modification.':'Le contrôle sera appliqué à la prochaine comparaison.'):
+      'Option désactivée : aucune analyse automatique de tomaison ni vérification manuelle obligatoire. '+(appState.result?'Relancez la comparaison pour appliquer cette modification.':'');
+  });
   $('anomalyFilter').addEventListener('change',renderAnomalies);
   $('anomalySearch').addEventListener('input',renderAnomalies);
   $('sample').addEventListener('click',jumpToReviewCard);
@@ -2598,7 +2667,7 @@
   $('regenerateSample').addEventListener('click',()=>{
     if(!appState.result)return;
     if(appState.manualSample.some(item=>item.result!=='Non vérifié'||item.comment||item.imageNumbers||item.errorCode||
-      ['titleCheck','dateCheck','tomaisonCheck','sourceCheck'].some(field=>item[field]!=='Non vérifié'))&&
+      ['titleCheck','dateCheck','tomaisonCheck','sourceCheck'].some(field=>item[field]!=='Non vérifié'&&item[field]!=='Sans objet'))&&
       !window.confirm('Le nouveau tirage remplacera les contrôles saisis sur l’échantillon actuel. Exportez-les avant de continuer. Régénérer ?'))return;
     appState.samplePlan=selectedSamplingPlan(appState.result);
     appState.result.samplePlan=appState.samplePlan;
@@ -2620,6 +2689,11 @@
   });
   $('exportReport').addEventListener('click',()=>{
     if(appState.result)downloadBlob(reportHtml(appState.result,appState.manualSample),'Gallicasoft_rapport_controle.html','text/html;charset=utf-8');
+  });
+  $('exportAttentionExcel').addEventListener('click',()=>{
+    if(appState.result)downloadBlob(buildResultsWorkbook(appState.result,appState.manualSample,'attention'),
+      'Gallicasoft_points_et_suivi.xlsx',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   });
   $('exportExcel').addEventListener('click',()=>{
     if(appState.result)downloadBlob(buildResultsWorkbook(appState.result,appState.manualSample),'Gallicasoft_resultats_controle.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
