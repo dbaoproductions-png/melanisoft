@@ -1155,7 +1155,7 @@
     const allKeys=[...new Set([...stateGroups.keys(),...expectedGroups.keys()])];
     const titleSummaries=[];
     const tomaisonChecks=[];
-    const candidates=[],absenceLinks=[],pageDiscrepancies=[],compensationCases=[];
+    const candidates=[],absenceLinks=[],pageDiscrepancies=[],compensationCases=[],symmetricPageCases=[];
     let missingCount=0,unexpectedCount=0,pageMismatchCount=0,blankStateDates=0,invalidStateRanges=0,duplicateDates=0,metadataIssues=0;
     let regularityBreakCount=0,periodicityDeterminedCount=0;
     let matchedExpectedCount=0,matchedStateCount=0,groupedDocuments=0,rangeDateOffsets=0;
@@ -1399,6 +1399,36 @@
       });
     }
 
+    // Compensations symétriques possibles entre deux documents effectivement
+    // rapprochés : déficit puis excédent exact, à au plus 7 jours d'écart.
+    // Ne jamais corriger les pages ni supprimer les deux constats originaux.
+    const pageByCollection=groupBy(pageDiscrepancies,pair=>pair.collectionKey);
+    for(const entries of pageByCollection.values()){
+      const ordered=[...entries].sort((a,b)=>dateKeyTimestamp(a.expected.dateKey)-dateKeyTimestamp(b.expected.dateKey));
+      const possible=[];
+      for(let i=0;i<ordered.length;i++){
+        for(let j=i+1;j<ordered.length;j++){
+          const left=ordered[i],right=ordered[j];
+          const days=(dateKeyTimestamp(right.expected.dateKey)-dateKeyTimestamp(left.expected.dateKey))/DAY_MS;
+          if(days>7)break;
+          if(days>0&&left.missingPages>0&&right.missingPages===-left.missingPages)
+            possible.push({left,right,days});
+        }
+      }
+      for(const pair of possible){
+        if(possible.filter(x=>x.left===pair.left).length!==1||
+           possible.filter(x=>x.right===pair.right).length!==1)continue;
+        const {left,right,days}=pair;
+        const explanation='Compensation possible entre deux fascicules rapprochés : '+
+          left.missingPages+' page(s) de moins le '+formatDateKey(left.expected.dateKey)+
+          ' et '+left.missingPages+' page(s) de plus le '+formatDateKey(right.expected.dateKey)+
+          ' ('+days+' jour(s) d’écart). Vérifier sur les originaux ; aucun recalcul.';
+        left.anomaly.finding+=' '+explanation;
+        right.anomaly.finding+=' '+explanation;
+        symmetricPageCases.push({left,right,days,pages:left.missingPages,description:explanation});
+      }
+    }
+
     const idDuplicates=[...groupBy(integrated.filter(item=>item.id),item=>item.id)].filter(([,items])=>items.length>1);
     idDuplicates.forEach(([id,items])=>{
       anomalies.push(makeAnomaly('ID_DOC_NUM_DUPLIQUE','ID document numérique dupliqué','ALERTE',{
@@ -1435,6 +1465,38 @@
           ' déclaré absent au récolement mais présent dans Gallica. Vérifier les deux exemplaires ; aucun transfert automatique de pages.',
         anomalies:[page,absent]});
     }
+    for(const caseItem of symmetricPageCases){
+      const left=caseItem.left.anomaly,right=caseItem.right.anomaly;
+      if(groupedAnomalies.has(left)||groupedAnomalies.has(right))continue;
+      groupedAnomalies.add(left);groupedAnomalies.add(right);
+      verificationGroups.push({kind:'Compensation de pages entre fascicules',
+        title:caseItem.left.title,cote:caseItem.left.cote,
+        description:caseItem.description,anomalies:[left,right]});
+    }
+    // Une série de notices consécutives portant la même famille d'incohérence
+    // de tomaison est un dossier de travail, jamais une correction implicite.
+    const tomaisonAnomalies=anomalies.filter(a=>a.type==='TOMAISON_INCOHERENTE'&&
+      (/déjà observé/i.test(a.finding)||/inférieur au numéro/i.test(a.finding))&&
+      !groupedAnomalies.has(a)).sort((a,b)=>dateKeyTimestamp(a.dateGallica)-dateKeyTimestamp(b.dateGallica));
+    let series=[];
+    const saveSeries=()=>{
+      if(series.length<3){series=[];return;}
+      series.forEach(a=>groupedAnomalies.add(a));
+      verificationGroups.push({kind:'Série de tomaisons à vérifier',
+        title:series[0].title,cote:series[0].cote,
+        description:series.length+' notices rapprochées chronologiquement avec numéros répétés ou régressifs entre '+
+          formatDateKey(series[0].dateGallica)+' et '+formatDateKey(series[series.length-1].dateGallica)+
+          '. Examiner la série et les exemplaires ; chaque anomalie reste conservée.',
+        anomalies:[...series]});
+      series=[];
+    };
+    for(const item of tomaisonAnomalies){
+      const prev=series[series.length-1];
+      const days=prev?(dateKeyTimestamp(item.dateGallica)-dateKeyTimestamp(prev.dateGallica))/DAY_MS:0;
+      if(prev&&(item.cote!==prev.cote||days>14||days<0))saveSeries();
+      series.push(item);
+    }
+    saveSeries();
     for(const anomaly of anomalies){
       if(!groupedAnomalies.has(anomaly))verificationGroups.push({
         kind:'Constat individuel',title:anomaly.title,cote:anomaly.cote,
@@ -1455,7 +1517,7 @@
     const summary={
       fullCoverage,unmatchedReferences,unmatchedDocuments,groupingDifference,
       absentDeclaredCount:absenceLinks.length,absentPresentCount,absentNotFoundCount,absentAmbiguousCount,
-      compensationCount:compensationCases.length,
+      compensationCount:compensationCases.length,symmetricPageCount:symmetricPageCases.length,
       expectedCount:expected.length,
       integratedCount:integrated.length,
       documentDelta:integrated.length-expected.length,
@@ -1506,7 +1568,7 @@
       {domain:'Métadonnées',name:'URL Gallica non dupliquée',status:urlDuplicates.length===0?'OK':'ALERTE',count:urlDuplicates.length,detail:`${urlDuplicates.length} URL dupliquée(s).`}
     ];
     return {summary,titleSummaries,controls,anomalies,verificationGroups,candidates,systematicShifts,
-      absenceLinks,compensationCases,tomaisonChecks,expected,integrated,recoDiagnostics:recoParsed.diagnostics,gallicaDiagnostics:gallicaParsed.diagnostics};
+      absenceLinks,compensationCases,symmetricPageCases,tomaisonChecks,expected,integrated,recoDiagnostics:recoParsed.diagnostics,gallicaDiagnostics:gallicaParsed.diagnostics};
   }
 
   function fisherYates(items){
@@ -1630,7 +1692,7 @@
       '<p><strong>Pagination.</strong> '+formatNumber(summary.expectedPages)+' pages attendues, '+
       formatNumber(summary.validPages)+' pages valides ('+(summary.pageDelta>0?'+':'')+
       formatNumber(summary.pageDelta)+') ; '+summary.pageMismatchCount+' écart(s) par fascicule'+
-      (summary.compensationCount?', dont '+summary.compensationCount+' compensation(s) possibles à contrôler':'')+'.</p>'+
+      (summary.compensationCount||summary.symmetricPageCount?', dont '+(summary.compensationCount+summary.symmetricPageCount)+' compensation(s) possibles à contrôler':'')+'.</p>'+
       absentDetails+
       '<p><strong>Autres contrôles.</strong> '+summary.regularityBreakCount+' rupture(s) de régularité'+
       (summary.checkTomaison?' ; '+summary.tomaisonIssueCount+' anomalie(s) de tomaison à vérifier'+
@@ -1878,7 +1940,8 @@
       ['Déclarés absents mais présents dans Gallica',summary.absentPresentCount],
       ['Déclarés absents et non retrouvés',summary.absentNotFoundCount],
       ['Déclarations d’absence ambiguës',summary.absentAmbiguousCount],
-      ['Compensations possibles de pagination',summary.compensationCount],
+      ['Compensations possibles avec déclaration d’absence',summary.compensationCount],
+      ['Compensations possibles entre fascicules rapprochés',summary.symmetricPageCount],
       ['Ruptures de régularité du calendrier',summary.regularityBreakCount],
       ['Tomaisons à vérifier',summary.tomaisonIssueCount],
        ['Tomaisons partielles non fautives',summary.tomaisonPartialCount],
