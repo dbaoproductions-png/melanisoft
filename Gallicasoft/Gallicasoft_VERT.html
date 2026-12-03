@@ -1407,10 +1407,10 @@
       (patterns?'<p><strong>Décalages répétés.</strong> '+escapeHtml(patterns)+'. Une série homogène peut évoquer une pratique de datation différente, à confronter aux originaux.</p>':'')+
       '<p><strong>Pagination.</strong> '+summary.pageMismatchCount+' écart(s) sur documents rapprochés, pour un écart global de '+summary.pageDelta+' page(s). Un total proche ne démontre pas à lui seul la conformité individuelle.</p>'+
       '<p><strong>Réfections.</strong> '+repair+' anomalie(s) explicitement sélectionnée(s) par le contrôleur. Aucune suggestion de date ne crée automatiquement une demande de réfection.</p>'+
-      '<p><strong>Conclusion générale.</strong> '+(summary.missingCount||summary.unexpectedCount||summary.pageMismatchCount||summary.metadataIssues||result.candidates.length
+      '<p><strong>Conclusion générale.</strong> '+(summary.anomalyCount||summary.missingCount||summary.unexpectedCount||summary.pageMismatchCount||summary.metadataIssues||summary.tomaisonIssueCount||summary.groupedDocuments||summary.rangeDateOffsets||result.candidates.length
         ?'Le contrôle appelle des vérifications documentaires avant toute décision définitive de conformité ou de réfection. '
         :'Aucun écart n’a été relevé par les contrôles automatiques effectués ; une revue visuelle reste néanmoins nécessaire. ')+
-      'Les '+summary.missingCount+' références et '+summary.unexpectedCount+' documents sans rapprochement strict ne sont pas nécessairement des erreurs indépendantes.'+
+      'Les '+summary.missingCount+' références et '+summary.unexpectedCount+' documents sans rapprochement strict ne sont pas nécessairement des erreurs indépendantes. '+summary.tomaisonIssueCount+' alerte(s) de tomaison, '+summary.groupedDocuments+' regroupement(s) documentaire(s) et '+summary.rangeDateOffsets+' décalage(s) de début de plage sont signalés à la vérification métier.'+
       (summary.checkTomaison?' Le contrôle automatique de tomaison a été demandé.':' Le contrôle optionnel de tomaison n’a pas été effectué.')+
       ' Les constats non confirmés ne doivent pas être transmis comme des défauts imputables au prestataire.</p>';
   }
