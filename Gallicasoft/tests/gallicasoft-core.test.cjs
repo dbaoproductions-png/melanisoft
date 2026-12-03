@@ -189,6 +189,7 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   };
   const syntheticResult = api.compareData(syntheticReco, syntheticState);
   assert.equal(syntheticResult.summary.pageMismatchCount, 1);
+  assert.equal(syntheticResult.summary.fullCoverage,false,'Un document Gallica non rapproché empêche de conclure à l’exhaustivité');
   assert.equal(syntheticResult.summary.blankStateDates, 1);
   assert.equal(syntheticResult.summary.missingCount, 0);
   assert.equal(syntheticResult.summary.unexpectedCount, 0);
@@ -238,6 +239,19 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(joined.summary.matchedExpectedCount,3);
   assert.equal(joined.summary.matchedStateCount,2);
   assert.equal(joined.summary.groupedDocuments,1);
+  assert.equal(joined.summary.fullCoverage,true,'Deux fascicules dans un même document ne doivent pas créer une fausse erreur de quantité');
+  assert.equal(joined.summary.unmatchedReferences,0);
+  assert.equal(joined.summary.unmatchedDocuments,0);
+  assert.equal(joined.summary.groupingDifference,1);
+  assert.equal(joined.summary.documentDelta,-1,'L’écart brut reste tracé');
+  const adjusted=joined.controls.find(item=>item.name==='Concordance des références après prise en compte des regroupements documentaires');
+  assert.ok(adjusted);
+  assert.equal(adjusted.status,'OK');
+  assert.equal(adjusted.count,0);
+  assert.match(adjusted.detail,/sous réserve/i);
+  const groupingControl=joined.controls.find(item=>item.name==='Regroupements documentaires à confirmer sur les originaux');
+  assert.equal(groupingControl.status,'ALERTE');
+  assert.equal(groupingControl.count,1);
   assert.equal(joined.summary.rangeDateOffsets,1);
   assert.equal(joined.summary.missingCount,0);
   assert.equal(joined.summary.unexpectedCount,0);
@@ -287,6 +301,8 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(nearbyResult.summary.unexpectedCount,4);
   assert.equal(nearbyResult.summary.pageMismatchCount,0);
   assert.equal(nearbyResult.summary.matchedExpectedCount,0);
+  assert.equal(nearbyResult.summary.fullCoverage,false,'Les correspondances proposées ne doivent pas être considérées comme confirmées');
+  assert.equal(nearbyResult.controls.find(item=>item.name==='Concordance des références après prise en compte des regroupements documentaires').status,'ALERTE');
   assert.equal(nearbyResult.candidates.length,4);
   assert.ok(html.includes('id="candidateMatches"'));
 
