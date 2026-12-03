@@ -33,6 +33,18 @@ Les fichiers sont traités localement dans le navigateur et ne sont pas envoyés
 
 Une ligne Gallica sans date n’est jamais appariée arbitrairement à un fascicule attendu. Le rapport indique explicitement que certaines dates attendues non retrouvées peuvent correspondre à ces lignes non appariables.
 
+## Correspondances probables (contrôle optionnel de validation métier)
+
+Après les rapprochements stricts par date/plage, GALLICASOFT recherche parmi les références et documents restés sans rapprochement des dates distantes d'au plus **7 jours**, au sein de la même collection et avec **un nombre de pages strictement identique**. Une proposition doit être le **voisin le plus proche réciproque et unique** ; les ex æquo sont écartés. Ces correspondances candidates **ne modifient pas les totaux de rapprochement certain**, ni les anomalies initiales.
+
+La section « Correspondances probables à confirmer » indique pour chaque couple les dates, le nombre de jours d'écart, le lien Gallica et un statut métier : « À vérifier », « Correspondance confirmée » ou « Correspondance écartée ». Les séries d'au moins trois décalages identiques et rapprochés dans le temps sont signalées ; elles restent des hypothèses et non des corrections automatiques.
+
+Ces éléments sont conservés dans le rapport général HTML imprimable et dans l'onglet « Correspondances_probables » du classeur Excel. Les confirmations humaines ne transforment pas automatiquement ces hypothèses en demandes de réfection OLL ; le contrôleur conserve le dernier mot.
+
+## Rapport général et exports
+
+Les boutons d'export sont rassemblés en fin d'interface. Le rapport général présente le périmètre, la pagination, les dates, les contrôles optionnels et une conclusion métier distinguant anomalies automatiques, rapprochements proposés, confirmations humaines et demandes de réfection. Le classeur contient les bilans et anomalies complets, les correspondances probables, les réfections sélectionnées et l'échantillon manuel.
+
 ## Contrôles manuels
 
 Le guide 2024 demande une revue visuelle du calendrier et, sur une dizaine de fascicules, la concordance :
@@ -45,7 +57,7 @@ Le guide 2024 demande une revue visuelle du calendrier et, sur une dizaine de fa
 
 Le contrôle automatique de la tomaison vérifie sa structure et sa cohérence interne. La concordance exacte de l’année, de l’édition et du numéro avec les mentions imprimées sur le fascicule reste un contrôle visuel.
 
-Le classeur exporté contient les feuilles `Synthese`, `Regularite`, `Tomaisons`, `Points_attention`, `Echantillon_manuel` et `Consignes`.
+Le classeur exporté contient notamment `Synthese`, `Bilan_automatise`, `Anomalies`, `Correspondances_probables`, `Regularite`, `Echantillon_manuel`, `Consignes` et la feuille OLL `Demande réfection 712`. `Tomaisons` est ajouté si le contrôle facultatif est demandé. Les codes OLL sont conservés ou présentés dans `Codes_OLL` selon le choix du modèle.
 
 ## Jeu de référence 2022
 
