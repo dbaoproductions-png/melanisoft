@@ -1773,6 +1773,11 @@
        ['Correspondances écartées par le contrôleur',candidateStats(result).rejected],
       ['Lignes Gallica sans date exploitable',summary.blankStateDates],
       ['Écarts certains de pages',summary.pageMismatchCount],
+      ['Documents déclarés absents au récolement',summary.absentDeclaredCount],
+      ['Déclarés absents mais présents dans Gallica',summary.absentPresentCount],
+      ['Déclarés absents et non retrouvés',summary.absentNotFoundCount],
+      ['Déclarations d’absence ambiguës',summary.absentAmbiguousCount],
+      ['Compensations possibles de pagination',summary.compensationCount],
       ['Ruptures de régularité du calendrier',summary.regularityBreakCount],
       ['Tomaisons à vérifier',summary.tomaisonIssueCount],
        ['Tomaisons partielles non fautives',summary.tomaisonPartialCount],
@@ -1806,13 +1811,27 @@
       p.delta,p.pages,p.pages,p.url,candidateStatus(p),
       result.systematicShifts.some(group=>group.ids.includes(p.id))?'Oui':'Non'
     ])];
+    const absenceHeaders=['Titre','Cote','Ligne récolement','Date déclarée absente','Statut du croisement','ID DOC NUM','Date Gallica','Pages Gallica','URL Gallica','Compensation possible','Vérification métier'];
+    const absenceRows=[absenceHeaders,...(result.absenceLinks||[]).map(link=>[
+      link.title,link.cote,link.expected.line,formatDateKey(link.expected.dateKey),link.status,
+      link.state?.id||'',formatDateKey(link.state?.dateKey),link.state?.validPages??'',link.state?.url||'',
+      link.compensation||'', ''
+    ])];
+    const compensationHeaders=['Titre','Cote','Fascicule déficitaire','Référence prestataire','Pages attendues','Pages Gallica','Fascicule déclaré absent','ID DOC NUM supplémentaire','Pages Gallica supplémentaires','Écart entre dates (jours)','Qualification'];
+    const compensationRows=[compensationHeaders,...(result.compensationCases||[]).map(pair=>[
+      pair.title,pair.cote,formatDateKey(pair.expected.dateKey),pair.expected.reference,
+      pair.expected.pages,pair.state.validPages,formatDateKey(pair.absent.dateKey),
+      pair.absentState.id,pair.absentState.validPages,pair.gap,'Hypothèse à vérifier sur les exemplaires'
+    ])];
     const sampleHeaders=['N°','Titre','Cote','Date','Tomaison','ID DOC NUM','URL Gallica','Origine de la collection','ARK du titre','Résultat manuel','Commentaire'];
     const sampleRows=[sampleHeaders,...sample.map(item=>[
       item.sampleNumber,item.title,item.cote,formatDateKey(item.dateKey),item.tomaison,item.id,item.url,item.origin,item.sourceArk,item.result,item.comment
     ])];
     const instructionRows=[
       ['Point de contrôle','Consigne'],
-      ['Exhaustivité','Comparer le nombre total de fascicules du récolement et de l’état Gallica, puis examiner chaque date attendue non retrouvée.'],
+      ['Exhaustivité','Comparer les rapprochements stricts par date/plage. Le nombre brut de documents peut diverger à cause des regroupements, sans prouver une lacune.'],
+      ['Absences déclarées','Les lignes « Document absent » sont conservées comme déclarations documentaires, sans les ajouter aux références effectivement livrées. Si Gallica contient le fascicule, vérifier pourquoi les sources se contredisent.'],
+      ['Compensations possibles','Un déficit de pages sur un fascicule et un document du suivant déclaré absent peuvent évoquer une mauvaise ventilation de pages ; ne pas corriger les totaux ni les réfections automatiquement.'],
       ['Dates Gallica absentes','Une ligne Gallica sans date ne peut pas être appariée automatiquement. La rechercher par ID, URL, tomaison et consultation du calendrier.'],
       ['Dates multiples','Plusieurs fascicules peuvent être attendus le même jour. Vérifier chaque exemplaire et ne pas conclure à un doublon sans contrôle visuel.'],
       ['Pages','Comparer le nombre de fichiers/pages produits avec le nombre de pages valides dans Gallica.'],
@@ -1839,6 +1858,8 @@
       ...(summary.checkTomaison?[{name:'Tomaisons',xml:worksheetXml(tomaisonRows,[30,16,16,34,16,18,16,16,75,16,42,12],{headerRows:[1],filterRef:`A1:L${tomaisonRows.length}`,freezeRows:1})}]:[]),
       {name:'Anomalies',xml:worksheetXml(anomalyRows,[8,12,34,28,16,16,16,15,18,42,16,42,14,12,70,42],{headerRows:[1],filterRef:`A1:P${anomalyRows.length}`,freezeRows:1})},
       {name:'Correspondances_probables',xml:worksheetXml(candidateRows,[16,38,38,18,19,18,17,17,17,43,29,18],{headerRows:[1],filterRef:'A1:L'+Math.max(1,candidateRows.length),freezeRows:1})},
+      {name:'Absences_declarees',xml:worksheetXml(absenceRows,[36,16,19,22,33,23,22,20,45,95,34],{headerRows:[1],filterRef:'A1:K'+Math.max(1,absenceRows.length),freezeRows:1})},
+      {name:'Compensations_pages',xml:worksheetXml(compensationRows,[36,16,22,45,18,18,23,24,24,22,45],{headerRows:[1],filterRef:'A1:K'+Math.max(1,compensationRows.length),freezeRows:1})},
       {name:'Echantillon_manuel',xml:worksheetXml(sampleRows,[8,30,16,16,28,16,42,32,32,18,45],{headerRows:[1],filterRef:`A1:K${sampleRows.length}`,freezeRows:1,validation:{range:`J2:J${Math.max(2,sampleRows.length)}`,formula:"'Listes'!$A$1:$A$4"}})},
       {name:'Consignes',xml:worksheetXml(instructionRows,[30,100],{headerRows:[1],freezeRows:1})},
       {name:'Listes',xml:worksheetXml(listRows,[22],{headerRows:[],freezeRows:0})}
