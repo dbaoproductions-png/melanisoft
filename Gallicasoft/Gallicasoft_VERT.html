@@ -2229,7 +2229,8 @@
       ['À corriger','Correction BnF'].includes(item.result)&&!displayErrorCode(item).trim()
     ).length;
     const pending=sampling.todo+sampling.ongoing+targeted.todo+targeted.ongoing;
-    const complete=pending===0&&unresolvedCode===0&&sampling.total>0;
+    const repair=collectRefectionRequests(result,sample);
+    const complete=pending===0&&unresolvedCode===0&&repair.pending.length===0&&repair.unresolved.length===0&&sampling.total>0;
     const actions=[
       ...sample.filter(it=>['À corriger','Correction BnF','À approfondir'].includes(it.result))
         .map(it=>({circuit:'Échantillon',number:it.sampleNumber,reference:it.reference,id:it.id,
@@ -2258,7 +2259,7 @@
       'Bilan documentaire complété — suites à traiter':
       'Bilan documentaire complété — aucune suite manuelle signalée'):
       'Bilan provisoire — contrôles manuels à compléter';
-    return {sampling,targeted,pending,unresolvedCode,complete,label,actions,manualCounts,groupedAutomatic,codeCounts};
+    return {sampling,targeted,pending,unresolvedCode,complete,label,actions,manualCounts,groupedAutomatic,codeCounts,repair};
   }
   function renderConsolidatedOverview(){
     if(!appState.result)return;
@@ -2271,6 +2272,7 @@
       '<div><strong>'+st.sampling.done+'/'+st.sampling.total+'</strong>Fiches d’échantillon renseignées</div>'+
       '<div><strong>'+st.targeted.done+'/'+st.targeted.total+'</strong>Fiches d’anomalies ciblées renseignées</div>'+
       '<div><strong>'+st.actions.length+'</strong>Suites proposées dans les fiches manuelles</div></div>'+
+      '<p><strong>Demandes de réfection prêtes :</strong> '+st.repair.requests.length+'. <strong>Réfections à compléter :</strong> '+st.repair.pending.length+'. <strong>Décisions de réfection en attente :</strong> '+st.repair.unresolved.length+'.</p>'+ 
       '<p><strong>Reste à compléter :</strong> '+st.pending+' fiche(s) en cours ou non commencée(s), '+
       st.unresolvedCode+' correction(s) déclarée(s) sans code d’erreur précisé.</p>'+
       '<p>Un même fascicule peut figurer dans les deux circuits : les conclusions restent distinctes. '+
@@ -2494,22 +2496,22 @@
       item.pagesExpected,item.pagesGallica,item.providerRef,item.id,item.url,item.recoLine,item.stateLine,item.finding,''
     ])];
 
-    const sampleHeaders=['N°','Référence PDF prestataire','Titre','Cote','Date récolement','Pages attendues','Correspondance Gallica','Tomaison Gallica','ID DOC NUM','URL Gallica','Origine de la collection','ARK du titre','Contrôle titre','Contrôle date','Contrôle tomaison','Contrôle source','Conclusion manuelle','N° des images','Code erreur','Origine de correction','Commentaire','Avancement manuel','Anomalies liées','Constat commun','Code hors liste','Légende du code'];
+    const sampleHeaders=['N°','Référence PDF prestataire','Titre','Cote','Date récolement','Pages attendues','Correspondance Gallica','Tomaison Gallica','ID DOC NUM','URL Gallica','Origine de la collection','ARK du titre','Contrôle titre','Contrôle date','Contrôle tomaison','Contrôle source','Conclusion manuelle','N° des images','Code erreur','Origine de correction','Commentaire','Avancement manuel','Anomalies liées','Constat commun','Code hors liste','Légende du code','Gravité manuelle','Réfection justifiée ?'];
     const sampleRows=[sampleHeaders,...sample.map(item=>[
       item.sampleNumber,item.reference,item.title,item.cote,formatDateKey(item.dateKey),item.pagesExpected,
       item.linkStatus,item.tomaison,item.id,item.url,item.origin,item.sourceArk,
       item.titleCheck,item.dateCheck,item.tomaisonCheck,item.sourceCheck,
       item.result,item.imageNumbers,item.errorCode,item.issueOrigin,item.comment,
       reviewStage(item,'sample'),(item.relatedTargetIndexes||[]).map(index=>result.targetedReviews[index].number).join(', '),item.sharedObservation?.text||'',
-      item.errorCodeOther||'',errorCodeMeaning(item.errorCode)
+      item.errorCodeOther||'',errorCodeMeaning(item.errorCode),item.severity||'À qualifier',item.repairDecision||'À décider'
     ])];
-    const targetedHeaders=['N°','Statut automatique','Nature','Titre','Cote','Date récolement','Date Gallica','Référence PDF','ID DOC NUM','URL Gallica','Constat','Conclusion manuelle','N° des images','Code erreur','Origine de correction','Commentaire','Avancement manuel','Fiche échantillon liée','Constat commun','Code hors liste','Légende du code'];
+    const targetedHeaders=['N°','Statut automatique','Nature','Titre','Cote','Date récolement','Date Gallica','Référence PDF','ID DOC NUM','URL Gallica','Constat','Conclusion manuelle','N° des images','Code erreur','Origine de correction','Commentaire','Avancement manuel','Fiche échantillon liée','Constat commun','Code hors liste','Légende du code','Gravité manuelle','Réfection justifiée ?'];
     const targetedRows=[targetedHeaders,...(result.targetedReviews||[]).map(item=>[
       item.number,item.level==='VERIFICATION'?'À VÉRIFIER':item.level,item.nature,item.title,item.cote,
       formatDateKey(item.dateExpected),formatDateKey(item.dateGallica),item.providerRef,item.id,item.url,item.finding,
       item.result,item.imageNumbers,item.errorCode,item.issueOrigin,item.comment,
       reviewStage(item,'target'),(item.relatedSampleIndexes||[]).map(index=>sample[index].sampleNumber).join(', '),item.sharedObservation?.text||'',
-      item.errorCodeOther||'',errorCodeMeaning(item.errorCode)
+      item.errorCodeOther||'',errorCodeMeaning(item.errorCode),item.severity||'À qualifier',item.repairDecision||'À décider'
     ])];
 
     // Feuille opérationnelle unique : les signalements et leur suivi, sans bascule
@@ -2519,7 +2521,7 @@
       'Référence prestataire','ID DOC NUM','URL Gallica','Ligne récolement','Ligne état',
       'Constat automatique','Avancement manuel','Conclusion manuelle','N° des images',
       'Code erreur','Code hors liste','Légende du code','Origine de correction',
-      'Commentaire manuel','Fiche échantillon liée','Constat commun'];
+      'Commentaire manuel','Fiche échantillon liée','Constat commun','Gravité manuelle','Réfection justifiée ?'];
     const unitedRows=[unitedHeaders,...(result.targetedReviews||[]).map(item=>[
       item.number,item.level==='VERIFICATION'?'À VÉRIFIER':item.level,item.nature,item.title,item.cote,
       formatDateKey(item.dateExpected),formatDateKey(item.dateGallica),
@@ -2528,7 +2530,7 @@
       item.result,item.imageNumbers,item.errorCode,item.errorCodeOther||'',
       errorCodeMeaning(item.errorCode),item.issueOrigin,item.comment,
       (item.relatedSampleIndexes||[]).map(index=>sample[index].sampleNumber).join(', '),
-      item.sharedObservation?.text||''
+      item.sharedObservation?.text||'',item.severity||'À qualifier',item.repairDecision||'À décider'
     ])];
     const instructionRows=[
       ['Point de contrôle','Consigne'],
@@ -2673,8 +2675,8 @@
       {name:'Réfections à compléter',xml:worksheetXml(pendingRows,
         [22,13,39,23,95],{headerRows:[1],filterRef:`A1:E${Math.max(1,pendingRows.length)}`,freezeRows:1})},
       {name:'Points_et_suivi',xml:worksheetXml(unitedRows,
-        [8,20,36,43,17,17,17,18,18,43,20,44,17,17,75,18,22,18,18,19,65,23,55,22,55],
-        {headerRows:[1],filterRef:`A1:Y${unitedRows.length}`,freezeRows:1,validation:[
+        [8,20,36,43,17,17,17,18,18,43,20,44,17,17,75,18,22,18,18,19,65,23,55,22,55,22,30],
+        {headerRows:[1],filterRef:`A1:AA${unitedRows.length}`,freezeRows:1,validation:[
           {range:`Q2:Q${Math.max(2,unitedRows.length)}`,formula:"'Listes'!$A$1:$A$5"},
           {range:`S2:S${Math.max(2,unitedRows.length)}`,formula:codeValidationFormula}
         ]})},
@@ -2687,11 +2689,11 @@
       {name:'Plan_echantillon',xml:worksheetXml(planRows,[40,14,22,25,24,22,17,17,18,55],{headerRows:[1],filterRef:`A1:J${planRows.length}`,freezeRows:1})},
       {name:'Dates_probables',xml:worksheetXml(nearbySheetRows,[20,12,40,18,18,18,16,16,16,48,30],{headerRows:[1],filterRef:`A1:K${nearbySheetRows.length}`,freezeRows:1})},
       {name:'Points_attention',xml:worksheetXml(anomalyRows,[8,12,34,28,16,16,16,15,18,42,16,42,14,12,70,42],{headerRows:[1],filterRef:`A1:P${anomalyRows.length}`,freezeRows:1})},
-      {name:'Suivi_anomalies',xml:worksheetXml(targetedRows,[8,18,32,40,16,16,16,40,18,44,74,20,20,20,24,50,18,24,55,20,65],{headerRows:[1],filterRef:`A1:U${targetedRows.length}`,freezeRows:1,validation:[
+      {name:'Suivi_anomalies',xml:worksheetXml(targetedRows,[8,18,32,40,16,16,16,40,18,44,74,20,20,20,24,50,18,24,55,20,65,22,30],{headerRows:[1],filterRef:`A1:W${targetedRows.length}`,freezeRows:1,validation:[
         {range:`L2:L${Math.max(2,targetedRows.length)}`,formula:"'Listes'!$A$1:$A$5"},
         {range:`N2:N${Math.max(2,targetedRows.length)}`,formula:codeValidationFormula}
       ]})},
-      {name:'Echantillon_manuel',xml:worksheetXml(sampleRows,[8,42,40,16,16,18,32,32,18,44,30,30,18,18,18,18,20,20,20,25,48,18,22,55,20,65],{headerRows:[1],filterRef:`A1:Z${sampleRows.length}`,freezeRows:1,validation:[
+      {name:'Echantillon_manuel',xml:worksheetXml(sampleRows,[8,42,40,16,16,18,32,32,18,44,30,30,18,18,18,18,20,20,20,25,48,18,22,55,20,65,22,30],{headerRows:[1],filterRef:`A1:AB${sampleRows.length}`,freezeRows:1,validation:[
         {range:`Q2:Q${Math.max(2,sampleRows.length)}`,formula:"'Listes'!$A$1:$A$5"},
         {range:`S2:S${Math.max(2,sampleRows.length)}`,formula:codeValidationFormula}
       ]})},
@@ -2800,7 +2802,7 @@
   globalThis.__GallicasoftTest={
     parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,
     gallicaSheetScore,chooseGallicaSheetForReco,wrongSourceDiagnostic,compareData,
-    linkReviewCircuits,reviewStage,countReviewProgress,consolidatedStats,consolidatedReportHtml,ERROR_CODES,errorCodeMeaning,displayErrorCode,
+    linkReviewCircuits,reviewStage,countReviewProgress,collectRefectionRequests,gallicaArk,consolidatedStats,consolidatedReportHtml,ERROR_CODES,errorCodeMeaning,displayErrorCode,
     detectSheetIndex,readWorkbookFile,buildResultsWorkbook,reportHtml,createManualSample,guideSamplingForLot,computeSamplingPlan,createGuideSample,renderAutomaticControls,
     reconcileGallicaPeriods,gallicaDateSpan,
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,tomaisonCategory,tomaisonPriority,suggestNearbyDateMatches
