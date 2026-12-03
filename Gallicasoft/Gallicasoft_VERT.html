@@ -2163,7 +2163,7 @@
     const el=$('generalOverview');
     el.className='report';
     el.innerHTML='<p class="general-status">'+escapeHtml(st.label)+'</p>'+
-      '<div class="general-metrics">'+
+      '<p><strong>Tomaisons : '+(result.summary.tomaisonChecked===false?'contrôle non effectué (option désactivée)':'contrôle effectué')+'</strong></p><div class="general-metrics">'+
       '<div><strong>'+formatNumber(result.summary.anomalyCount)+'</strong>Alertes automatiques à examiner (non validées)</div>'+
       '<div><strong>'+st.sampling.done+'/'+st.sampling.total+'</strong>Fiches d’échantillon renseignées</div>'+
       '<div><strong>'+st.targeted.done+'/'+st.targeted.total+'</strong>Fiches d’anomalies ciblées renseignées</div>'+
@@ -2208,8 +2208,8 @@
       ' ; écart global de pages : '+q.pageDelta+' ; écarts de pagination : '+q.pageMismatchCount+'.</p>'+
       '<h2>2. Contrôles automatiques</h2><p>'+q.anomalyCount+' points d’attention, '+q.probableMatchCount+
       ' rapprochements probables non confirmés, '+q.regularityBreakCount+
-      ' ruptures de calendrier et '+q.tomaisonIssueCount+
-      ' tomaisons à examiner. Aucun de ces signaux n’est automatiquement une erreur confirmée.</p>'+
+      ' ruptures de calendrier. '+(q.tomaisonChecked===false?'Contrôle des tomaisons : <strong>NON EFFECTUÉ</strong> (option désactivée).':q.tomaisonIssueCount+' tomaisons à examiner.')+
+      ' Aucun de ces signaux n’est automatiquement une erreur confirmée.</p>'+
       '<table><tr><th>Nature du signalement</th><th>Nombre</th></tr>'+grouped+'</table>'+
       '<h2>3. Contrôles manuels</h2><p>Échantillon : '+info.sampling.done+' terminées, '+
       info.sampling.ongoing+' en cours, '+info.sampling.todo+' non commencées (sur '+info.sampling.total+
@@ -2354,8 +2354,8 @@
       ['Bilan général — suites déclarées',consolidated.actions.length],
       ['Contrôle des tomaisons',summary.tomaisonChecked===false?'Non effectué (option désactivée)':'Effectué'],
       ['Tomaisons à vérifier',summary.tomaisonChecked===false?'Non évalué':summary.tomaisonIssueCount],
-      ['Dont incohérences chronologiques',summary.tomaisonChronologyCount],
-      ['Dont tomaisons entièrement absentes',summary.blankTomaisonCount],
+      ['Dont incohérences chronologiques',summary.tomaisonChecked===false?'Non évalué':summary.tomaisonChronologyCount],
+      ['Dont tomaisons entièrement absentes',summary.tomaisonChecked===false?'Non évalué':summary.blankTomaisonCount],
       [],
       ['Titre','Cote','Périodicité probable','Fascicules attendus','Fascicules Gallica','Pages attendues','Pages valides','Dates non retrouvées','Intégrés non attendus','Dates Gallica absentes','Écarts de pages','Ruptures calendrier','Tomaisons à vérifier','Points d’attention','Statut'],
       ...result.titleSummaries.map(item=>[item.title,item.cote,item.periodicity,item.expectedCount,item.integratedCount,item.expectedPages,item.validPages,item.missing,item.unexpected,item.blankDates,item.pageMismatches,item.regularityBreaks,item.tomaisonIssues,item.anomalies,item.anomalies?'À vérifier':'Conforme'])
