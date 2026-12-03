@@ -2021,7 +2021,8 @@
     const checks=isSample?['titleCheck','dateCheck',...(item.tomaisonCheck==='Sans objet'?[]:['tomaisonCheck']),'sourceCheck']:[];
     const complete=item.result!=='Non vérifié'&&checks.every(key=>item[key]!=='Non vérifié');
     const started=item.result!=='Non vérifié'||(item.severity&&item.severity!=='À qualifier')||(item.repairDecision&&item.repairDecision!=='À décider')||checks.some(key=>item[key]!=='Non vérifié')||
-      !!(item.comment||item.imageNumbers||item.errorCode||
+      !!(item.comment||item.imageNumbers||
+        (item.errorCode&&(!item.codeSuggestion||item.errorCode!==item.codeSuggestion||item.codeConfirmation==='Oui — code confirmé'))||
         (item.issueOrigin&&item.issueOrigin!=='À déterminer'));
     return complete?'Terminé':started?'En cours':'Non commencé';
   }
@@ -2606,6 +2607,30 @@
       ...ERROR_CODES.map(item=>[item.code,item.group,item.label,item.explanation,'Modèle OLL 2024 fourni par l’utilisateur']),
       ['AUTRE','Hors extrait','Autre code BnF','Renseigner le code exact dans la colonne « Code hors liste ».','À vérifier dans la nomenclature BnF actuelle']];
     // Liste longue : référence nommée Excel, et non liste littérale limitée à 255 caractères.
+
+    // Organisation du référentiel figurant dans le classeur de contrôle OLL 2024.
+    const ollReferenceGroups=[
+      ['1-META: Metadonnées',['CA000301','CA000302','CA000031','CA000043','CA000120','CI000131']],
+      ['2-IMAGES: prises de vues',['CA000110','CA000303','CA000310','CA000304','CA000010','CA000305','CA000061','CA000060','CA000157','CA000306','CA000307','CA000151','CI000501']],
+      ["3-TDI: traitement de l'image",['CA000121','CA000308','CA000309','CA000153','CI000010','CI000502','CI000503','CI000042']],
+      ['4-TDM: tables des matières',['CA000052','CA000053','CI000140']],
+      ['5-DIV: divers',['CA999999','CI999999']],
+      ['6_EPUB: livres électroniques format ePub (pas représentés sur cette prestation)',[]],
+      ['7_OCR: océrisation',['CA000070','CA000071','CI000141','CI000144','CI000142']],
+      ["8_OLR: découpage à l'article (pas représentés sur cette prestation)",[]]
+    ];
+    const ollReferenceList=[['Code','INTITULE']];
+    for(const [section,codes] of ollReferenceGroups){
+      ollReferenceList.push(['',section]);
+      for(const code of codes){
+        const entry=ERROR_CODE_BY_ID.get(code);
+        ollReferenceList.push([code,entry?.label||'Code non documenté']);
+      }
+    }
+    const ollReferenceExplanations=[
+      ['Code erreur ','Libellé code erreur','Groupe erreur','Développements des Libellés Erreurs majeures'],
+      ...ERROR_CODES.map(item=>[item.code,item.label,item.group,item.explanation])
+    ];
     const codeValidationFormula='OLL_Codes';
     const bilanRows=[
       ['GALLICASOFT — BILAN GÉNÉRAL CONSOLIDÉ'],
@@ -2731,6 +2756,10 @@
           {range:'G2:G1000',formula:'"709,710"'},
           {range:'J2:J1000',formula:'"O,N"'}
         ]})},
+      {name:'Liste des type Erreurs',xml:worksheetXml(ollReferenceList,[19,100],
+        {headerRows:[1],filterRef:`A1:B${ollReferenceList.length}`,freezeRows:1})},
+      {name:'Explication type Erreurs',xml:worksheetXml(ollReferenceExplanations,[19,70,26,110],
+        {headerRows:[1],filterRef:`A1:D${ollReferenceExplanations.length}`,freezeRows:1})},
       {name:'Bilan automatisé',xml:worksheetXml(automaticRows,
         [38,49,21,42,20,20,20,43,23,20,20,78,20,85],
         {headerRows:autoHeaderRows,titleRows:[1],freezeRows:1})},
