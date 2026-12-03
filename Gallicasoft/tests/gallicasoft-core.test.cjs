@@ -231,6 +231,14 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.ok(!resultAbsence.anomalies.some(a=>a.type==='INTEGRE_NON_ATTENDU'));
   assert.equal(resultAbsence.compensationCases[0].pages,2);
   assert.equal(resultAbsence.compensationCases[0].absentState.id,'2');
+  assert.ok(html.includes('Contradictions du récolement'),'Le résumé doit rendre lisibles les contradictions');
+  assert.ok(html.includes('Exhaustivité.</strong>'),'La synthèse doit être organisée par domaine');
+  assert.ok(html.includes('Compensations de pages possibles'),'Le rapport doit rendre les hypothèses visibles');
+  assert.equal(resultAbsence.absenceLinks.filter(a=>a.status==='Présent dans Gallica').length,1);
+  assert.equal(resultAbsence.absenceLinks.filter(a=>a.status==='Non retrouvé dans Gallica').length,1);
+  assert.ok(resultAbsence.anomalies.some(a=>a.type==='ECART_PAGES'&&a.finding.includes('Hypothèse de répartition de pages')));
+  assert.equal(resultAbsence.controls.find(c=>c.name==='Compensations possibles entre fascicules consécutifs').count,1);
+
   const absentBook=api.buildResultsWorkbook(resultAbsence,[]);
   const absentZip=Buffer.from(absentBook);
   assert.ok(absentZip.includes(Buffer.from('Absences_declarees')));
