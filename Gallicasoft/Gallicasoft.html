@@ -1418,7 +1418,7 @@
       pageDelta:sumNumbers(integrated,'validPages')-sumNumbers(expected,'pages'),
       missingCount,unexpectedCount,pageMismatchCount,blankStateDates,duplicateDates,metadataIssues,
       regularityBreakCount,periodicityDeterminedCount,
-      periodMatchedCount,groupedCount,dateOffsetCount,probableMatchCount:probableMatches.length,probableSeriesCount:new Set(probableMatches.filter(m=>m.kind==='SERIE').map(m=>m.seriesId)).size,
+      periodMatchedCount,groupedCount,dateOffsetCount,probableMatchCount:probableMatches.length,probableSeriesCount:new Set(probableMatches.filter(m=>m.kind==='SERIE').map(m=>(m.expected.mappedCollectionKey||m.expected.collectionKey||'')+'|'+m.seriesId)).size,
       tomaisonIssueCount,blankTomaisonCount,tomaisonStructureCount,tomaisonChronologyCount,
       excludedByDecision:gallicaParsed.excluded,
       anomalyCount:anomalies.length
