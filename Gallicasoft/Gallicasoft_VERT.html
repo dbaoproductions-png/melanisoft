@@ -1550,6 +1550,26 @@
   function metric(label,value,kind=''){
     return `<div class="metric ${kind}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
   }
+  function explainCoverage(summary){
+    if(summary.fullCoverage)return 'Toutes les références livrées et tous les documents Gallica ont un rapprochement strict.'+
+      (summary.groupedDocuments?' Les regroupements documentaires identifiés restent à confirmer.':'');
+    if(summary.unmatchedReferences===0&&summary.unmatchedDocuments>0&&
+       summary.unmatchedDocuments===summary.absentPresentCount){
+      return 'Toutes les '+summary.expectedCount+' références livrées ont été rapprochées. '+
+        summary.unmatchedDocuments+' document(s) Gallica supplémentaire(s) correspondent à des fascicules déclarés « Document absent » dans le récolement. '+
+        'Leur présence doit être expliquée, mais aucun fascicule livré ne reste sans correspondance.';
+    }
+    return summary.unmatchedReferences+' référence(s) livrée(s) et '+summary.unmatchedDocuments+
+      ' document(s) Gallica restent sans rapprochement strict.'+
+      (summary.absentPresentCount?' Parmi eux, '+summary.absentPresentCount+
+        ' document(s) Gallica correspondent à une déclaration « Document absent » du récolement.':'');
+  }
+  function explainUncontestedAbsences(summary){
+    if(!summary.absentNotFoundCount)return '';
+    return summary.absentNotFoundCount+' fascicule(s) déclaré(s) absent(s) au récolement ne sont pas retrouvés dans Gallica. '+
+      'Cette concordance des absences n’est pas, à elle seule, une anomalie : ces cas restent tracés dans « Absences_declarees » '+
+      'mais ne créent pas de dossier de vérification automatique. Leur absence peut toujours être contrôlée sur les originaux.';
+  }
   function renderResult(){
     const result=appState.result,summary=result.summary;
     $('metrics').innerHTML=[
@@ -1562,21 +1582,20 @@
       ?` ${summary.blankStateDates} ligne(s) Gallica sans date empêchent un rapprochement direct ; une partie des ${summary.missingCount} dates attendues non retrouvées peut leur correspondre.`
       :'';
     const noStrict=summary.unmatchedReferences+summary.unmatchedDocuments;
-    const strictDescription=summary.fullCoverage
-      ?'toutes les références et tous les documents ont été rapprochés'+(summary.groupedDocuments?' ; '+summary.groupedDocuments+' regroupement(s) restent à confirmer':'')
-      :summary.unmatchedReferences+' référence(s) et '+summary.unmatchedDocuments+' document(s) sans rapprochement strict';
+    const strictDescription=explainCoverage(summary);
     const absentDetails=summary.absentDeclaredCount
       ?'<p><strong>Contradictions du récolement.</strong> '+formatNumber(summary.absentPresentCount)+
          ' fascicule(s) déclaré(s) « Document absent » mais présent(s) dans Gallica sur '+
          formatNumber(summary.absentDeclaredCount)+' déclaration(s) ; '+formatNumber(summary.absentNotFoundCount)+
-         ' absence(s) non contredite(s)'+(summary.absentAmbiguousCount?' ; '+summary.absentAmbiguousCount+' cas ambigu(s)':'')+'.</p>'
+         ' absence(s) non contredite(s)'+(summary.absentAmbiguousCount?' ; '+summary.absentAmbiguousCount+' cas ambigu(s)':'')+'. '+
+         escapeHtml(explainUncontestedAbsences(summary))+'</p>'
       :'';
     $('summaryNote').className=summary.anomalyCount?'notice':'notice success';
     $('summaryNote').innerHTML=
       '<strong>'+(summary.anomalyCount?formatNumber(summary.anomalyCount)+' constat(s) automatiques, regroupés en '+formatNumber(summary.verificationGroupCount)+' dossier(s) de vérification':'Aucun constat automatique')+'</strong>'+
       '<p><strong>Exhaustivité.</strong> '+formatNumber(summary.matchedExpectedCount)+'/'+formatNumber(summary.expectedCount)+
       ' références livrées et '+formatNumber(summary.matchedStateCount)+'/'+formatNumber(summary.integratedCount)+
-      ' documents Gallica rapprochés : '+escapeHtml(strictDescription)+'. La différence brute de '+
+      ' documents Gallica rapprochés. '+escapeHtml(strictDescription)+' La différence brute de '+
       (summary.documentDelta>0?'+':'')+formatNumber(summary.documentDelta)+
       ' document(s) ne suffit pas à caractériser une erreur.</p>'+
       '<p><strong>Pagination.</strong> '+formatNumber(summary.expectedPages)+' pages attendues, '+
@@ -1618,7 +1637,7 @@
     return '<p><strong>Correspondances probables.</strong> '+result.candidates.length+' couple(s) proposés (dates à ±7 jours, pages concordantes, appariement voisin non ambigu) ; '+stats.pending+' à vérifier, '+stats.confirmed+' confirmé(s), '+stats.rejected+' écarté(s). Ces hypothèses ne changent pas les comptes de rapprochements stricts.</p>'+
       (patterns?'<p><strong>Décalages répétés.</strong> '+escapeHtml(patterns)+'. Une série homogène peut évoquer une pratique de datation différente, à confronter aux originaux.</p>':'')+
       '<p><strong>Pagination.</strong> '+summary.pageMismatchCount+' écart(s) sur documents rapprochés, pour un écart global de '+summary.pageDelta+' page(s). Un total proche ne démontre pas à lui seul la conformité individuelle.</p>'+
-      '<p><strong>Récolement et Gallica.</strong> '+summary.absentPresentCount+' document(s) déclaré(s) absent(s) au récolement sont présents dans Gallica ; '+summary.absentNotFoundCount+' déclaration(s) d’absence ne sont pas contredites. '+summary.compensationCount+' répartition(s) de pages potentiellement compensées doivent être examinées sur les originaux.</p>'+
+      '<p><strong>Récolement et Gallica.</strong> '+summary.absentPresentCount+' document(s) déclaré(s) absent(s) au récolement sont présents dans Gallica ; '+summary.absentNotFoundCount+' déclaration(s) d’absence ne sont pas contredites. '+escapeHtml(explainUncontestedAbsences(summary))+' '+summary.compensationCount+' répartition(s) de pages potentiellement compensées doivent être examinées sur les originaux.</p>'+
       '<p><strong>Réfections.</strong> '+repair+' anomalie(s) explicitement sélectionnée(s) par le contrôleur. Aucune suggestion de date ne crée automatiquement une demande de réfection.</p>'+
       '<p><strong>Conclusion générale.</strong> '+(summary.anomalyCount||summary.missingCount||summary.unexpectedCount||summary.pageMismatchCount||summary.metadataIssues||summary.tomaisonIssueCount||summary.groupedDocuments||summary.rangeDateOffsets||result.candidates.length
         ?'Le contrôle appelle des vérifications documentaires avant toute décision définitive de conformité ou de réfection. '
@@ -1723,7 +1742,7 @@
     const conclusion=generalConclusionHtml(result);
     return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>GALLICASOFT — Rapport</title><style>body{font-family:Arial;margin:24px;color:#183328}h1,h2{color:#064426}table{width:100%;border-collapse:collapse;font-size:11px;margin:14px 0 24px}th{background:#0a6b3b;color:white;text-align:left}th,td{border:1px solid #b8d8c5;padding:6px;vertical-align:top}tr:nth-child(even){background:#f1f8f4}.small{color:#516f61;font-size:12px}</style></head><body><h1>GALLICASOFT</h1><h2>Rapport de contrôle de l’intégration dans Gallica</h2><p class="small">Généré le ${escapeHtml(generated)}.</p><p>${result.summary.expectedCount} fascicules attendus ; ${result.summary.integratedCount} lignes Gallica ; différence brute ${result.summary.documentDelta} ; rapprochement ${result.summary.fullCoverage?'complet':'incomplet'}${result.summary.groupedDocuments?' ('+result.summary.groupedDocuments+' regroupement(s) à confirmer)':''}. ${result.summary.expectedPages} pages attendues ; ${result.summary.validPages} pages valides ; écart ${result.summary.pageDelta}. ${result.summary.regularityBreakCount} rupture(s) de régularité du calendrier ; ${result.summary.checkTomaison?result.summary.tomaisonIssueCount+" tomaison(s) à vérifier.":"Contrôle des tomaisons non demandé."}</p>
     <h2>Lecture synthétique des résultats</h2>
-    <p><strong>Rapprochement documentaire.</strong> ${result.summary.matchedExpectedCount}/${result.summary.expectedCount} références livrées et ${result.summary.matchedStateCount}/${result.summary.integratedCount} documents Gallica rapprochés. ${result.summary.unmatchedDocuments} document(s) restent sans rapprochement strict, dont ${result.summary.absentPresentCount} font l'objet d'une déclaration « Document absent » au récolement. Le différentiel brut (${result.summary.documentDelta>0?'+':''}${result.summary.documentDelta}) ne prouve pas une intégration défectueuse.</p>
+    <p><strong>Rapprochement documentaire.</strong> ${result.summary.matchedExpectedCount}/${result.summary.expectedCount} références livrées et ${result.summary.matchedStateCount}/${result.summary.integratedCount} documents Gallica rapprochés. ${escapeHtml(explainCoverage(result.summary))} Le différentiel brut (${result.summary.documentDelta>0?'+':''}${result.summary.documentDelta}) ne prouve pas une intégration défectueuse.</p>
     <p><strong>Pages.</strong> ${result.summary.expectedPages} attendues et ${result.summary.validPages} valides (${result.summary.pageDelta>0?'+':''}${result.summary.pageDelta}). ${result.summary.pageMismatchCount} écart(s) individuels, dont ${result.summary.compensationCount} compensation(s) possibles, sans compensation automatique.</p>
     <p><strong>Autres contrôles.</strong> ${result.summary.regularityBreakCount} rupture(s) de calendrier ; ${result.summary.checkTomaison?result.summary.tomaisonIssueCount+' alerte(s) de tomaison et '+result.summary.tomaisonPartialCount+' mention(s) partielles non fautives':'tomaison non contrôlée'}.</p>
     <h2>Dossiers de vérification</h2>
@@ -1731,6 +1750,7 @@
     <table><tr><th>Dossier</th><th>Type</th><th>N° des constats</th><th>Vérification à mener</th></tr>${dossierRows}</table>
     <h2>Documents déclarés absents au récolement</h2>
     <p>${result.summary.absentDeclaredCount} déclaration(s) : ${result.summary.absentPresentCount} document(s) trouvé(s) dans Gallica ; ${result.summary.absentNotFoundCount} non retrouvé(s) ; ${result.summary.absentAmbiguousCount} cas ambigu(s). La qualification doit être confirmée sur les originaux.</p>
+    <p>${escapeHtml(explainUncontestedAbsences(result.summary))}</p>
     <table><tr><th>Date du récolement</th><th>Constat</th><th>ID Gallica</th><th>Pages Gallica</th><th>Observation</th></tr>${absenceRows}</table>
     <h2>Compensations de pages possibles</h2>
     <p>Les rapprochements suivants sont des hypothèses de ventilation des pages et ne modifient aucun bilan.</p>
