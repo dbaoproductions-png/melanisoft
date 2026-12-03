@@ -1051,7 +1051,7 @@
         other.pairs.some(p=>run.pairs.some(q=>p.expected===q.expected||p.state===q.state)));
       if(tied||run.pairs.some(p=>usedExpected.has(p.expected)||usedState.has(p.state)))continue;
       const id='S'+(selected.filter(p=>p.kind==='SERIE').length+1);
-      for(const pair of run){
+      for(const pair of run.pairs){
         selected.push({expected:pair.expected,state:pair.state,deltaDays:pair.deltaDays,kind:'SERIE',seriesId:id,seriesLength:run.pairs.length});
         usedExpected.add(pair.expected);usedState.add(pair.state);
       }
