@@ -1,3 +1,11 @@
+## Dossiers de vérification : éviter les doubles comptages
+
+Le bandeau distingue désormais **constats automatiques** et **dossiers de vérification** : un dossier peut réunir plusieurs constats sur une même situation documentaire, sans supprimer ni valider ces constats. Le regroupement est volontairement strict : il s'applique aux couples vérifiés par le moteur de compensation de pagination (écart individuel de pages + document du fascicule suivant déclaré absent dans le récolement mais présent dans Gallica). Tous les autres constats restent des dossiers individuels tant qu'aucune relation n'est établie.
+
+Chaque dossier porte un numéro `D001`, `D002`, etc. La table des anomalies dans l'application affiche son numéro de dossier. Le rapport HTML et le nouvel onglet Excel **Dossiers_verification** listent les numéros des constats liés, leur nature et la vérification à effectuer ; la feuille **Anomalies** conserve toutes ses lignes d'origine. Le contrôle des demandes de réfection continue de fonctionner **constat par constat**.
+
+Par exemple, 29 constats comportant trois couples explicitement liés correspondent à **26 dossiers**, dont trois dossiers réunissant chacun deux constats. Ce chiffre est indicatif du jeu d'essai Hérault et doit être confirmé par une nouvelle exécution des sources.
+
 ## Déclarations « Document absent » et rapprochements de pagination (décembre 2026)
 
 La comparaison ne traite plus les lignes du récolement portant la mention **« Document absent »** comme si elles n'existaient pas. Lorsqu'une ligne sans référence de livraison comporte une date valide et cette observation, elle est conservée à part dans `absentEntries`. Elle ne majore **ni les fascicules attendus effectivement numérisés ni les pages livrées**.
