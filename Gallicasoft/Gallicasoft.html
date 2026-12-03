@@ -1545,7 +1545,7 @@
       :'';
     $('summaryNote').className=summary.anomalyCount?'notice':'notice success';
     $('summaryNote').innerHTML=
-      '<strong>'+formatNumber(summary.anomalyCount)+' point(s) d’attention à examiner</strong>'+
+      '<strong>'+(summary.anomalyCount?formatNumber(summary.anomalyCount)+' '+(summary.anomalyCount===1?'point d’attention':'points d’attention')+' à examiner':'Aucun point d’attention automatique')+'</strong>'+
       '<p><strong>Exhaustivité.</strong> '+formatNumber(summary.matchedExpectedCount)+'/'+formatNumber(summary.expectedCount)+
       ' références livrées et '+formatNumber(summary.matchedStateCount)+'/'+formatNumber(summary.integratedCount)+
       ' documents Gallica rapprochés : '+escapeHtml(strictDescription)+'. La différence brute de '+
