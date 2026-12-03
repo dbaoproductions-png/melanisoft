@@ -388,7 +388,7 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
     { line: 2, dateKey: '19500101', tomaison: '' },
   ]).checks[0];
   assert.equal(api.tomaisonCategory(absentTomaisonCheck), 'Tomaison non renseignée');
-  assert.equal(api.tomaisonPriority(absentTomaisonCheck), 'Vérification documentaire');
+  assert.equal(api.tomaisonPriority(absentTomaisonCheck), 'Vérification sur l’original');
   const missingYearCheck = api.analyzeTomaisonEntries([
     { line: 2, dateKey: '19500101', tomaison: 'Numéro 7' },
   ]).checks[0];
@@ -523,6 +523,21 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.match(html,/data-review-jump/);
   assert.match(html,/Constat commun sur le fascicule/);
   assert.match(html,/Tomaisons : uniquement les points à vérifier/);
+
+  // Le rapport V9 conserve toutes les tomaisons dans Excel, mais n'affiche
+  // dans le rapport HTML que les lignes nécessitant une vérification automatique.
+  const v9TomaisonChecks=api.analyzeTomaisonEntries([
+    {line:2,dateKey:'18550430',tomaison:'Année 11 Numéro 12',title:'Titre test',cote:'P 1',id:'T1'},
+    {line:3,dateKey:'18550510',tomaison:'Année 15 Numéro 13',title:'Titre test',cote:'P 1',id:'T2'},
+    {line:4,dateKey:'18550520',tomaison:'Année 11 Numéro 14',title:'Titre test',cote:'P 1',id:'T3'}
+  ]).checks;
+  const v9Report=api.reportHtml({...v8Result,tomaisonChecks:v9TomaisonChecks,targetedReviews:[]},v8Sample);
+  const tomaisonHtmlSection=v9Report.match(/<h2>Tomaisons : uniquement les points à vérifier<\/h2>[\s\S]*?<table>([\s\S]*?)<\/table>/);
+  assert.ok(tomaisonHtmlSection);
+  assert.equal((tomaisonHtmlSection[1].match(/<tr>/g)||[]).length-1,2);
+  assert.ok(v9Report.includes('2 tomaison(s) présentant au moins une anomalie automatique sur 3'));
+  assert.ok(v9Report.includes('ne signifie pas'));
+  assert.ok(v9Report.includes('Avancement des vérifications visuelles'));
 
   const syntheticReco = {
     entries: [
