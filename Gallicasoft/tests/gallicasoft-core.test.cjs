@@ -188,6 +188,7 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
     return row;
   };
   const headerRow=Array(34).fill('');
+  headerRow[9]='Cote titre';
   headerRow[12]='Année début';headerRow[13]='Mois début';headerRow[14]='jour début';
   headerRow[25]='Répertoire';headerRow[28]='Nbre de fichiers produits ';
   headerRow[32]='Observations';
