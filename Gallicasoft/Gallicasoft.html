@@ -215,6 +215,9 @@
         <input id="anomalySearch" type="search" placeholder="Rechercher une date, une cote, un titre, un ID ou un constat…" disabled>
       </div>
       <div id="anomalies" class="empty">Aucun résultat à afficher.</div>
+      <h3>Correspondances probables à confirmer</h3>
+      <p class="small">Suggestions entre références de même collection à 7 jours ou moins et à pagination identique. Ce ne sont pas des rapprochements certains ; vérifiez le fascicule numérisé avant de confirmer.</p>
+      <div id="candidateMatches" class="empty">Correspondances disponibles après analyse.</div>
     </section>
 
     <section id="manuel">
@@ -262,6 +265,7 @@
     manualSample:[],
     repairSelections:new Set(),
     repairCodes:new Map(),
+    candidateDecisions:new Map(),
     ollTemplate:null
   };
   const OLL_CODES=[["CA000301","Rattachement notice/document erroné"],["CA000302","Références bibliographiques incohérentes / incomplètes"],["CA000031","Exemplarisation incorrecte"],["CA000043","TypePage incorrect ou manquant"],["CA000120","Pagination/foliotation incohérente"],["CI000131","Complément d'identification incomplet ou non saisi"],["CA000110","Image manquante"],["CA000303","Consignes dépliants / retombes"],["CA000310","Consignes grands formats"],["CA000304","Problème dans le fond de cahier"],["CA000010","Information tronquée"],["CA000305","Image non fidèle à l'original"],["CA000061","Défauts colorimétriques"],["CA000060","Polarité inversée"],["CA000157","Échelle incorrecte"],["CA000306","Élément étranger à l'image"],["CA000307","Mauvaise mise à plat"],["CA000151","Cache manquant ou mal positionné"],["CI000501","Image mal alignée"],["CA000121","Page/feuillet/vue mélangé(e)"],["CA000308","Image mal cadrée"],["CA000309","Image mal placée"],["CA000153","Découpage des vues incorrect"],["CI000010","Travers hors tolérance"],["CI000502","Image en double"],["CI000503","Image superflue"],["CI000042","Mauvais sens de présentation"],["CA000052","Erreur de liens TdM/Index"],["CA000053","Erreur de structuration TDM/Index"],["CI000140","Erreur de transcription TDM/Index"],["CA999999","Autre erreur majeure"],["CI999999","Autre erreur mineure"],["CA000070","Erreur OCR HQ"],["CA000071","Erreur OCR garanti"],["CI000141","Erreur de segmentation OCR"],["CI000144","Erreur OCR brut"],["CI000142","Erreur OCR"]];
@@ -995,6 +999,54 @@
     const x=dateBounds(a),y=dateBounds(b);
     return Boolean(x&&y&&x.start<=y.end&&y.start<=x.end);
   }
+
+  // Analyse indépendante de l'appariement certain : ne modifie aucun total ni anomalie.
+  function suggestNearbyMatches(expectedUnmatched,stateUnmatched,maxDays=7){
+    const comparisons=[];
+    for(const expected of expectedUnmatched){
+      if(!Number.isFinite(expected.pages)||!dateBounds(expected.dateKey)||expected.dateKey.includes('-'))continue;
+      for(const state of stateUnmatched){
+        if(!Number.isFinite(state.validPages)||expected.pages!==state.validPages||!dateBounds(state.dateKey)||state.dateKey.includes('-'))continue;
+        const delta=Math.round((dateKeyTimestamp(state.dateKey)-dateKeyTimestamp(expected.dateKey))/DAY_MS);
+        if(!delta||!Number.isFinite(delta)||Math.abs(delta)>maxDays)continue;
+        comparisons.push({expected,state,delta,distance:Math.abs(delta)});
+      }
+    }
+    const nearestOnly=items=>{
+      const min=Math.min(...items.map(item=>item.distance)),same=items.filter(item=>item.distance===min);
+      return same.length===1?same[0]:null;
+    };
+    const byExpected=new Map([...groupBy(comparisons,p=>p.expected)].map(([key,items])=>[key,nearestOnly(items)]));
+    const byState=new Map([...groupBy(comparisons,p=>p.state)].map(([key,items])=>[key,nearestOnly(items)]));
+    return comparisons.filter(p=>byExpected.get(p.expected)===p&&byState.get(p.state)===p)
+      .sort((a,b)=>a.expected.dateKey.localeCompare(b.expected.dateKey)||String(a.expected.reference).localeCompare(String(b.expected.reference)))
+      .map((pair,index)=>({...pair,id:'C'+String(index+1).padStart(3,'0'),
+        providerRef:pair.expected.reference||'',idGallica:pair.state.id||'',url:pair.state.url||'',
+        pages:pair.expected.pages,dateExpected:pair.expected.dateKey,dateGallica:pair.state.dateKey}));
+  }
+  function detectSystematicShifts(candidates,minCount=3){
+    const groups=groupBy(candidates,p=>(p.expected.cote||p.state.cote||'')+'|'+p.delta),patterns=[];
+    for(const entries of groups.values()){
+      const ordered=[...entries].sort((a,b)=>a.dateExpected.localeCompare(b.dateExpected));
+      let run=[];
+      const save=()=>{if(run.length>=minCount)patterns.push({
+        count:run.length,delta:run[0].delta,cote:run[0].expected.cote||run[0].state.cote||'',
+        from:run[0].dateExpected,to:run[run.length-1].dateExpected,ids:run.map(p=>p.id)
+      })};
+      for(const pair of ordered){
+        if(run.length&&(dateKeyTimestamp(pair.dateExpected)-dateKeyTimestamp(run[run.length-1].dateExpected))/DAY_MS>45){save();run=[]}
+        run.push(pair);
+      }
+      save();
+    }
+    return patterns.sort((a,b)=>b.count-a.count);
+  }
+  function candidateStatus(pair){return appState.candidateDecisions.get(pair.id)||'À vérifier'}
+  function candidateStats(result){
+    const confirmed=result.candidates.filter(p=>candidateStatus(p)==='Correspondance confirmée').length;
+    const rejected=result.candidates.filter(p=>candidateStatus(p)==='Correspondance écartée').length;
+    return {confirmed,rejected,pending:result.candidates.length-confirmed-rejected};
+  }
   function compareData(recoParsed,gallicaParsed,options={}){
     const checkTomaison=options.checkTomaison!==false;
     const expected=recoParsed.entries;
@@ -1011,6 +1063,7 @@
     const allKeys=[...new Set([...stateGroups.keys(),...expectedGroups.keys()])];
     const titleSummaries=[];
     const tomaisonChecks=[];
+    const candidates=[];
     let missingCount=0,unexpectedCount=0,pageMismatchCount=0,blankStateDates=0,duplicateDates=0,metadataIssues=0;
     let regularityBreakCount=0,periodicityDeterminedCount=0;
     let matchedExpectedCount=0,matchedStateCount=0,groupedDocuments=0,rangeDateOffsets=0;
@@ -1134,16 +1187,30 @@
           }
         }
       }
-      wantedDated.filter(item=>!matchedExpected.has(item)).forEach(item=>{
+      const remainingExpected=wantedDated.filter(item=>!matchedExpected.has(item));
+      const remainingState=foundDated.filter(item=>!matchedState.has(item));
+      const groupCandidates=suggestNearbyMatches(remainingExpected,remainingState);
+      candidates.push(...groupCandidates);
+      const candidateByExpected=new Map(groupCandidates.map(p=>[p.expected,p]));
+      const candidateByState=new Map(groupCandidates.map(p=>[p.state,p]));
+      remainingExpected.forEach(item=>{
         groupMissing++;missingCount++;
         anomalies.push(makeAnomaly('ATTENDU_NON_INTEGRE','Fascicule attendu non retrouvé à cette date','ALERTE',{
-          expected:item,title,cote,finding:'Aucun document Gallica ne couvre la date de cette référence du récolement.'
+          expected:item,title,cote,finding:candidateByExpected.has(item)
+             ?'Aucun rapprochement strict. Candidat : document Gallica '+(candidateByExpected.get(item).state.id||'sans ID')+
+               ', date '+formatDateKey(candidateByExpected.get(item).dateGallica)+
+               ' (décalage de '+candidateByExpected.get(item).delta+' jour(s), pages concordantes). À confirmer visuellement.'
+             :'Aucun document Gallica ne couvre la date de cette référence du récolement.'
         }));
       });
-      foundDated.filter(item=>!matchedState.has(item)).forEach(item=>{
+      remainingState.forEach(item=>{
         groupUnexpected++;unexpectedCount++;
         anomalies.push(makeAnomaly('INTEGRE_NON_ATTENDU','Document Gallica non rapproché','ALERTE',{
-          state:item,title,cote,finding:'Aucune référence du récolement n’a pu être rattachée de façon suffisamment fiable.'
+          state:item,title,cote,finding:candidateByState.has(item)
+             ?'Aucun rapprochement strict. Candidat : '+(candidateByState.get(item).providerRef||'référence du récolement')+
+               ', date '+formatDateKey(candidateByState.get(item).dateExpected)+
+               ' (décalage de '+candidateByState.get(item).delta+' jour(s), pages concordantes). À confirmer visuellement.'
+             :'Aucune référence du récolement n’a pu être rattachée de façon suffisamment fiable.'
         }));
       });
       const regularity=analyzeRegularity(wanted,found,matchedExpected);
@@ -1184,6 +1251,8 @@
       }));
     });
 
+    candidates.forEach((pair,index)=>pair.id='C'+String(index+1).padStart(3,'0'));
+    const systematicShifts=detectSystematicShifts(candidates);
     anomalies.forEach((anomaly,index)=>anomaly.number=index+1);
     titleSummaries.sort((a,b)=>a.title.localeCompare(b.title,'fr')||a.cote.localeCompare(b.cote,'fr'));
     const summary={
@@ -1199,6 +1268,7 @@
       tomaisonIssueCount,blankTomaisonCount,tomaisonStructureCount,tomaisonChronologyCount,
       checkTomaison,
        excludedByDecision:gallicaParsed.excluded,
+      candidateCount:candidates.length,systematicShiftCount:systematicShifts.length,
       anomalyCount:anomalies.length
     };
     const periodicityCounts=new Map();
@@ -1214,13 +1284,15 @@
       {domain:'Dates',name:'Dates uniques ou multiplicités explicitement vérifiées',status:duplicateDates===0?'OK':'ALERTE',count:duplicateDates,detail:`${duplicateDates} date(s) avec plusieurs fascicules à vérifier.`},
       {domain:'Calendrier',name:'Périodicité déduite et régularité des parutions',status:regularityBreakCount===0?'OK':'ALERTE',count:regularityBreakCount,detail:`${periodicityDeterminedCount} titre(s) avec une périodicité probable (${periodicityDetail||'aucune périodicité déterminée'}). ${regularityBreakCount} rupture(s) regroupant ${missingCount} fascicule(s) attendu(s) non retrouvé(s).`},
       {domain:'Tomaison',name:'Année, édition éventuelle et numéro du fascicule',status:!checkTomaison?'NON RÉALISÉ':tomaisonIssueCount===0?'OK':'ALERTE',count:tomaisonIssueCount,detail:!checkTomaison?'Contrôle optionnel non demandé.':`${tomaisonStructureCount} tomaison(s) avec défaut de structure, dont ${blankTomaisonCount} absente(s), et ${tomaisonChronologyCount} avec incohérence chronologique. La concordance avec le fascicule numérisé reste à contrôler visuellement.`},
+      {domain:'Rapprochement',name:'Correspondances proches restant à confirmer',status:candidates.length?'ALERTE':'OK',count:candidates.length,detail:candidates.length+' paire(s) proposée(s) à 7 jours ou moins, pages concordantes. Aucune conclusion automatique.'},
+      {domain:'Rapprochement',name:'Décalages de dates récurrents',status:systematicShifts.length?'ALERTE':'OK',count:systematicShifts.length,detail:systematicShifts.map(p=>p.count+' fascicules, '+p.delta+' jour(s), '+formatDateKey(p.from)+' au '+formatDateKey(p.to)).join(' ; ')||'Aucune série détectée.'},
       {domain:'Pages',name:'Même total de pages produites et valides',status:summary.pageDelta===0?'OK':'ALERTE',count:Math.abs(summary.pageDelta),detail:`Écart global : ${summary.pageDelta>0?'+':''}${summary.pageDelta} page(s).`},
       {domain:'Pages',name:'Concordance du nombre de pages par fascicule apparié',status:pageMismatchCount===0?'OK':'ALERTE',count:pageMismatchCount,detail:`${pageMismatchCount} écart(s) certain(s) après appariement par date.`},
       {domain:'Métadonnées',name:'ID, URL, titre, cote et origine renseignés',status:metadataIssues===0?'OK':'ALERTE',count:metadataIssues,detail:`${metadataIssues} ligne(s) avec métadonnées essentielles incomplètes ou URL atypique.`},
       {domain:'Métadonnées',name:'ID document numérique non dupliqué',status:idDuplicates.length===0?'OK':'ALERTE',count:idDuplicates.length,detail:`${idDuplicates.length} ID dupliqué(s).`},
       {domain:'Métadonnées',name:'URL Gallica non dupliquée',status:urlDuplicates.length===0?'OK':'ALERTE',count:urlDuplicates.length,detail:`${urlDuplicates.length} URL dupliquée(s).`}
     ];
-    return {summary,titleSummaries,controls,anomalies,tomaisonChecks,expected,integrated,recoDiagnostics:recoParsed.diagnostics,gallicaDiagnostics:gallicaParsed.diagnostics};
+    return {summary,titleSummaries,controls,anomalies,candidates,systematicShifts,tomaisonChecks,expected,integrated,recoDiagnostics:recoParsed.diagnostics,gallicaDiagnostics:gallicaParsed.diagnostics};
   }
 
   function fisherYates(items){
