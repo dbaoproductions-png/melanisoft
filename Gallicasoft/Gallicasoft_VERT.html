@@ -1857,7 +1857,13 @@
     if(!kind||!field)return;
     const index=Number(control.dataset.reviewIndex);
     const item=(kind==='sample'?appState.manualSample:appState.targetedReviews)[index];
-    if(item&&Object.prototype.hasOwnProperty.call(item,field))item[field]=control.value;
+    if(item&&Object.prototype.hasOwnProperty.call(item,field)){
+      item[field]=control.value;
+      if(field==='result'){
+        const summary=control.closest('.review-card')?.querySelector('summary .small');
+        if(summary)summary.textContent=(kind==='sample'?item.linkStatus+' · ':'')+item.result;
+      }
+    }
   }
   function downloadBlob(content,name,type){
     const blob=content instanceof Blob?content:new Blob([content],{type});
@@ -2130,7 +2136,7 @@
   globalThis.__GallicasoftTest={
     parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,
     gallicaSheetScore,chooseGallicaSheetForReco,wrongSourceDiagnostic,compareData,
-    detectSheetIndex,readWorkbookFile,buildResultsWorkbook,createManualSample,guideSamplingForLot,computeSamplingPlan,createGuideSample,renderAutomaticControls,
+    detectSheetIndex,readWorkbookFile,buildResultsWorkbook,reportHtml,createManualSample,guideSamplingForLot,computeSamplingPlan,createGuideSample,renderAutomaticControls,
     reconcileGallicaPeriods,gallicaDateSpan,
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,tomaisonCategory,tomaisonPriority,suggestNearbyDateMatches
   };
