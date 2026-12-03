@@ -1995,9 +1995,9 @@
       formatDateKey(match.state.dateKey),match.deltaDays,match.expected.pages,match.state.validPages,match.state.url,
       'À confirmer sur l’original'
     ])];
-    const planHeaders=['Titre','Cote','Taille du lot (récolement)','Documents Gallica disponibles','Lettre-code (niveau II)','Taille du guide','Taille tirée','Mode','Réserve'];
+    const planHeaders=['Titre','Cote','Taille du lot (récolement)','Références disponibles pour le tirage','Documents Gallica consultables','Lettre-code (niveau II)','Taille du guide','Taille tirée','Mode','Réserve'];
     const planRows=[planHeaders,...(result.samplePlan||[]).map(plan=>[
-      plan.title,plan.cote,plan.lotSize,plan.available,plan.code,plan.guideSize,plan.size,plan.mode,plan.limitation
+      plan.title,plan.cote,plan.lotSize,plan.available,plan.availableGallica,plan.code,plan.guideSize,plan.size,plan.mode,plan.limitation
     ])];
     const anomalyHeaders=['N°','Statut','Point à examiner','Titre','Cote','Date attendue','Date Gallica','Pages attendues','Pages valides Gallica','Référence prestataire','ID DOC NUM','URL Gallica','Ligne récolement','Ligne état','Constat consolidé','Commentaire de contrôle'];
     const anomalyRows=[anomalyHeaders,...result.anomalies.map(item=>[
@@ -2041,7 +2041,7 @@
       {name:'Synthese',xml:worksheetXml(summaryRows,[34,18,30,18,18,18,18,19,19,20,17,18,20,18,16],{headerRows:[4,summaryHeaderRow],titleRows:[1],merges:['A1:O1'],filterRef:`A${summaryHeaderRow}:O${summaryRows.length}`,freezeRows:1})},
       {name:'Regularite',xml:worksheetXml(regularityRows,[32,18,30,20,14,18,20,22,20,75],{headerRows:[1],filterRef:`A1:J${regularityRows.length}`,freezeRows:1})},
       {name:'Tomaisons',xml:worksheetXml(tomaisonRows,[30,16,16,34,16,18,16,16,75,16,42,12],{headerRows:[1],filterRef:`A1:L${tomaisonRows.length}`,freezeRows:1})},
-      {name:'Plan_echantillon',xml:worksheetXml(planRows,[40,14,22,22,22,17,17,18,55],{headerRows:[1],filterRef:`A1:I${planRows.length}`,freezeRows:1})},
+      {name:'Plan_echantillon',xml:worksheetXml(planRows,[40,14,22,25,24,22,17,17,18,55],{headerRows:[1],filterRef:`A1:J${planRows.length}`,freezeRows:1})},
       {name:'Dates_probables',xml:worksheetXml(nearbySheetRows,[20,12,40,18,18,18,16,16,16,48,30],{headerRows:[1],filterRef:`A1:K${nearbySheetRows.length}`,freezeRows:1})},
       {name:'Points_attention',xml:worksheetXml(anomalyRows,[8,12,34,28,16,16,16,15,18,42,16,42,14,12,70,42],{headerRows:[1],filterRef:`A1:P${anomalyRows.length}`,freezeRows:1})},
       {name:'Suivi_anomalies',xml:worksheetXml(targetedRows,[8,18,32,40,16,16,16,40,18,44,74,20,20,20,24,50],{headerRows:[1],filterRef:`A1:P${targetedRows.length}`,freezeRows:1,validation:{range:`L2:L${Math.max(2,targetedRows.length)}`,formula:"'Listes'!$A$1:$A$5"}})},
