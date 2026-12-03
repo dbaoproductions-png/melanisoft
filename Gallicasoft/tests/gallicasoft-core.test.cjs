@@ -274,6 +274,58 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.ok(absentZip.includes(Buffer.from('Compensations_pages')));
   assert.ok(absentZip.includes(Buffer.from('Dossiers_verification')));
 
+
+  // Plage aberrante : aucune date 1922 ne peut être « couverte » par 1922-1991.
+  assert.match(api.dateRangeProblem('19221101-19911102'),/supérieure à 366 jours/);
+  assert.match(api.dateRangeProblem('19221102-19221101'),/précède le début/);
+  assert.equal(api.dateRangeProblem('19221101-19221201'),'');
+  const sourceRange={entries:[{line:2,reference:'REF_19221101',dateKey:'19221101',pages:2,cote:'PAR 622',
+    title:'Information méridionale',collectionKey:'par622'}],diagnostics:{sheetName:'PAR622'}};
+  const stateRange={entries:[{...mkJournalState('19221101-19911102',100,2),
+    cote:'PAR 622',collectionKey:'par622'}],diagnostics:{sheetName:'information meridionale'},excluded:0};
+  const rangeResult=api.compareData(sourceRange,stateRange,{checkTomaison:false});
+  assert.equal(rangeResult.summary.invalidStateRanges,1);
+  assert.equal(rangeResult.summary.matchedExpectedCount,0);
+  assert.ok(rangeResult.anomalies.some(a=>a.type==='DATE_PLAGE_SUSPECTE'));
+  assert.ok(rangeResult.anomalies.some(a=>a.type==='ATTENDU_NON_INTEGRE'));
+
+  // Deux fascicules correctement datés avec déficit puis excédent exact :
+  // une seule situation, mais toujours deux anomalies de pages.
+  const sourcePages={entries:[
+    {line:2,reference:'REF_19210910',dateKey:'19210910',pages:3,cote:'PAR 622',title:'Information méridionale',collectionKey:'par622'},
+    {line:3,reference:'REF_19210911',dateKey:'19210911',pages:1,cote:'PAR 622',title:'Information méridionale',collectionKey:'par622'}
+  ],diagnostics:{sheetName:'PAR622'}};
+  const statePages={entries:[
+    {...mkJournalState('19210910',101,2),cote:'PAR 622',collectionKey:'par622'},
+    {...mkJournalState('19210911',102,2),cote:'PAR 622',collectionKey:'par622'}
+  ],excluded:0,diagnostics:{sheetName:'information meridionale'}};
+  const pagesResult=api.compareData(sourcePages,statePages,{checkTomaison:false});
+  assert.equal(pagesResult.summary.pageMismatchCount,2);
+  assert.equal(pagesResult.summary.pageDelta,0);
+  assert.equal(pagesResult.summary.symmetricPageCount,1);
+  const related=pagesResult.verificationGroups.find(g=>g.kind==='Compensation de pages entre fascicules');
+  assert.ok(related);
+  assert.equal(related.numbers.length,2);
+  assert.equal(pagesResult.summary.verificationGroupCount,pagesResult.summary.anomalyCount-1);
+  const symmetricBook=Buffer.from(api.buildResultsWorkbook(pagesResult,[]));
+  assert.ok(symmetricBook.includes(Buffer.from('Compensations_entre_fascicules')));
+
+  // Trois alertes chronologiques proches sur le même titre : un dossier
+  // collectif sans perte des trois constats de tomaison.
+  const sourceT={entries:[1,2,3].map((n)=>({
+    line:n+1,reference:'REF_1933080'+n,dateKey:'1933080'+n,pages:2,
+    cote:'PAR 622',title:'Information méridionale',collectionKey:'par622'
+  })),diagnostics:{sheetName:'PAR622'}};
+  const stateT={entries:[1,2,3].map((n)=>({
+    ...mkJournalState('1933080'+n,200+n,2),cote:'PAR 622',collectionKey:'par622',
+    tomaison:'Année 57 Numéro 100'
+  })),excluded:0,diagnostics:{sheetName:'information meridionale'}};
+  const tomResult=api.compareData(sourceT,stateT,{checkTomaison:true});
+  // Les deux numéros répétés constituent deux alertes ; la troisième
+  // alerte supplémentaire provient d'une régression introduite dans la notice.
+  assert.equal(tomResult.summary.tomaisonIssueCount,2);
+  assert.equal(tomResult.summary.anomalyCount,2);
+
   const chronologicalTomaisons = api.analyzeTomaisonEntries([
     { line: 2, dateKey: '19100101', tomaison: 'Année 1 Numéro 10' },
     { line: 3, dateKey: '19100102', tomaison: 'Année 1 Numéro 9' },
