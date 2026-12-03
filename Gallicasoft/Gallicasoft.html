@@ -1108,7 +1108,21 @@
     const rejected=result.candidates.filter(p=>candidateStatus(p)==='Correspondance écartée').length;
     return {confirmed,rejected,pending:result.candidates.length-confirmed-rejected};
   }
+  function verifyComparableCollections(recoParsed,gallicaParsed){
+    // Refuser une comparaison lorsque les deux sources exposent des cotes
+    // identifiables, mais que leurs périmètres ne se recouvrent pas du tout.
+    const expected=[...new Set((recoParsed.entries||[]).map(item=>normalizeCote(item.cote)).filter(Boolean))];
+    const actual=[...new Set((gallicaParsed.entries||[]).map(item=>normalizeCote(item.cote)).filter(Boolean))];
+    if(!expected.length||!actual.length)return;
+    const common=expected.filter(key=>actual.includes(key));
+    if(common.length)return;
+    const names=items=>items.slice(0,5).map(key=>key.toUpperCase()).join(', ')+(items.length>5?'…':'');
+    throw new Error('Collections incompatibles : le récolement correspond à la cote '+names(expected)+
+      ', tandis que l’état Gallica correspond à '+names(actual)+
+      '. Vérifiez les feuilles sélectionnées dans chaque fichier. Aucun résultat de contrôle n’a été établi.');
+  }
   function compareData(recoParsed,gallicaParsed,options={}){
+    verifyComparableCollections(recoParsed,gallicaParsed);
     const checkTomaison=options.checkTomaison!==false;
     const expected=recoParsed.entries;
     const absentDeclared=recoParsed.absentEntries||[];
@@ -2073,6 +2087,7 @@
     detectSheetIndex,readWorkbookFile,buildResultsWorkbook,createManualSample,
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,
     explainCoverage,explainUncontestedAbsences,
+    verifyComparableCollections,
      suggestOLLCode,buildOLLRepairRows,OLL_HEADERS,OLL_CODES
   };
 
