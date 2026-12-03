@@ -183,6 +183,37 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.ok(syntheticResult.anomalies.some(item => item.type === 'ECART_PAGES'));
   assert.ok(syntheticResult.anomalies.some(item => item.type === 'DATE_GALLICA_ABSENTE'));
 
+
+  // Deux fascicules rattachés à une seule plage Gallica + date intérieure à la plage.
+  const rangeReco={
+    entries:[
+      {line:2,reference:'FRAD009_2PER13_19380301',dateKey:'19380301',pages:5,title:'L Ariéjo',cote:'2PER13',collectionKey:'2per13'},
+      {line:3,reference:'FRAD009_2PER13_19380315',dateKey:'19380315',pages:5,title:'L Ariéjo',cote:'2PER13',collectionKey:'2per13'},
+      {line:4,reference:'FRAD009_2PER13_19370401',dateKey:'19370401',pages:4,title:'L Ariéjo',cote:'2PER13',collectionKey:'2per13'},
+    ],diagnostics:{sheetName:'Récolement'}
+  };
+  const mkState=(dateKey,pages,id)=>({
+    line:id,dateKey,validPages:pages,id:String(id),title:'L Ariéjo',
+    cote:'2PER13',tomaison:'Année 37 Numéro '+id,origin:'Archives',
+    url:'https://gallica.bnf.fr/ark:/12148/test'+id,collectionKey:'2per13'
+  });
+  const rangeState={
+    entries:[mkState('19380301-19380331',10,10),mkState('19370331-19370430',4,11)],
+    excluded:0,diagnostics:{sheetName:'État Gallica'}
+  };
+  const joined=api.compareData(rangeReco,rangeState,{checkTomaison:false});
+  assert.equal(joined.summary.expectedCount,3);
+  assert.equal(joined.summary.integratedCount,2);
+  assert.equal(joined.summary.matchedExpectedCount,3);
+  assert.equal(joined.summary.matchedStateCount,2);
+  assert.equal(joined.summary.groupedDocuments,1);
+  assert.equal(joined.summary.rangeDateOffsets,1);
+  assert.equal(joined.summary.missingCount,0);
+  assert.equal(joined.summary.unexpectedCount,0);
+  assert.equal(joined.summary.pageMismatchCount,0);
+  assert.equal(joined.summary.regularityBreakCount,0);
+  assert.deepEqual([...joined.anomalies.map(item=>item.type)].sort(),['DATE_DANS_PLAGE','GROUPEMENT_FASCICULES']);
+
   const workbookBytes = api.buildResultsWorkbook(
     syntheticResult,
     api.createManualSample(syntheticResult.integrated, 2),
