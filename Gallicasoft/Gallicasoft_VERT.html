@@ -1678,7 +1678,7 @@
           id:state?.id||'',url:state?.url||'',tomaison:state?.tomaison||'',
           origin:state?.origin||'',sourceArk:state?.sourceArk||'',
           linkStatus,result:'Non vérifié',titleCheck:'Non vérifié',dateCheck:'Non vérifié',
-          tomaisonCheck:result.summary.tomaisonChecked===false?'Sans objet':'Non vérifié',sourceCheck:'Non vérifié',
+          tomaisonCheck:result.summary?.tomaisonChecked===false?'Sans objet':'Non vérifié',sourceCheck:'Non vérifié',
           imageNumbers:'',errorCode:'',errorCodeOther:'',issueOrigin:'À déterminer',comment:''
         });
       }
