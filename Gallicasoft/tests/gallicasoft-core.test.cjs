@@ -19,8 +19,9 @@ assert.deepEqual(navigationLabels, [
   'Paramètres du contrôle',
   'Synthèse du contrôle',
   'Rapport de contrôle qualité',
-  'Contrôles effectués automatiquement',
+  'Contrôles automatiques (déplier)',
   'Points d’attention détaillés',
+  'Vérifications ciblées',
   'Contrôle manuel sur échantillon',
 ]);
 assert.match(html, /\.layout\{display:grid;grid-template-columns:245px minmax\(0,1fr\)/);
@@ -99,6 +100,10 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.deepEqual(JSON.parse(JSON.stringify(api.guideSamplingForLot(2138))), {code:'K',size:125});
   assert.deepEqual(JSON.parse(JSON.stringify(api.guideSamplingForLot(45000))), {code:'N',size:500});
   const sampledTitleResult={
+    expected:[
+      ...Array.from({length:112},(_,i)=>({reference:'ar_'+i,collectionKey:'2per13',line:i+2,dateKey:'19000101',pages:4,title:"L'Arièjo",cote:'2PER13'})),
+      ...Array.from({length:2138},(_,i)=>({reference:'et_'+i,collectionKey:'2per57',line:i+2,dateKey:'19000101',pages:4,title:"L'Étoile",cote:'2PER57'}))
+    ],
     titleSummaries:[
       {title:"L'Arièjo",cote:'2PER13',key:'2per13',expectedCount:112},
       {title:"L'Étoile",cote:'2PER57',key:'2per57',expectedCount:2138}
@@ -113,9 +118,16 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.deepEqual(Array.from(perTitlePlan,item=>item.code),['F','K']);
   const perTitleSample=api.createGuideSample(sampledTitleResult,perTitlePlan);
   assert.equal(perTitleSample.length,145);
-  assert.equal(new Set(perTitleSample.map(item=>item.id)).size,145);
-  assert.equal(perTitleSample.filter(item=>item.collectionKey==='2per13').length,20);
-  assert.equal(perTitleSample.filter(item=>item.collectionKey==='2per57').length,125);
+  assert.equal(new Set(perTitleSample.map(item=>item.reference)).size,145);
+  assert.equal(perTitleSample.filter(item=>item.cote==='2PER13').length,20);
+  assert.equal(perTitleSample.filter(item=>item.cote==='2PER57').length,125);
+  assert.deepEqual(Array.from(api.createGuideSample(sampledTitleResult,perTitlePlan,'stable'),item=>item.reference),Array.from(api.createGuideSample(sampledTitleResult,perTitlePlan,'stable'),item=>item.reference));
+  assert.ok(perTitleSample.every(item=>item.reference&&item.linkStatus==='Aucun document Gallica identifié'));
+  assert.ok(perTitleSample.every(item=>item.titleCheck==='Non vérifié'&&item.dateCheck==='Non vérifié'));
+  assert.ok(perTitleSample.every(item=>item.result==='Non vérifié'));
+  assert.match(html, /id="cibles"/);
+  assert.match(html, /data-review-kind/);
+  assert.match(html, /Suivi_anomalies/);
   assert.deepEqual(Array.from(api.computeSamplingPlan(sampledTitleResult,12),item=>item.size),[12,12]);
   assert.match(html, /<section id="parametres">[\s\S]*?<details id="automatiques"[\s\S]*?<section id="synthese">/);
   assert.equal(api.parseGallicaDate(3771), '19100428');
