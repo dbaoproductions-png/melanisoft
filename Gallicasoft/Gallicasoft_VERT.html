@@ -225,7 +225,7 @@
       <p class="small">Le logiciel confronte les fichiers de récolement et de Gallica. Le contrôle des originaux (titre, date, tomaison, source), l’identification des erreurs et la décision sur le lot restent manuels. Les contrôles techniques des fichiers images, METS et ALTO sont réalisés en amont par la BnF, pas par Gallicasoft.</p>
       <div class="actions">
         <button id="analyze" disabled>Comparer le récolement et Gallica</button>
-        <button id="exportExcel" disabled>Exporter le bilan et le suivi (Excel .xlsx)</button>
+        <button id="exportExcel" disabled>Exporter le dossier unique OLL (Excel .xlsx)</button>
         <button id="exportReport" class="secondary" disabled>Exporter le rapport détaillé (HTML)</button>
         <button id="exportGeneral" class="secondary" disabled>Exporter le bilan général (HTML)</button>
         <button id="reset" class="secondary">Réinitialiser</button>
@@ -270,10 +270,9 @@
         <summary><strong>Consulter et renseigner les points d’attention — déplier / replier</strong><span class="small" id="targetedSummary">Disponible après la comparaison</span></summary>
         <div id="targetedChecks" class="review-list empty">Aucun point à examiner.</div>
       </details>
-      <p class="small">Une fiche « Non commencée » n’a pas été vérifiée sur l’original. Le menu de codes reprend les références des deux feuilles du modèle OLL 2024. <strong>Seules les conclusions manuelles « À corriger » et « Correction BnF » alimentent la demande de réfection.</strong> L’export OLL est séparé du bilan général.</p>
+      <p class="small">Une fiche « Non commencée » n’a pas été vérifiée sur l’original. Le menu de codes reprend les références du modèle OLL 2024. <strong>Une demande de réfection doit être expressément justifiée après consultation de l’original.</strong> La gravité et la décision sont saisies manuellement : aucun signal automatique ne déclenche une demande.</p>
       <div class="actions">
-        <button id="exportAttentionExcel" class="secondary" disabled>Exporter cette liste et son suivi (Excel .xlsx)</button>
-        <button id="exportRefectionOll" class="secondary" disabled>Exporter les demandes de réfection — modèle OLL 2024 (Excel .xlsx)</button>
+        <p class="small"><strong>Un seul dossier Excel OLL :</strong> les réfections confirmées et justifiées sont regroupées dans « Demande réfection 712 » ; les signaux du logiciel restent dans « Bilan automatisé ». Les cas à compléter restent visibles dans les annexes, sans être transmis comme des demandes.</p>
       </div>
     </section>
 
@@ -1683,7 +1682,7 @@
           origin:state?.origin||'',sourceArk:state?.sourceArk||'',
           linkStatus,result:'Non vérifié',titleCheck:'Non vérifié',dateCheck:'Non vérifié',
           tomaisonCheck:result.summary?.tomaisonChecked===false?'Sans objet':'Non vérifié',sourceCheck:'Non vérifié',
-          imageNumbers:'',errorCode:'',errorCodeOther:'',issueOrigin:'À déterminer',comment:'',repairType:'',repairService:'',controlledBy:'',processedBy:'',rejectionNeeded:'',bcatNumber:''
+          imageNumbers:'',errorCode:'',errorCodeOther:'',issueOrigin:'À déterminer',comment:'',repairType:'',repairService:'',controlledBy:'',processedBy:'',rejectionNeeded:'',bcatNumber:'',severity:'À qualifier',repairDecision:'À décider'
         });
       }
     }
@@ -1890,6 +1889,8 @@
       '<div class="code-explanation" data-code-description="'+kind+'-'+index+'">'+escapeHtml(errorCodeMeaning(item.errorCode))+'</div>'+
       (item.errorCode==='AUTRE'?reviewText(kind,index,'errorCodeOther','Autre code exact à préciser',item.errorCodeOther):'');
   }
+  const REPAIR_SEVERITIES=['À qualifier','Mineure','Majeure','Bloquante'];
+  const REPAIR_DECISIONS=['À décider','Oui — réfection justifiée','Non — pas de réfection'];
   const REVIEW_STATES=['Non vérifié','Conforme','Écart constaté','Sans objet'];
   const REVIEW_RESULTS=['Non vérifié','Conforme','À corriger','Correction BnF','À approfondir'];
   const REVIEW_ORIGINS=['À déterminer','Prestataire / traitement','Journal / original','BnF / métadonnées','Autre'];
@@ -1911,6 +1912,8 @@
         fields.push(reviewSelect(kind,index,field,label,REVIEW_STATES,item[field]));
     }
     fields.push(reviewSelect(kind,index,'result','Conclusion manuelle',REVIEW_RESULTS,item.result));
+    fields.push(reviewSelect(kind,index,'severity','Gravité constatée sur l’original',REPAIR_SEVERITIES,item.severity||'À qualifier'));
+    fields.push(reviewSelect(kind,index,'repairDecision','Réfection justifiée ? (décision manuelle)',REPAIR_DECISIONS,item.repairDecision||'À décider'));
     fields.push(reviewText(kind,index,'imageNumbers','N° des images concernées',item.imageNumbers));
     fields.push(errorCodeSelect(kind,index,item));
     fields.push(reviewSelect(kind,index,'issueOrigin','Origine de la correction',REVIEW_ORIGINS,item.issueOrigin));
@@ -1984,7 +1987,7 @@
     const isSample=kind==='sample';
     const checks=isSample?['titleCheck','dateCheck',...(item.tomaisonCheck==='Sans objet'?[]:['tomaisonCheck']),'sourceCheck']:[];
     const complete=item.result!=='Non vérifié'&&checks.every(key=>item[key]!=='Non vérifié');
-    const started=item.result!=='Non vérifié'||checks.some(key=>item[key]!=='Non vérifié')||
+    const started=item.result!=='Non vérifié'||(item.severity&&item.severity!=='À qualifier')||(item.repairDecision&&item.repairDecision!=='À décider')||checks.some(key=>item[key]!=='Non vérifié')||
       !!(item.comment||item.imageNumbers||item.errorCode||
         (item.issueOrigin&&item.issueOrigin!=='À déterminer'));
     return complete?'Terminé':started?'En cours':'Non commencé';
@@ -2611,7 +2614,7 @@
       appState.result.sampleDrawnAt=appState.sampleDrawnAt;
       appState.manualSample=createGuideSample(appState.result,appState.samplePlan,appState.sampleSeed);
       appState.targetedReviews=appState.result.anomalies.map(item=>({
-        ...item,result:'Non vérifié',imageNumbers:'',errorCode:'',errorCodeOther:'',issueOrigin:'À déterminer',comment:'',repairType:'',repairService:'',controlledBy:'',processedBy:'',rejectionNeeded:'',bcatNumber:''
+        ...item,result:'Non vérifié',imageNumbers:'',errorCode:'',errorCodeOther:'',issueOrigin:'À déterminer',comment:'',repairType:'',repairService:'',controlledBy:'',processedBy:'',rejectionNeeded:'',bcatNumber:'',severity:'À qualifier',repairDecision:'À décider'
       }));
       appState.result.targetedReviews=appState.targetedReviews;
       appState.result.reviewOverlap=linkReviewCircuits(appState.manualSample,appState.targetedReviews);
@@ -2621,8 +2624,6 @@
       $('exportReport').disabled=false;
       $('exportGeneral').disabled=false;
       $('exportGeneralBottom').disabled=false;
-      $('exportAttentionExcel').disabled=false;
-      $('exportRefectionOll').disabled=false;
       $('regenerateSample').disabled=false;
       setProgress(100,'Contrôle terminé.');
       hideProgress();
@@ -2658,7 +2659,7 @@
     $('sampleProgress').textContent='Avancement : disponible après le tirage.';
     $('anomalyFilter').innerHTML='<option value="">Toutes les natures d’anomalie</option>';$('anomalyFilter').disabled=true;
     $('anomalySearch').value='';$('anomalySearch').disabled=true;
-    $('exportExcel').disabled=true;$('exportReport').disabled=true;$('exportGeneral').disabled=true;$('exportGeneralBottom').disabled=true;$('exportAttentionExcel').disabled=true;$('exportRefectionOll').disabled=true;$('regenerateSample').disabled=true;
+    $('exportExcel').disabled=true;$('exportReport').disabled=true;$('exportGeneral').disabled=true;$('exportGeneralBottom').disabled=true;$('regenerateSample').disabled=true;
     updateAnalyzeAvailability();
   }
 
@@ -2723,13 +2724,8 @@
   $('exportReport').addEventListener('click',()=>{
     if(appState.result)downloadBlob(reportHtml(appState.result,appState.manualSample),'Gallicasoft_rapport_controle.html','text/html;charset=utf-8');
   });
-  $('exportAttentionExcel').addEventListener('click',()=>{
-    if(appState.result)downloadBlob(buildResultsWorkbook(appState.result,appState.manualSample,'attention'),
-      'Gallicasoft_points_et_suivi.xlsx',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  });
   $('exportExcel').addEventListener('click',()=>{
-    if(appState.result)downloadBlob(buildResultsWorkbook(appState.result,appState.manualSample),'Gallicasoft_resultats_controle.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    if(appState.result)downloadBlob(buildResultsWorkbook(appState.result,appState.manualSample),'Gallicasoft_dossier_controle_OLL.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   });
   </script>
 </body>
