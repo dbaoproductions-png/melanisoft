@@ -231,6 +231,45 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.match(bookList,/name="Anomalies"/);
   assert.match(bookList,/name="Tomaisons"/);
 
+
+  // Vérification de l'enrichissement d'un classeur de réfection OLL sans altérer ses feuilles existantes.
+  const xmlNs='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const relNs='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const fakeWb='<?xml version="1.0"?><workbook xmlns="'+xmlNs+'" xmlns:r="'+relNs+'"><sheets>'+
+    '<sheet name="Explication type Erreurs" sheetId="23" r:id="rId1"/>'+
+    '<sheet name="Liste des type Erreurs" sheetId="4" r:id="rId2"/>'+
+    '<sheet name="Demande réfection 712" sheetId="30" r:id="rId3"/>'+
+    '</sheets></workbook>';
+  const fakeRels='<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+    [1,2,3].map(i=>'<Relationship Id="rId'+i+'" Type="'+relNs+'/worksheet" Target="worksheets/sheet'+i+'.xml"/>').join('')+
+    '</Relationships>';
+  const fakeTypes='<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
+    [1,2,3].map(i=>'<Override PartName="/xl/worksheets/sheet'+i+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+
+    '</Types>';
+  const originalOllZip=api.zipStore({
+    'xl/workbook.xml':fakeWb,
+    'xl/_rels/workbook.xml.rels':fakeRels,
+    '[Content_Types].xml':fakeTypes,
+    'xl/worksheets/sheet1.xml':api.worksheetXml([['Code erreur','Explication']],[22,40]),
+    'xl/worksheets/sheet2.xml':api.worksheetXml([['Code','INTITULE'],['CA000302','Références bibliographiques incohérentes / incomplètes']],[22,70]),
+    'xl/worksheets/sheet3.xml':api.worksheetXml([[...api.OLL_HEADERS]],[22,28,25,20,60,30,30,25,25,25,25]),
+  });
+  const mockTemplate={name:'ControleOLL_modele.xlsx',async arrayBuffer(){
+    return originalOllZip.buffer.slice(originalOllZip.byteOffset,originalOllZip.byteOffset+originalOllZip.byteLength);
+  }};
+  const fromOriginal=await api.buildWorkbookUsingOLLTemplate(mockTemplate,syntheticResult,[]);
+  const templateOutput=path.join(tempDir,'resultats_oll.xlsx');
+  fs.writeFileSync(templateOutput,fromOriginal);
+  execFileSync('unzip',['-t',templateOutput],{stdio:'pipe'});
+  const resultingBook=execFileSync('unzip',['-p',templateOutput,'xl/workbook.xml'],{encoding:'utf8'});
+  assert.match(resultingBook,/name="Explication type Erreurs"/);
+  assert.match(resultingBook,/name="Liste des type Erreurs"/);
+  assert.match(resultingBook,/name="Demande réfection 712"/);
+  assert.match(resultingBook,/name="Bilan_automatise"/);
+  assert.match(resultingBook,/name="Anomalies"/);
+  const originalRef=execFileSync('unzip',['-p',templateOutput,'xl/worksheets/sheet2.xml'],{encoding:'utf8'});
+  assert.match(originalRef,/CA000302/);
+
   const recoPath = process.argv[2];
   const statePath = process.argv[3];
   if (recoPath && statePath) {
