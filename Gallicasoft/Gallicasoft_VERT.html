@@ -86,6 +86,18 @@
     tbody tr:nth-child(even){background:var(--vert-pale)}
     td.num{text-align:right;white-space:nowrap}
     .badge{display:inline-block;border-radius:999px;padding:4px 8px;font-size:11px;font-weight:700;white-space:nowrap}
+    .control-details{border:1px solid var(--line);border-radius:12px;padding:0;margin-top:18px;background:var(--surface)}
+    .control-details summary{cursor:pointer;display:flex;flex-direction:column;gap:4px;padding:15px 18px;font-size:15px}
+    .control-details[open] summary{border-bottom:1px solid var(--line)}
+    .control-details #controls{padding:14px 18px}
+    .control-theme{padding:12px 0 16px}
+    .control-theme+ .control-theme{border-top:1px solid var(--line)}
+    .control-theme h4{margin:0 0 5px}
+    .control-theme table{font-size:12px}
+    .control-theme th:nth-child(1){min-width:190px}
+    .control-theme th:nth-child(4){min-width:280px}
+    .sample-settings{display:flex;flex-direction:column;gap:7px;max-width:480px}
+    .sample-settings .small{margin:0}
     .badge.OK{background:var(--ok-bg);color:var(--ok)}
     .badge.ALERTE{background:var(--warn-bg);color:var(--warn)}
     .badge.VERIFICATION{background:var(--vert-soft);color:var(--vert-dark)}
@@ -134,7 +146,7 @@
           <a class="navlink" href="#parametres"><strong>Paramètres du contrôle</strong><span>02</span></a>
           <a class="navlink" href="#synthese"><strong>Synthèse du contrôle</strong><span>03</span></a>
           <a class="navlink" href="#rapport"><strong>Rapport de contrôle qualité</strong><span>04</span></a>
-          <a class="navlink" href="#automatiques"><strong>Contrôles effectués automatiquement</strong><span>05</span></a>
+          <a class="navlink" href="#automatiques"><strong>Contrôles automatiques (déplier)</strong><span>05</span></a>
           <a class="navlink" href="#attention"><strong>Points d’attention détaillés</strong><span>06</span></a>
           <a class="navlink" href="#manuel"><strong>Contrôle manuel sur échantillon</strong><span>07</span></a>
         </nav>
@@ -169,11 +181,15 @@
       <h2>Paramètres du contrôle</h2>
       <div class="options">
         <label class="check"><input id="admissionsOnly" type="checkbox" checked> Comparer uniquement les lignes « Admission partielle »</label>
-        <label class="sample-size" for="sampleSize">Taille de l’échantillon manuel
-          <input id="sampleSize" type="number" min="1" max="100" value="10">
-        </label>
+        <div class="sample-settings">
+          <label class="check" for="autoSample"><input id="autoSample" type="checkbox" checked> Calcul automatique de l’échantillon (recommandé)</label>
+          <label class="sample-size" for="sampleSize">Nombre de fascicules à examiner
+            <input id="sampleSize" type="number" min="1" max="100" value="10" disabled>
+          </label>
+          <p id="sampleRule" class="small">Après lecture des fichiers : 5 % des documents Gallica, de 10 à 100 fascicules (sans dépasser le corpus). Vous pouvez désactiver le calcul automatique pour choisir une autre taille.</p>
+        </div>
       </div>
-      <p class="small">Le rapprochement automatique porte sur les fascicules, les pages, le calendrier et la cohérence des tomaisons. Le guide 2024 prévoit ensuite une vérification visuelle du calendrier et la concordance titre, date, tomaison et source sur une dizaine de fascicules.</p>
+      <p class="small">Le rapprochement automatique porte sur les fascicules, les pages, le calendrier et la cohérence des tomaisons. Le contrôle manuel examine ensuite les dates, le titre, la tomaison et la source sur un échantillon de fascicules. Sa taille est proposée à titre indicatif et reste modifiable.</p>
       <div class="actions">
         <button id="analyze" disabled>Comparer le récolement et Gallica</button>
         <button id="exportExcel" disabled>Exporter les résultats (Excel)</button>
@@ -184,6 +200,10 @@
         <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
         <div id="progressText" class="small">Préparation…</div>
       </div>
+      <details id="automatiques" class="control-details">
+        <summary><strong>Contrôles effectués automatiquement</strong><span class="small">Voir les vérifications, regroupées par thème, et leurs résultats</span></summary>
+        <div id="controls" class="empty">Les résultats apparaîtront ici après la comparaison.</div>
+      </details>
     </section>
 
     <section id="synthese">
@@ -203,10 +223,6 @@
       <div id="report" class="report empty">Le rapport sera généré après l’analyse.</div>
     </section>
 
-    <section id="automatiques">
-      <h2>Contrôles effectués automatiquement</h2>
-      <div id="controls" class="empty">Aucun contrôle exécuté.</div>
-    </section>
 
     <section id="attention">
       <h2>Points d’attention détaillés</h2>
@@ -1520,6 +1536,42 @@
     return `<div class="metric ${kind}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
   }
 
+
+  function automaticSampleSize(population){
+    const count=Math.max(0,Number(population)||0);
+    return count?Math.min(count,100,Math.max(10,Math.ceil(count*0.05))):10;
+  }
+  function selectedSampleSize(population){
+    const input=$('sampleSize');
+    if($('autoSample').checked){
+      const size=automaticSampleSize(population);
+      input.value=String(size);
+      input.disabled=true;
+      $('sampleRule').textContent='Calcul automatique : 5 % des documents Gallica retenus (minimum 10, maximum 100, sans dépasser le corpus). '+size+' fascicules pour '+formatNumber(population)+' documents. Méthode indicative, non normative.';
+      return size;
+    }
+    const size=Math.max(1,Math.min(100,Number(input.value)||10,Math.max(1,population)));
+    input.value=String(size);
+    input.disabled=false;
+    $('sampleRule').textContent='Taille personnalisée : '+size+' fascicules sur '+formatNumber(population)+'. Ce choix n’implique aucune garantie statistique.';
+    return size;
+  }
+  const controlExplanations={"Sources":"Vérifie que les deux classeurs ont été lus et indique les feuilles utilisées. Ce contrôle ne juge pas la qualité des images.","Exhaustivité":"Compare les références du récolement aux documents Gallica : références retrouvées, documents supplémentaires et regroupements éventuels. Une différence de nombre n’est pas à elle seule une perte de fascicule.","Dates":"Compare les dates et les périodes éditoriales. Les correspondances probables sont des pistes à confirmer sur les fascicules, jamais des correspondances validées automatiquement.","Calendrier":"Recherche les interruptions apparentes d’une publication selon sa périodicité estimée. Un changement éditorial ou une lacune du récolement peut expliquer une rupture.","Pages":"Compare le total des pages, puis la pagination des fascicules ayant une correspondance certaine. Un total identique ne garantit pas que chaque fascicule est complet.","Tomaison":"Analyse les mentions d’année, d’édition et de numéro ainsi que leur succession. Une variation peut provenir de la notice ou du journal lui-même : seul l’original permet de trancher.","Métadonnées":"Recherche les informations manquantes, les identifiants répétés et les liens Gallica dupliqués. Ces vérifications portent sur les données fournies, pas sur leur conformité visuelle à l’original."};
+  const controlOrder=['Sources','Exhaustivité','Dates','Calendrier','Pages','Tomaison','Métadonnées'];
+  function renderAutomaticControls(controls){
+    const label=status=>status==='VERIFICATION'?'À VÉRIFIER':status;
+    const groups=controlOrder.map(domain=>{
+      const rows=controls.filter(item=>item.domain===domain);
+      if(!rows.length)return '';
+      return '<div class="control-theme"><h4>'+escapeHtml(domain)+'</h4><p class="small">'+
+        escapeHtml(controlExplanations[domain])+'</p><div class="table-wrap"><table><thead><tr>'+
+        '<th>Ce que vérifie Gallicasoft</th><th>Résultat</th><th>Nombre</th><th>Ce que signifie le résultat</th></tr></thead><tbody>'+
+        rows.map(item=>'<tr><td>'+escapeHtml(item.name)+'</td><td><span class="badge '+item.status+'">'+escapeHtml(label(item.status))+'</span></td>'+
+          '<td class="num">'+formatNumber(item.count)+'</td><td>'+escapeHtml(item.detail)+'</td></tr>').join('')+
+        '</tbody></table></div></div>';
+    }).join('');
+    return '<p class="small">Les nombres ne représentent pas tous des erreurs : selon le contrôle, il peut s’agir de références lues, de documents, d’écarts ou de points à examiner. <strong>OK</strong> signifie « aucun écart détecté par cette règle », et non « document vérifié sur l’original ».</p>'+groups;
+  }
   function qualityNarrative(summary){
     const qty=(n,s,p)=>formatNumber(n)+' '+(n===1?s:p);
     const allMatched=summary.missingCount===0&&summary.unexpectedCount===0;
@@ -1583,9 +1635,7 @@
     $('report').className='report';
     $('report').innerHTML=narrative.report;
     $('controls').className='';
-    $('controls').innerHTML='<div class="table-wrap"><table><thead><tr><th>Domaine</th><th>Point contrôlé</th><th>Résultat</th><th>Cas</th><th>Explication</th></tr></thead><tbody>'+
-      result.controls.map(control=>`<tr><td>${escapeHtml(control.domain)}</td><td>${escapeHtml(control.name)}</td><td><span class="badge ${control.status}">${control.status==='VERIFICATION'?'À VÉRIFIER':control.status}</span></td><td class="num">${control.count}</td><td>${escapeHtml(control.detail)}</td></tr>`).join('')+
-      '</tbody></table></div>';
+    $('controls').innerHTML=renderAutomaticControls(result.controls);
     populateAnomalyFilters();
     renderAnomalies();
     renderSample();
@@ -1831,7 +1881,7 @@
       setProgress(65,`${gallica.entries.length} lignes Gallica reconnues…`);
       await new Promise(resolve=>setTimeout(resolve,0));
       appState.result=compareData(reco,gallica);
-      const size=Math.max(1,Math.min(100,Number($('sampleSize').value)||10));
+      const size=selectedSampleSize(appState.result.integrated.length);
       appState.manualSample=createManualSample(appState.result.integrated,size);
       setProgress(90,'Construction du rapport et de l’échantillon…');
       renderResult();
@@ -1850,6 +1900,8 @@
   }
   function resetApplication(){
     appState.recoWorkbook=null;appState.gallicaWorkbook=null;appState.result=null;appState.manualSample=[];
+    $('autoSample').checked=true;$('sampleSize').value='10';$('sampleSize').disabled=true;
+    $('sampleRule').textContent='Après lecture des fichiers : 5 % des documents Gallica, de 10 à 100 fascicules (sans dépasser le corpus).';
     ['recoFile','gallicaFile'].forEach(id=>$(id).value='');
     ['recoSheet','gallicaSheet'].forEach(id=>{$(id).innerHTML='<option>Aucun fichier chargé</option>';$(id).disabled=true});
     $('recoStatus').className='status-line';$('recoStatus').textContent='En attente du récolement.';
@@ -1869,7 +1921,7 @@
   globalThis.__GallicasoftTest={
     parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,
     gallicaSheetScore,chooseGallicaSheetForReco,wrongSourceDiagnostic,compareData,
-    detectSheetIndex,readWorkbookFile,buildResultsWorkbook,createManualSample,
+    detectSheetIndex,readWorkbookFile,buildResultsWorkbook,createManualSample,automaticSampleSize,renderAutomaticControls,
     reconcileGallicaPeriods,gallicaDateSpan,
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,tomaisonCategory,tomaisonPriority,suggestNearbyDateMatches
   };
@@ -1877,13 +1929,21 @@
   $('recoFile').addEventListener('change',event=>event.target.files[0]&&loadSource('reco',event.target.files[0]));
   $('gallicaFile').addEventListener('change',event=>event.target.files[0]&&loadSource('gallica',event.target.files[0]));
   $('gallicaSheet').addEventListener('change',()=>{$('gallicaSheet').dataset.userSelected='1';});
+  $('autoSample').addEventListener('change',()=>{
+    $('sampleSize').disabled=$('autoSample').checked;
+    if(appState.result)selectedSampleSize(appState.result.integrated.length);
+    else $('sampleRule').textContent=$('autoSample').checked?'Calcul automatique après analyse des fichiers.':'Saisissez une taille de 1 à 100 fascicules.';
+  });
+  $('sampleSize').addEventListener('change',()=>{
+    if(!$('autoSample').checked&&appState.result)selectedSampleSize(appState.result.integrated.length);
+  });
   $('analyze').addEventListener('click',analyze);
   $('reset').addEventListener('click',resetApplication);
   $('anomalyFilter').addEventListener('change',renderAnomalies);
   $('anomalySearch').addEventListener('input',renderAnomalies);
   $('regenerateSample').addEventListener('click',()=>{
     if(!appState.result)return;
-    const size=Math.max(1,Math.min(100,Number($('sampleSize').value)||10));
+    const size=selectedSampleSize(appState.result.integrated.length);
     appState.manualSample=createManualSample(appState.result.integrated,size);
     renderSample();
   });
