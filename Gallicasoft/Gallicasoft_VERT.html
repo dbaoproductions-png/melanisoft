@@ -87,7 +87,17 @@
     td.num{text-align:right;white-space:nowrap}
     .badge{display:inline-block;border-radius:999px;padding:4px 8px;font-size:11px;font-weight:700;white-space:nowrap}
     .control-details{border:1px solid var(--line);border-radius:12px;padding:0;margin-top:18px;background:#fff}
-    .control-details summary{cursor:pointer;display:flex;flex-direction:column;gap:4px;padding:15px 18px;font-size:15px}
+    .control-details summary{cursor:pointer;display:flex;flex-direction:column;gap:4px;padding:15px 18px;font-size:15px;list-style:none}
+    .control-details summary::-webkit-details-marker{display:none}
+    .control-details summary::before{content:'▶  Ouvrir le cadre';font-size:12px;color:var(--vert-dark);font-weight:750}
+    .control-details[open] summary::before{content:'▼  Refermer le cadre'}
+    .review-card summary::before{content:'▶  Ouvrir la fiche';font-size:12px;color:var(--vert-dark);font-weight:750}
+    .review-card[open] summary::before{content:'▼  Refermer la fiche'}
+    .code-explanation{font-size:12px;color:var(--muted);background:var(--vert-pale);padding:10px 12px;border-radius:8px;grid-column:1/-1}
+    .general-status{font-weight:bold;font-size:16px;margin:6px 0 12px}
+    .general-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+    .general-metrics>div{border:1px solid var(--line);border-radius:8px;padding:10px}
+    .general-metrics strong{display:block;font-size:21px}
     .control-details[open] summary{border-bottom:1px solid var(--line)}
     .control-details #controls{padding:14px 18px}
     .control-theme{padding:12px 0 16px}
@@ -169,6 +179,7 @@
           <a class="navlink" href="#attention"><strong>Points d’attention détaillés</strong><span>06</span></a>
           <a class="navlink" href="#cibles"><strong>Vérifications ciblées</strong><span>07</span></a>
           <a class="navlink" href="#manuel"><strong>Contrôle manuel sur échantillon</strong><span>08</span></a>
+          <a class="navlink" href="#bilan"><strong>Bilan général consolidé</strong><span>09</span></a>
         </nav>
       </aside>
       <main class="main">
@@ -213,7 +224,8 @@
       <div class="actions">
         <button id="analyze" disabled>Comparer le récolement et Gallica</button>
         <button id="exportExcel" disabled>Exporter les résultats (Excel)</button>
-        <button id="exportReport" class="secondary" disabled>Exporter le rapport (HTML)</button>
+        <button id="exportReport" class="secondary" disabled>Exporter le rapport détaillé (HTML)</button>
+        <button id="exportGeneral" class="secondary" disabled>Exporter le bilan général (HTML)</button>
         <button id="reset" class="secondary">Réinitialiser</button>
       </div>
       <div id="progressWrap" class="progress-wrap" aria-live="polite">
@@ -221,7 +233,7 @@
         <div id="progressText" class="small">Préparation…</div>
       </div>
       <details id="automatiques" class="control-details">
-        <summary><strong>Contrôles effectués automatiquement</strong><span class="small">Voir les vérifications, regroupées par thème, et leurs résultats</span></summary>
+        <summary><strong>Contrôles effectués automatiquement</strong><span class="small">Cliquez ici pour déplier ou replier les contrôles, regroupés par thème</span></summary>
         <div id="controls" class="empty">Les résultats apparaîtront ici après la comparaison.</div>
       </details>
     </section>
@@ -257,7 +269,7 @@
       <h2>Vérifications ciblées des points d’attention</h2>
       <p class="small">Ce circuit examine les anomalies signalées automatiquement. <strong>Il ne fait pas partie du tirage aléatoire.</strong> Quand un fascicule figure dans les deux circuits, un lien permet d’accéder à sa deuxième fiche : les conclusions restent distinctes.</p>
       <details class="control-details" id="targetedPanel">
-        <summary><strong>Liste de suivi des anomalies</strong><span class="small" id="targetedSummary">Disponible après la comparaison</span></summary>
+        <summary><strong>Liste de suivi des anomalies — cliquer pour déplier / replier</strong><span class="small" id="targetedSummary">Disponible après la comparaison</span></summary>
         <div id="targetedChecks" class="review-list empty">Aucune anomalie analysée.</div>
       </details>
     </section>
@@ -280,6 +292,14 @@
         <button id="regenerateSample" class="secondary" disabled>Regénérer l’échantillon</button>
       </div>
       <div id="sample" class="empty">L’échantillon sera créé après l’analyse.</div>
+    </section>
+    <section id="bilan">
+      <h2>Bilan général — contrôles automatiques et manuels</h2>
+      <p class="small">Ce bilan rassemble ce que Gallicasoft a détecté et ce que les bibliothécaires ont réellement confirmé. Tant que les contrôles manuels ne sont pas tous terminés, il est explicitement marqué <strong>provisoire</strong>. Aucune décision d'acceptation ou de rejet du lot n'est prise automatiquement.</p>
+      <div id="generalOverview" class="report empty">Le bilan sera disponible après la comparaison.</div>
+      <div class="actions">
+        <button id="exportGeneralBottom" class="secondary" disabled>Exporter le bilan général consolidé (HTML)</button>
+      </div>
     </section>
       </main>
     </div>
@@ -1657,7 +1677,7 @@
           origin:state?.origin||'',sourceArk:state?.sourceArk||'',
           linkStatus,result:'Non vérifié',titleCheck:'Non vérifié',dateCheck:'Non vérifié',
           tomaisonCheck:'Non vérifié',sourceCheck:'Non vérifié',
-          imageNumbers:'',errorCode:'',issueOrigin:'À déterminer',comment:''
+          imageNumbers:'',errorCode:'',errorCodeOther:'',issueOrigin:'À déterminer',comment:''
         });
       }
     }
@@ -1796,6 +1816,57 @@
       '</tbody></table>'+(rows.length>5000?'<p class="small">Affichage limité à 5 000 lignes. L’export Excel contient la liste complète.</p>':'');
   }
 
+  // Extrait des codes présentés dans le guide Occitanie Livre & Lecture, 31/07/2023, p. 3.
+  // La capture du guide ne prouve pas qu'il s'agit de la nomenclature complète :
+  // un code absent doit pouvoir être saisi librement (ex. CA000153, cité p. 25).
+  const ERROR_CODES=[
+    {code:'CA000301',group:'Métadonnées',label:'Rattachement notice/document erroné',explanation:'Le document est associé à une mauvaise notice ou sous-cote.'},
+    {code:'CA000302',group:'Métadonnées',label:'Références bibliographiques incohérentes / incomplètes',explanation:'Références de l’exemplaire, date du périodique ou tomaison erronées, absentes ou incomplètes.'},
+    {code:'CA000031',group:'Métadonnées',label:'Exemplarisation incorrecte',explanation:'Découpage des unités documentaires numériques incorrect.'},
+    {code:'CA000043',group:'Métadonnées',label:'TypePage incorrect ou manquant',explanation:'Typage documentaire des pages ou éléments de couverture manquant ou incorrect.'},
+    {code:'CA000120',group:'Métadonnées',label:'Pagination/foliation incohérente',explanation:'Numéro ou type de pagination/foliation incohérent.'},
+    {code:'CI000131',group:'Métadonnées',label:'Complément d’identification incomplet ou non saisi',explanation:'Complément d’identification attendu manquant ou incomplet.'},
+    {code:'CA000110',group:'Images — prises de vues',label:'Image manquante',explanation:'Une image attendue dans le document numérique manque.'},
+    {code:'CA000303',group:'Images — prises de vues',label:'Consignes relatives aux dépliants, paperolles et éléments particuliers non respectées',explanation:'Dépliants, paperolles, retombes, collettes, repentirs ou masques mal traités.'},
+    {code:'CA000310',group:'Images — prises de vues',label:'Consignes relatives aux grands formats non respectées',explanation:'Prise de vues ou assemblage des grands formats non conforme.'},
+    {code:'CA000304',group:'Images — prises de vues',label:'Problème dans le fond de cahier',explanation:'Fond de cahier insuffisamment dégagé ou reflet/effet de miroir.'},
+    {code:'CA000010',group:'Images — prises de vues',label:'Information tronquée',explanation:'Du contenu original est coupé sur une image.'},
+    {code:'CA000305',group:'Images — prises de vues',label:'Image non fidèle à l’original',explanation:'L’image numérisée ne reproduit pas fidèlement le document.'},
+    {code:'CA000061',group:'Images — prises de vues',label:'Hétérogénéité ou défauts colorimétriques',explanation:'Défaut ou incohérence de couleur.'},
+    {code:'CA000060',group:'Images — prises de vues',label:'Polarité inversée',explanation:'Inversion de polarité de l’image.'},
+    {code:'CA000157',group:'Images — prises de vues',label:'Échelle de restitution incorrecte',explanation:'Rapport de reproduction/échelle non conforme.'},
+    {code:'CA000306',group:'Images — prises de vues',label:'Élément étranger à l’image',explanation:'Élément présent dans la prise de vues et étranger à l’original.'},
+    {code:'CA000307',group:'Images — prises de vues',label:'Mauvaise mise à plat de la page ou du feuillet',explanation:'Mise à plat incorrecte de la page ou du feuillet.'},
+    {code:'CA000151',group:'Images — prises de vues',label:'Cache manquant ou mal positionné',explanation:'Cache absent ou placé incorrectement.'},
+    {code:'CI000501',group:'Images — prises de vues',label:'Image mal alignée',explanation:'Alignement incorrect de l’image.'},
+    {code:'CA000121',group:'Traitement de l’image',label:'Page/feuillet/vue mélangé(e)',explanation:'Ordre ou association des vues incorrect.'}
+  ];
+  const ERROR_CODE_BY_ID=new Map(ERROR_CODES.map(item=>[item.code,item]));
+  const ERROR_CODE_GROUPS=['Métadonnées','Images — prises de vues','Traitement de l’image'];
+  function errorCodeMeaning(code){
+    if(!code)return 'Aucun code sélectionné. Choisissez un code seulement après vérification sur l’original.';
+    if(code==='AUTRE')return 'Code absent de la liste reproduite dans le guide : saisissez le code exact dans le champ complémentaire et décrivez l’erreur.';
+    const item=ERROR_CODE_BY_ID.get(code);
+    return item?item.code+' — '+item.label+'. '+item.explanation:'Code non référencé dans cette version : confirmer le référentiel auprès de la BnF.';
+  }
+  function displayErrorCode(item){
+    return item.errorCode==='AUTRE'?String(item.errorCodeOther||'Autre code (non précisé)'):String(item.errorCode||'');
+  }
+  function errorCodeSelect(kind,index,item){
+    const attrs=' data-review-kind="'+kind+'" data-review-index="'+index+'" data-review-field="errorCode"';
+    const groups=ERROR_CODE_GROUPS.map(group=>
+      '<optgroup label="'+escapeHtml(group)+'">'+
+      ERROR_CODES.filter(code=>code.group===group).map(code=>
+        '<option value="'+code.code+'"'+(item.errorCode===code.code?' selected':'')+'>'+code.code+' — '+escapeHtml(code.label)+'</option>'
+      ).join('')+'</optgroup>'
+    ).join('');
+    return '<label>Code d’erreur (liste du guide 2023)<select'+attrs+'>'+
+      '<option value="">— Aucun code retenu —</option>'+groups+
+      '<option value="AUTRE"'+(item.errorCode==='AUTRE'?' selected':'')+'>Autre code BnF (hors liste du guide)</option>'+
+      '</select></label>'+
+      '<div class="code-explanation" data-code-description="'+kind+'-'+index+'">'+escapeHtml(errorCodeMeaning(item.errorCode))+'</div>'+
+      (item.errorCode==='AUTRE'?reviewText(kind,index,'errorCodeOther','Autre code exact à préciser',item.errorCodeOther):'');
+  }
   const REVIEW_STATES=['Non vérifié','Conforme','Écart constaté','Sans objet'];
   const REVIEW_RESULTS=['Non vérifié','Conforme','À corriger','Correction BnF','À approfondir'];
   const REVIEW_ORIGINS=['À déterminer','Prestataire / traitement','Journal / original','BnF / métadonnées','Autre'];
@@ -1818,7 +1889,7 @@
     }
     fields.push(reviewSelect(kind,index,'result','Conclusion manuelle',REVIEW_RESULTS,item.result));
     fields.push(reviewText(kind,index,'imageNumbers','N° des images concernées',item.imageNumbers));
-    fields.push(reviewText(kind,index,'errorCode','Code d’erreur (tableau de suivi)',item.errorCode));
+    fields.push(errorCodeSelect(kind,index,item));
     fields.push(reviewSelect(kind,index,'issueOrigin','Origine de la correction',REVIEW_ORIGINS,item.issueOrigin));
     fields.push(reviewText(kind,index,'comment','Commentaire et action à réaliser',item.comment,true));
     return '<div class="review-fields">'+fields.join('')+'</div>';
@@ -2252,7 +2323,7 @@
       appState.result.sampleDrawnAt=appState.sampleDrawnAt;
       appState.manualSample=createGuideSample(appState.result,appState.samplePlan,appState.sampleSeed);
       appState.targetedReviews=appState.result.anomalies.map(item=>({
-        ...item,result:'Non vérifié',imageNumbers:'',errorCode:'',issueOrigin:'À déterminer',comment:''
+        ...item,result:'Non vérifié',imageNumbers:'',errorCode:'',errorCodeOther:'',issueOrigin:'À déterminer',comment:''
       }));
       appState.result.targetedReviews=appState.targetedReviews;
       appState.result.reviewOverlap=linkReviewCircuits(appState.manualSample,appState.targetedReviews);
