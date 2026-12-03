@@ -1,3 +1,16 @@
+## Interprétation métier des tomaisons (révision de décembre 2026)
+
+Le contrôle facultatif des tomaisons distingue maintenant **erreur/alerte**, **information partielle** et **conforme**.
+
+- Une simple mention « Numéro 12 » est une description valide pour des collections qui n'expriment pas leur année de tomaison. Elle est affichée **Information partielle**, sans réfection ni alerte liée à l'absence de « Année ».
+- Une mention « Année » présente mais dépourvue de valeur, un numéro illisible, une tomaison vide ou des champs dupliqués restent de véritables points d'attention.
+- La chronologie du numéro reste vérifiée même quand la publication ne renseigne que le numéro. Les renumérotations nécessitent un examen métier.
+- Les anomalies d'année manifestement isolées sont signalées sur **l'entrée suspecte elle-même**. Les mêmes erreurs ne doivent plus être propagées mécaniquement sur l'entrée suivante.
+- Une même année de tomaison n'entraîne pas automatiquement une recherche de doublons sur une période supérieure à 400 jours, afin de limiter les rapprochements artificiels entre séries très éloignées.
+- Le rapport et le classeur distinguent les **alertes de tomaison** et les **mentions partielles non fautives**. L'original numérisé reste la référence pour décider s'il faut corriger la notice.
+
+Ce traitement ne suppose pas que toute collection doive avoir un libellé « Année » ; les règles varient selon les périodiques et les pratiques descriptives.
+
 # GALLICASOFT
 
 GALLICASOFT compare le récolement final d’un prestataire de numérisation avec le fichier « état des livraisons » fourni par la BnF afin de contrôler l’intégration dans Gallica.
