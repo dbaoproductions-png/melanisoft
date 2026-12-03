@@ -119,6 +119,14 @@
     .review-fields textarea{min-height:74px;resize:vertical}
     .review-card .url{font-size:12px}
     .review-card code{overflow-wrap:anywhere}
+    .review-cross{padding:9px 11px;background:var(--surface);border:1px solid var(--line);border-radius:8px;margin:9px 0;font-size:12px}
+    .review-cross a{font-weight:700;text-decoration:underline;text-underline-offset:2px;margin-right:12px}
+    .review-progress{font-size:13px;font-weight:600;margin:12px 0}
+    .review-linked{color:var(--ink);font-weight:650;font-size:12px}
+    .review-shared{background:var(--surface);border-radius:8px;padding:10px 12px;margin:9px 0}
+    .review-shared label{display:block;font-weight:600;font-size:12px;margin-bottom:6px}
+    .review-shared textarea{width:100%;min-height:65px;resize:vertical;font-size:13px}
+    .review-shared p{font-size:12px;margin:5px 0 0}
     .sample-table select,.sample-table textarea{min-width:150px;font-size:12px;padding:7px}
     .sample-table textarea{min-height:58px;resize:vertical}
     footer{text-align:center;color:var(--muted);font-size:12px;padding:18px}
@@ -247,7 +255,7 @@
 
     <section id="cibles">
       <h2>Vérifications ciblées des points d’attention</h2>
-      <p class="small">Ces vérifications portent sur les anomalies proposées par l’analyse automatique. Elles ne font pas partie du tirage aléatoire du guide : elles doivent être suivies et documentées indépendamment.</p>
+      <p class="small">Ce circuit examine les anomalies signalées automatiquement. <strong>Il ne fait pas partie du tirage aléatoire.</strong> Quand un fascicule figure dans les deux circuits, un lien permet d’accéder à sa deuxième fiche : les conclusions restent distinctes.</p>
       <details class="control-details" id="targetedPanel">
         <summary><strong>Liste de suivi des anomalies</strong><span class="small" id="targetedSummary">Disponible après la comparaison</span></summary>
         <div id="targetedChecks" class="review-list empty">Aucune anomalie analysée.</div>
@@ -264,7 +272,9 @@
         <li><strong>Erreur du journal</strong><br>Si l’original porte une date manifestement erronée mais fidèlement reproduite, indiquer « Correction BnF » plutôt qu’une erreur prestataire.</li>
         <li><strong>Date impossible</strong><br>Une date matériellement impossible, par exemple le 31 février, doit être corrigée pour franchir la chaîne d’entrée.</li>
       </ul>
+      <p class="small">Chaque fascicule a quatre critères à contrôler (titre, date, tomaison, source), puis une conclusion à saisir. <strong>« Terminé » exige que les quatre critères et la conclusion soient renseignés.</strong> Les anomalies présentes dans les deux circuits sont reliées, sans fusionner les décisions.</p>
       <p class="small">Le tirage est effectué sur les références PDF du récolement, titre par titre. Une référence non intégrée à Gallica peut donc faire partie de l’échantillon. Les correspondances non certaines sont signalées ; les vérifications restent à effectuer sur l’original. <strong>Les saisies ne sont pas enregistrées durablement dans le navigateur : exportez le rapport ou le tableur avant de fermer ou réinitialiser cette page.</strong></p>
+      <p class="small" id="sampleProgress">Avancement : disponible après le tirage.</p>
       <div id="samplePlan" class="small">Le plan de prélèvement par titre apparaîtra après la comparaison.</div>
       <div class="actions">
         <button id="regenerateSample" class="secondary" disabled>Regénérer l’échantillon</button>
@@ -1145,11 +1155,11 @@
     if(!check.year)return 'Année de tomaison non renseignée';
     if(!check.number)return 'Numéro de fascicule non renseigné';
     if(check.structureIssue)return 'Présentation de la tomaison à vérifier';
-    return 'Conforme';
+    return 'Aucune anomalie automatique détectée';
   }
   function tomaisonPriority(check){
     const category=tomaisonCategory(check);
-    return check.chronologyIssue?'Prioritaire':category==='Conforme'?'—':'Vérification sur l’original';
+    return check.chronologyIssue?'Prioritaire':category==='Aucune anomalie automatique détectée'?'—':'Vérification sur l’original';
   }
   function analyzeTomaisonEntries(found){
     const checks=found.map(item=>{
@@ -1197,7 +1207,7 @@
         if(tomaisonJump<0){
           addChronologyIssue(check,`Année ${check.yearNumber} inférieure à l’année ${previousYear.yearNumber} observée à la date précédente.`);
         }else if(tomaisonJump>elapsedCalendarYears+1){
-          addChronologyIssue(check,`Saut de tomaison à vérifier : année ${previousYear.yearNumber} → ${check.yearNumber} (+${tomaisonJump}) entre ${formatDateKey(firstDateKey(previousYear.item.dateKey))} et ${formatDateKey(firstDateKey(check.item.dateKey))} ; ${elapsedCalendarYears} année(s) civile(s) écoulée(s). Vérifier sur l'original.`);
+          addChronologyIssue(check,`Saut de tomaison à vérifier : année ${previousYear.yearNumber} → ${check.yearNumber} (+${tomaisonJump}) entre ${formatDateKey(firstDateKey(previousYear.item.dateKey))} et ${formatDateKey(firstDateKey(check.item.dateKey))} ; ${elapsedCalendarYears===0?'aucune année civile':elapsedCalendarYears===1?'une année civile':elapsedCalendarYears+' années civiles'} écoulée${elapsedCalendarYears>1?'s':''}. Vérifier sur l'original.`);
         }
       }
       previousYear=check;
@@ -1755,6 +1765,7 @@
     renderAnomalies();
     renderTargetedChecks();
     renderSample();
+    updateReviewProgress();
   }
   function populateAnomalyFilters(){
     const values=[...new Set(appState.result.anomalies.map(item=>item.nature))].sort((a,b)=>a.localeCompare(b,'fr'));
@@ -1812,16 +1823,138 @@
     fields.push(reviewText(kind,index,'comment','Commentaire et action à réaliser',item.comment,true));
     return '<div class="review-fields">'+fields.join('')+'</div>';
   }
+  // Deux procédures indépendantes : seul un constat libre sur le fascicule est partagé.
+  // Les critères et les conclusions restent propres à chaque fiche.
+  function reviewKeys(item,kind){
+    const ref=kind==='sample'?item.reference:item.providerRef;
+    return [
+      ref?'ref:'+String(ref).trim().toLowerCase():'',
+      item.id?'id:'+String(item.id).trim().toLowerCase():''
+    ].filter(Boolean);
+  }
+  function linkReviewCircuits(samples,targets){
+    for(const item of samples){item.relatedTargetIndexes=[];item.commonReviewGroup='';}
+    for(const item of targets){item.relatedSampleIndexes=[];item.commonReviewGroup='';}
+    const nodes=[
+      ...samples.map((item,index)=>({item,index,kind:'sample'})),
+      ...targets.map((item,index)=>({item,index,kind:'target'}))
+    ];
+    const parents=nodes.map((_,i)=>i);
+    const root=i=>{while(parents[i]!==i){parents[i]=parents[parents[i]];i=parents[i];}return i;};
+    const union=(a,b)=>{const ra=root(a),rb=root(b);if(ra!==rb)parents[rb]=ra;};
+    const firstByKey=new Map();
+    for(let i=0;i<nodes.length;i++){
+      for(const key of reviewKeys(nodes[i].item,nodes[i].kind)){
+        if(firstByKey.has(key))union(i,firstByKey.get(key));else firstByKey.set(key,i);
+      }
+    }
+    const groups=new Map();
+    for(let i=0;i<nodes.length;i++){
+      const group=root(i);
+      if(!groups.has(group))groups.set(group,[]);
+      groups.get(group).push(nodes[i]);
+    }
+    let linked=0;
+    for(const group of groups.values()){
+      const sampleNodes=group.filter(n=>n.kind==='sample');
+      const targetNodes=group.filter(n=>n.kind==='target');
+      if(!sampleNodes.length||!targetNodes.length)continue;
+      linked+=sampleNodes.length;
+      const previousNote=group.map(n=>n.item.sharedObservation?.text).find(Boolean)||'';
+      const shared={text:previousNote};
+      const groupId='commun-'+(linked);
+      for(const node of sampleNodes){
+        node.item.relatedTargetIndexes=targetNodes.map(n=>n.index);
+        node.item.sharedObservation=shared;
+        node.item.commonReviewGroup=groupId;
+      }
+      for(const node of targetNodes){
+        node.item.relatedSampleIndexes=sampleNodes.map(n=>n.index);
+        node.item.sharedObservation=shared;
+        node.item.commonReviewGroup=groupId;
+      }
+    }
+    return {linkedSamples:linked,linkedTargets:targets.filter(item=>item.relatedSampleIndexes.length).length};
+  }
+  function reviewStage(item,kind){
+    const isSample=kind==='sample';
+    const checks=isSample?['titleCheck','dateCheck','tomaisonCheck','sourceCheck']:[];
+    const complete=item.result!=='Non vérifié'&&checks.every(key=>item[key]!=='Non vérifié');
+    const started=item.result!=='Non vérifié'||checks.some(key=>item[key]!=='Non vérifié')||
+      !!(item.comment||item.imageNumbers||item.errorCode||
+        (item.issueOrigin&&item.issueOrigin!=='À déterminer'));
+    return complete?'Terminé':started?'En cours':'Non commencé';
+  }
+  function countReviewProgress(items,kind){
+    let done=0,ongoing=0;
+    for(const item of items){
+      const stage=reviewStage(item,kind);
+      if(stage==='Terminé')done++;
+      if(stage==='En cours')ongoing++;
+    }
+    return {total:items.length,done,ongoing,todo:items.length-done-ongoing};
+  }
+  function progressLabel(progress,unit){
+    return progress.total+' '+unit+(progress.total>1?'s':'')+' — Fiches terminées : '+progress.done+
+      ' · En cours : '+progress.ongoing+' · Non commencées : '+progress.todo;
+  }
+  function crossLinks(item,kind){
+    const indexes=kind==='sample'?item.relatedTargetIndexes:item.relatedSampleIndexes;
+    if(!indexes?.length)return '';
+    const links=indexes.map(index=>{
+      const target=kind==='sample'?appState.targetedReviews[index]:appState.manualSample[index];
+      const id=kind==='sample'?'target-card-'+target.number:'sample-card-'+target.sampleNumber;
+      const label=kind==='sample'?'Voir l’anomalie n° '+target.number:'Voir le fascicule échantillonné n° '+target.sampleNumber;
+      return '<a href="#'+id+'" data-review-jump="'+id+'">'+escapeHtml(label)+'</a>';
+    }).join(' ');
+    return '<div class="review-cross"><strong>Également présent dans l’autre circuit.</strong> '+
+      'Même fascicule à examiner, mais conclusions indépendantes.<p>'+links+'</p></div>';
+  }
+  function sharedObservationField(item){
+    if(!item.commonReviewGroup)return '';
+    return '<div class="review-shared"><label>Constat commun sur le fascicule</label>'+
+      '<textarea aria-label="Constat commun sur le fascicule" data-common-group="'+escapeHtml(item.commonReviewGroup)+'">'+
+      escapeHtml(item.sharedObservation?.text||'')+'</textarea>'+
+      '<p>Saisie commune aux fiches liées. Les critères, les codes d’erreur et les conclusions ne sont pas copiés automatiquement.</p></div>';
+  }
+  function updateReviewProgress(){
+    const sample=appState.manualSample||[],targets=appState.targetedReviews||[];
+    const p1=countReviewProgress(sample,'sample'),p2=countReviewProgress(targets,'target');
+    $('sampleProgress').textContent='Avancement de l’échantillon — '+progressLabel(p1,'fascicule')+
+      '. Un fascicule est terminé lorsque ses quatre critères et sa conclusion sont renseignés.'+
+      (appState.result?.reviewOverlap?.linkedSamples?' '+appState.result.reviewOverlap.linkedSamples+(appState.result.reviewOverlap.linkedSamples===1?' fascicule figure':' fascicules figurent')+' aussi dans le suivi ciblé.':'');
+    $('targetedSummary').textContent=progressLabel(p2,'anomalie');
+    for(const [container,kind,items] of [['sample','sample',sample],['targetedChecks','target',targets]]){
+      const cards=$(container).querySelectorAll?.('details.review-card')||[];
+      cards.forEach((card,index)=>{
+        const item=items[index];if(!item)return;
+        const text=card.querySelector('[data-review-status]');
+        if(text)text.textContent=(kind==='sample'?item.linkStatus+' · ':'')+reviewStage(item,kind)+
+          (item.result!=='Non vérifié'?' · Conclusion : '+item.result:'');
+      });
+    }
+  }
+  function jumpToReviewCard(event){
+    const link=event.target.closest('a[data-review-jump]');
+    if(!link)return;
+    const card=document.getElementById(link.dataset.reviewJump);
+    if(!card)return;
+    event.preventDefault();
+    if(card.closest('#targetedPanel'))$('targetedPanel').open=true;
+    card.open=true;
+    card.scrollIntoView({behavior:'smooth',block:'center'});
+  }
   function renderTargetedChecks(){
     const items=appState.targetedReviews||[];
-    $('targetedSummary').textContent=items.length+' points d’attention, à suivre séparément du prélèvement';
+    $('targetedSummary').textContent=progressLabel(countReviewProgress(items,'target'),'anomalie(s)');
     if(!items.length){$('targetedChecks').className='review-list empty';$('targetedChecks').textContent='Aucun point à examiner.';return;}
     $('targetedChecks').className='review-list';
     $('targetedChecks').innerHTML=items.map((item,index)=>
-      '<details class="review-card"><summary><strong>N° '+item.number+' — '+escapeHtml(item.nature)+'</strong><span>'+escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))+'</span><span class="small">'+escapeHtml(item.result)+'</span></summary>'+
+      '<details class="review-card" id="target-card-'+item.number+'"><summary><strong>N° '+item.number+' — '+escapeHtml(item.nature)+'</strong><span>'+escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))+'</span><span class="small" data-review-status>'+reviewStage(item,'target')+(item.result!=='Non vérifié'?' · Conclusion : '+escapeHtml(item.result):'')+'</span></summary>'+
       '<div class="review-body"><p><strong>'+escapeHtml(item.title)+'</strong> — '+escapeHtml(item.cote)+'<br>'+escapeHtml(item.finding)+'</p>'+
       '<p class="small">Référence du récolement : '+escapeHtml(item.providerRef||'—')+' · ID Gallica : '+escapeHtml(item.id||'—')+
       (item.url?' · <a class="url" href="'+escapeHtml(item.url)+'" target="_blank" rel="noopener">Ouvrir Gallica</a>':'')+'</p>'+
+      crossLinks(item,'target')+sharedObservationField(item)+
       reviewFields(item,index,'target',false)+'</div></details>'
     ).join('');
   }
@@ -1839,8 +1972,8 @@
     if(!sample.length){$('sample').className='empty';$('sample').textContent='Aucune référence disponible pour l’échantillon.';return;}
     $('sample').className='review-list';
     $('sample').innerHTML=sample.map((item,index)=>
-      '<details class="review-card"><summary><strong>N° '+item.sampleNumber+' — '+escapeHtml(item.reference)+'</strong>'+
-      '<span>'+escapeHtml(formatDateKey(item.dateKey))+'</span><span class="small">'+escapeHtml(item.linkStatus)+' · '+escapeHtml(item.result)+'</span></summary>'+
+      '<details class="review-card" id="sample-card-'+item.sampleNumber+'"><summary><strong>N° '+item.sampleNumber+' — '+escapeHtml(item.reference)+'</strong>'+
+      '<span>'+escapeHtml(formatDateKey(item.dateKey))+'</span><span class="small" data-review-status>'+escapeHtml(item.linkStatus)+' · '+reviewStage(item,'sample')+(item.result!=='Non vérifié'?' · Conclusion : '+escapeHtml(item.result):'')+'</span></summary>'+
       '<div class="review-body"><p><strong>'+escapeHtml(item.title)+'</strong> — '+escapeHtml(item.cote)+
       '<br>Pages attendues : '+escapeHtml(item.pagesExpected??'—')+' · Ligne du récolement : '+escapeHtml(item.line||'—')+'</p>'+
       '<p class="small">Correspondance : '+escapeHtml(item.linkStatus)+
@@ -1848,21 +1981,32 @@
       (item.url?' · <a class="url" href="'+escapeHtml(item.url)+'" target="_blank" rel="noopener">Ouvrir Gallica</a>':'')+
       ' · Tomaison Gallica : '+escapeHtml(item.tomaison||'non renseignée')+
       ' · Source Gallica : '+escapeHtml(item.origin||'non renseignée')+'</p>'+
+      crossLinks(item,'sample')+sharedObservationField(item)+
       reviewFields(item,index,'sample',true)+'</div></details>'
     ).join('');
   }
   function handleReviewEdit(event){
     const control=event.target;
+    if(control.dataset.commonGroup){
+      const group=control.dataset.commonGroup;
+      const all=[...appState.manualSample,...appState.targetedReviews];
+      const related=all.filter(item=>item.commonReviewGroup===group);
+      if(related.length){
+        related[0].sharedObservation.text=control.value;
+        document.querySelectorAll('[data-common-group]').forEach(other=>{
+          if(other!==control&&other.dataset.commonGroup===group&&other.value!==control.value)other.value=control.value;
+        });
+      }
+      updateReviewProgress();
+      return;
+    }
     const kind=control.dataset.reviewKind,field=control.dataset.reviewField;
     if(!kind||!field)return;
     const index=Number(control.dataset.reviewIndex);
     const item=(kind==='sample'?appState.manualSample:appState.targetedReviews)[index];
     if(item&&Object.prototype.hasOwnProperty.call(item,field)){
       item[field]=control.value;
-      if(field==='result'){
-        const summary=control.closest('.review-card')?.querySelector('summary .small');
-        if(summary)summary.textContent=(kind==='sample'?item.linkStatus+' · ':'')+item.result;
-      }
+      updateReviewProgress();
     }
   }
   function downloadBlob(content,name,type){
@@ -1874,16 +2018,19 @@
   }
   function reportHtml(result,sample){
     const generated=new Date().toLocaleString('fr-FR');
+    const sampleProgress=countReviewProgress(sample,'sample');
+    const targetedProgress=countReviewProgress(result.targetedReviews||[],'target');
     const rows=result.anomalies.map(item=>`<tr><td>${item.number}</td><td>${escapeHtml(item.level==='VERIFICATION'?'À VÉRIFIER':item.level)}</td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${escapeHtml(item.pagesExpected)} / ${escapeHtml(item.pagesGallica)}</td><td>${escapeHtml(item.providerRef||item.id)}</td><td>${escapeHtml(item.finding)}</td></tr>`).join('');
     const regularityRows=result.titleSummaries.map(item=>`<tr><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(item.periodicity)}</td><td>${item.typicalDays??'—'}</td><td>${escapeHtml(item.periodicityConfidence)}</td><td>${item.regularityMissingIssues}</td><td>${item.regularityBreaks}</td><td>${escapeHtml(item.regularityDetails.join(' ; '))}</td></tr>`).join('');
     const samplingRows=(result.samplePlan||[]).map(plan=>`<tr><td>${escapeHtml(plan.title)}</td><td>${escapeHtml(plan.cote)}</td><td>${plan.lotSize}</td><td>${escapeHtml(plan.code)}</td><td>${plan.guideSize}</td><td>${plan.size}</td><td>${escapeHtml(plan.mode)}</td></tr>`).join('');
     const nearbyRows=(result.probableMatches||[]).map(match=>`<tr><td>${match.kind==='SERIE'?'Série régulière':'Date voisine'}</td><td>${escapeHtml(match.seriesId||'—')}</td><td>${escapeHtml(match.expected.reference)}</td><td>${escapeHtml(formatDateKey(match.expected.dateKey))}</td><td>${escapeHtml(match.state.id)}</td><td>${escapeHtml(formatDateKey(match.state.dateKey))}</td><td>${match.deltaDays>0?'+':''}${match.deltaDays}</td><td>${match.expected.pages}</td></tr>`).join('');
     const sortedTomaisonChecks=sortTomaisonChecks(result.tomaisonChecks);
-    const tomaisonRows=sortedTomaisonChecks.map(check=>`<tr><td>${escapeHtml(check.item.title)}</td><td>${escapeHtml(check.item.cote)}</td><td>${escapeHtml(formatDateKey(check.item.dateKey))}</td><td>${escapeHtml(check.raw)}</td><td>${escapeHtml(check.year)}</td><td>${escapeHtml(check.edition||'—')}</td><td>${escapeHtml(check.number)}</td><td>${check.issues.length?'À vérifier':'Conforme'}</td><td>${escapeHtml(check.issues.join(' '))}</td></tr>`).join('');
+    const tomaisonIssues=sortedTomaisonChecks.filter(check=>check.issues.length);
+    const tomaisonRows=tomaisonIssues.map(check=>`<tr><td>${escapeHtml(check.item.title)}</td><td>${escapeHtml(check.item.cote)}</td><td>${escapeHtml(formatDateKey(check.item.dateKey))}</td><td>${escapeHtml(check.raw)}</td><td>${escapeHtml(check.year)}</td><td>${escapeHtml(check.edition||'—')}</td><td>${escapeHtml(check.number)}</td><td>À vérifier</td><td>${escapeHtml(check.issues.join(' '))}</td></tr>`).join('');
 
-    const sampleRows=sample.map(item=>`<tr><td>${item.sampleNumber}</td><td>${escapeHtml(item.reference)}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateKey))}</td><td>${escapeHtml(item.pagesExpected)}</td><td>${escapeHtml(item.linkStatus)}</td><td>${escapeHtml(item.tomaison)}</td><td>${escapeHtml(item.id)}</td><td>${escapeHtml(item.url)}</td><td>${escapeHtml(item.titleCheck)}</td><td>${escapeHtml(item.dateCheck)}</td><td>${escapeHtml(item.tomaisonCheck)}</td><td>${escapeHtml(item.sourceCheck)}</td><td>${escapeHtml(item.result)}</td><td>${escapeHtml(item.imageNumbers)}</td><td>${escapeHtml(item.errorCode)}</td><td>${escapeHtml(item.issueOrigin)}</td><td>${escapeHtml(item.comment)}</td></tr>`).join('');
-    const targetRows=(result.targetedReviews||[]).map(item=>`<tr><td>${item.number}</td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${escapeHtml(item.providerRef)}</td><td>${escapeHtml(item.id)}</td><td>${escapeHtml(item.finding)}</td><td>${escapeHtml(item.result)}</td><td>${escapeHtml(item.imageNumbers)}</td><td>${escapeHtml(item.errorCode)}</td><td>${escapeHtml(item.issueOrigin)}</td><td>${escapeHtml(item.comment)}</td></tr>`).join('');
-    return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>GALLICASOFT — Rapport</title><style>body{font-family:Arial;margin:24px;color:#183328}h1,h2{color:#064426}table{width:100%;border-collapse:collapse;font-size:11px;margin:14px 0 24px}th{background:#0a6b3b;color:white;text-align:left}th,td{border:1px solid #b8d8c5;padding:6px;vertical-align:top}tr:nth-child(even){background:#f1f8f4}.small{color:#516f61;font-size:12px}</style></head><body><h1>GALLICASOFT</h1><h2>Rapport de contrôle de l’intégration dans Gallica</h2><p class="small">Généré le ${escapeHtml(generated)}.</p>${qualityNarrative(result.summary).report}<h2>Échantillonnage manuel — guide 2023</h2><p>Niveau général II, NQA 1 %. Tirage depuis les références PDF du récolement (y compris les références sans correspondant Gallica). Identifiant reproductible : ${escapeHtml(result.sampleSeed||'—')} ; date du tirage : ${escapeHtml(result.sampleDrawnAt||'—')}. Le NQA ne correspond pas au pourcentage prélevé. Aucune décision automatique d’acceptation ou de rejet.</p><table><tr><th>Titre</th><th>Cote</th><th>Lot</th><th>Lettre-code</th><th>Taille guide</th><th>Taille tirée</th><th>Méthode</th></tr>${samplingRows}</table><h2>Correspondances probables à confirmer</h2><p>Propositions de même pagination, à sept jours maximum, isolées ou appartenant à des séries régulières ; elles ne sont pas considérées comme des rapprochements certains.</p><table><tr><th>Type</th><th>Série</th><th>Référence prestataire</th><th>Date du récolement</th><th>ID Gallica</th><th>Date Gallica</th><th>Décalage (jours)</th><th>Pages</th></tr>${nearbyRows}</table><h2>Régularité des parutions</h2><table><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Intervalle type (jours)</th><th>Confiance</th><th>Fascicules manquants</th><th>Ruptures</th><th>Détail</th></tr>${regularityRows}</table><h2>Tomaisons</h2><p>La structure et la cohérence chronologique sont contrôlées automatiquement. La concordance avec les mentions imprimées reste manuelle.</p><table><tr><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison Gallica</th><th>Année</th><th>Édition</th><th>Numéro</th><th>Statut</th><th>Constat</th></tr>${tomaisonRows}</table><h2>Points d’attention détaillés</h2><table><tr><th>N°</th><th>Statut</th><th>Point à examiner</th><th>Titre</th><th>Cote</th><th>Date</th><th>Pages attendu / Gallica</th><th>Référence ou ID</th><th>Constat</th></tr>${rows}</table><h2>Suivi manuel des anomalies ciblées (hors échantillon)</h2><table><tr><th>N°</th><th>Nature</th><th>Titre</th><th>Cote</th><th>Date</th><th>Référence</th><th>ID Gallica</th><th>Constat</th><th>Conclusion</th><th>Images</th><th>Code erreur</th><th>Origine</th><th>Commentaire</th></tr>${targetRows}</table><h2>Contrôle manuel de l’échantillon aléatoire</h2><table><tr><th>N°</th><th>Référence PDF</th><th>Titre</th><th>Cote</th><th>Date récolement</th><th>Pages</th><th>Correspondance</th><th>Tomaison Gallica</th><th>ID DOC NUM</th><th>URL</th><th>Titre vérifié</th><th>Date vérifiée</th><th>Tomaison vérifiée</th><th>Source vérifiée</th><th>Conclusion</th><th>Images</th><th>Code erreur</th><th>Origine</th><th>Commentaire</th></tr>${sampleRows}</table></body></html>`;
+    const sampleRows=sample.map(item=>`<tr><td>${item.sampleNumber}</td><td>${escapeHtml(item.reference)}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateKey))}</td><td>${escapeHtml(item.pagesExpected)}</td><td>${escapeHtml(item.linkStatus)}</td><td>${escapeHtml(item.tomaison)}</td><td>${escapeHtml(item.id)}</td><td>${escapeHtml(item.url)}</td><td>${escapeHtml(item.titleCheck)}</td><td>${escapeHtml(item.dateCheck)}</td><td>${escapeHtml(item.tomaisonCheck)}</td><td>${escapeHtml(item.sourceCheck)}</td><td>${escapeHtml(item.result)}</td><td>${escapeHtml(item.imageNumbers)}</td><td>${escapeHtml(item.errorCode)}</td><td>${escapeHtml(item.issueOrigin)}</td><td>${escapeHtml(item.comment)}</td><td>${escapeHtml(reviewStage(item,'sample'))}</td><td>${escapeHtml((item.relatedTargetIndexes||[]).map(index=>result.targetedReviews[index].number).join(', '))}</td><td>${escapeHtml(item.sharedObservation?.text||'')}</td></tr>`).join('');
+    const targetRows=(result.targetedReviews||[]).map(item=>`<tr><td>${item.number}</td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${escapeHtml(item.providerRef)}</td><td>${escapeHtml(item.id)}</td><td>${escapeHtml(item.finding)}</td><td>${escapeHtml(item.result)}</td><td>${escapeHtml(item.imageNumbers)}</td><td>${escapeHtml(item.errorCode)}</td><td>${escapeHtml(item.issueOrigin)}</td><td>${escapeHtml(item.comment)}</td><td>${escapeHtml(reviewStage(item,'target'))}</td><td>${escapeHtml((item.relatedSampleIndexes||[]).map(index=>sample[index].sampleNumber).join(', '))}</td><td>${escapeHtml(item.sharedObservation?.text||'')}</td></tr>`).join('');
+    return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>GALLICASOFT — Rapport</title><style>body{font-family:Arial;margin:24px;color:#183328}h1,h2{color:#064426}table{width:100%;border-collapse:collapse;font-size:11px;margin:14px 0 24px}th{background:#0a6b3b;color:white;text-align:left}th,td{border:1px solid #b8d8c5;padding:6px;vertical-align:top}tr:nth-child(even){background:#f1f8f4}.small{color:#516f61;font-size:12px}</style></head><body><h1>GALLICASOFT</h1><h2>Rapport de contrôle de l’intégration dans Gallica</h2><p class="small">Généré le ${escapeHtml(generated)}.</p>${qualityNarrative(result.summary).report}<h2>Avancement des vérifications visuelles</h2><p><strong>Échantillon aléatoire :</strong> ${sampleProgress.done} fiches terminées, ${sampleProgress.ongoing} en cours et ${sampleProgress.todo} non commencées (sur ${sampleProgress.total}). <strong>Anomalies ciblées :</strong> ${targetedProgress.done} terminées, ${targetedProgress.ongoing} en cours et ${targetedProgress.todo} non commencées (sur ${targetedProgress.total}).</p><p>Les deux circuits restent indépendants. ${result.reviewOverlap?.linkedSamples||0} ${result.reviewOverlap?.linkedSamples===1?'fascicule est également présent':'fascicules sont également présents'} dans les anomalies ciblées. « Terminé » signifie uniquement que les rubriques manuelles prévues ont été renseignées ; cela ne constitue ni une conformité ni une acceptation du lot.</p><h2>Échantillonnage manuel — guide 2023</h2><p>Niveau général II, NQA 1 %. Tirage depuis les références PDF du récolement (y compris les références sans correspondant Gallica). Identifiant reproductible : ${escapeHtml(result.sampleSeed||'—')} ; date du tirage : ${escapeHtml(result.sampleDrawnAt||'—')}. Le NQA ne correspond pas au pourcentage prélevé. Aucune décision automatique d’acceptation ou de rejet.</p><table><tr><th>Titre</th><th>Cote</th><th>Lot</th><th>Lettre-code</th><th>Taille guide</th><th>Taille tirée</th><th>Méthode</th></tr>${samplingRows}</table><h2>Correspondances probables à confirmer</h2><p>Propositions de même pagination, à sept jours maximum, isolées ou appartenant à des séries régulières ; elles ne sont pas considérées comme des rapprochements certains.</p><table><tr><th>Type</th><th>Série</th><th>Référence prestataire</th><th>Date du récolement</th><th>ID Gallica</th><th>Date Gallica</th><th>Décalage (jours)</th><th>Pages</th></tr>${nearbyRows}</table><h2>Régularité des parutions</h2><table><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Intervalle type (jours)</th><th>Confiance</th><th>Fascicules manquants</th><th>Ruptures</th><th>Détail</th></tr>${regularityRows}</table><h2>Tomaisons : uniquement les points à vérifier</h2><p>${tomaisonIssues.length} tomaison(s) présentant au moins une anomalie automatique sur ${sortedTomaisonChecks.length} documents examinés. Les ${sortedTomaisonChecks.length-tomaisonIssues.length} autres ne présentent aucune anomalie détectée par les règles du logiciel : cela <strong>ne signifie pas</strong> que leurs mentions ont été vérifiées sur les originaux. La liste intégrale demeure dans l’onglet « Tomaisons » du tableur Excel.</p><table><tr><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison Gallica</th><th>Année</th><th>Édition</th><th>Numéro</th><th>Statut</th><th>Constat</th></tr>${tomaisonRows}</table><h2>Points d’attention détaillés</h2><table><tr><th>N°</th><th>Statut</th><th>Point à examiner</th><th>Titre</th><th>Cote</th><th>Date</th><th>Pages attendu / Gallica</th><th>Référence ou ID</th><th>Constat</th></tr>${rows}</table><h2>Suivi manuel des anomalies ciblées (hors échantillon)</h2><table><tr><th>N°</th><th>Nature</th><th>Titre</th><th>Cote</th><th>Date</th><th>Référence</th><th>ID Gallica</th><th>Constat</th><th>Conclusion</th><th>Images</th><th>Code erreur</th><th>Origine</th><th>Commentaire</th><th>Avancement manuel</th><th>Fiche(s) d’échantillon liée(s)</th><th>Constat commun</th></tr>${targetRows}</table><h2>Contrôle manuel de l’échantillon aléatoire</h2><table><tr><th>N°</th><th>Référence PDF</th><th>Titre</th><th>Cote</th><th>Date récolement</th><th>Pages</th><th>Correspondance</th><th>Tomaison Gallica</th><th>ID DOC NUM</th><th>URL</th><th>Titre vérifié</th><th>Date vérifiée</th><th>Tomaison vérifiée</th><th>Source vérifiée</th><th>Conclusion</th><th>Images</th><th>Code erreur</th><th>Origine</th><th>Commentaire</th><th>Avancement manuel</th><th>Anomalies liées</th><th>Constat commun</th></tr>${sampleRows}</table></body></html>`;
   }
 
   function xmlEscape(value){
@@ -1946,6 +2093,8 @@
   }
   function buildResultsWorkbook(result,sample){
     const summary=result.summary;
+    const sampleProgress=countReviewProgress(sample,'sample');
+    const targetedProgress=countReviewProgress(result.targetedReviews||[],'target');
     const sortedTomaisonChecks=sortTomaisonChecks(result.tomaisonChecks);
     const summaryRows=[
       ['GALLICASOFT — Synthèse du contrôle','','','','','','','','','','','','','',''],
@@ -1971,6 +2120,13 @@
       ['Base de l’échantillon','Références PDF du récolement'],
       ['Identifiant de tirage',result.sampleSeed||''],
       ['Date du tirage',result.sampleDrawnAt||''],
+      ['Échantillon — fiches terminées',sampleProgress.done],
+      ['Échantillon — fiches en cours',sampleProgress.ongoing],
+      ['Échantillon — fiches non commencées',sampleProgress.todo],
+      ['Anomalies ciblées — fiches terminées',targetedProgress.done],
+      ['Anomalies ciblées — fiches en cours',targetedProgress.ongoing],
+      ['Anomalies ciblées — fiches non commencées',targetedProgress.todo],
+      ['Échantillon — fascicules également ciblés',result.reviewOverlap?.linkedSamples||0],
       ['Tomaisons à vérifier',summary.tomaisonIssueCount],
       ['Dont incohérences chronologiques',summary.tomaisonChronologyCount],
       ['Dont tomaisons entièrement absentes',summary.blankTomaisonCount],
@@ -2004,18 +2160,20 @@
       item.pagesExpected,item.pagesGallica,item.providerRef,item.id,item.url,item.recoLine,item.stateLine,item.finding,''
     ])];
 
-    const sampleHeaders=['N°','Référence PDF prestataire','Titre','Cote','Date récolement','Pages attendues','Correspondance Gallica','Tomaison Gallica','ID DOC NUM','URL Gallica','Origine de la collection','ARK du titre','Contrôle titre','Contrôle date','Contrôle tomaison','Contrôle source','Conclusion manuelle','N° des images','Code erreur','Origine de correction','Commentaire'];
+    const sampleHeaders=['N°','Référence PDF prestataire','Titre','Cote','Date récolement','Pages attendues','Correspondance Gallica','Tomaison Gallica','ID DOC NUM','URL Gallica','Origine de la collection','ARK du titre','Contrôle titre','Contrôle date','Contrôle tomaison','Contrôle source','Conclusion manuelle','N° des images','Code erreur','Origine de correction','Commentaire','Avancement manuel','Anomalies liées','Constat commun'];
     const sampleRows=[sampleHeaders,...sample.map(item=>[
       item.sampleNumber,item.reference,item.title,item.cote,formatDateKey(item.dateKey),item.pagesExpected,
       item.linkStatus,item.tomaison,item.id,item.url,item.origin,item.sourceArk,
       item.titleCheck,item.dateCheck,item.tomaisonCheck,item.sourceCheck,
-      item.result,item.imageNumbers,item.errorCode,item.issueOrigin,item.comment
+      item.result,item.imageNumbers,item.errorCode,item.issueOrigin,item.comment,
+      reviewStage(item,'sample'),(item.relatedTargetIndexes||[]).map(index=>result.targetedReviews[index].number).join(', '),item.sharedObservation?.text||''
     ])];
-    const targetedHeaders=['N°','Statut automatique','Nature','Titre','Cote','Date récolement','Date Gallica','Référence PDF','ID DOC NUM','URL Gallica','Constat','Conclusion manuelle','N° des images','Code erreur','Origine de correction','Commentaire'];
+    const targetedHeaders=['N°','Statut automatique','Nature','Titre','Cote','Date récolement','Date Gallica','Référence PDF','ID DOC NUM','URL Gallica','Constat','Conclusion manuelle','N° des images','Code erreur','Origine de correction','Commentaire','Avancement manuel','Fiche échantillon liée','Constat commun'];
     const targetedRows=[targetedHeaders,...(result.targetedReviews||[]).map(item=>[
       item.number,item.level==='VERIFICATION'?'À VÉRIFIER':item.level,item.nature,item.title,item.cote,
       formatDateKey(item.dateExpected),formatDateKey(item.dateGallica),item.providerRef,item.id,item.url,item.finding,
-      item.result,item.imageNumbers,item.errorCode,item.issueOrigin,item.comment
+      item.result,item.imageNumbers,item.errorCode,item.issueOrigin,item.comment,
+      reviewStage(item,'target'),(item.relatedSampleIndexes||[]).map(index=>sample[index].sampleNumber).join(', '),item.sharedObservation?.text||''
     ])];
     const instructionRows=[
       ['Point de contrôle','Consigne'],
@@ -2029,6 +2187,8 @@
       ['Tomaison','Dans Tomaisons et Points_attention, traiter en priorité les incohérences chronologiques ; examiner ensuite les valeurs entièrement absentes et les informations absentes ou illisibles. Les absences ne prouvent pas une erreur : toujours respecter les mentions effectivement imprimées sur le fascicule.'],
       ['Concordance','Le tirage est effectué sur les références PDF du récolement. Vérifier séparément titre, date, tomaison et établissement/cote sur les originaux. Une correspondance probable n’est jamais une validation.'],
       ['Suivi des anomalies','Les anomalies ciblées sont indépendantes de l’échantillon aléatoire. Renseigner les images concernées, le code d’erreur fourni par le référentiel métier et la nature de la correction.'],
+      ['Fiches communes','Les fiches présentes dans les deux circuits sont reliées par référence PDF ou identifiant Gallica. Le constat commun est partagé, mais les critères et les conclusions restent indépendants.'],
+      ['Avancement manuel','Non commencé : aucune saisie. En cours : une ou plusieurs informations sont saisies. Terminé : conclusion renseignée et, pour l’échantillon, les quatre critères renseignés. Une conclusion manuelle ne vaut pas acceptation du lot.'],
       ['Traçabilité du tirage','Conserver le numéro de graine et les fichiers sources : le même jeu de références dans le même ordre reproduit la sélection. Exporter le résultat avant de fermer la page.'],
       ['Collections partagées','La source affichée dans Gallica peut être celle du premier établissement intégré conservant le fascicule.'],
       ['Correction BnF','Si le journal porte lui-même une date erronée fidèlement reproduite, renseigner « Correction BnF ».'],
@@ -2043,8 +2203,8 @@
       {name:'Plan_echantillon',xml:worksheetXml(planRows,[40,14,22,25,24,22,17,17,18,55],{headerRows:[1],filterRef:`A1:J${planRows.length}`,freezeRows:1})},
       {name:'Dates_probables',xml:worksheetXml(nearbySheetRows,[20,12,40,18,18,18,16,16,16,48,30],{headerRows:[1],filterRef:`A1:K${nearbySheetRows.length}`,freezeRows:1})},
       {name:'Points_attention',xml:worksheetXml(anomalyRows,[8,12,34,28,16,16,16,15,18,42,16,42,14,12,70,42],{headerRows:[1],filterRef:`A1:P${anomalyRows.length}`,freezeRows:1})},
-      {name:'Suivi_anomalies',xml:worksheetXml(targetedRows,[8,18,32,40,16,16,16,40,18,44,74,20,20,20,24,50],{headerRows:[1],filterRef:`A1:P${targetedRows.length}`,freezeRows:1,validation:{range:`L2:L${Math.max(2,targetedRows.length)}`,formula:"'Listes'!$A$1:$A$5"}})},
-      {name:'Echantillon_manuel',xml:worksheetXml(sampleRows,[8,42,40,16,16,18,32,32,18,44,30,30,18,18,18,18,20,20,20,25,48],{headerRows:[1],filterRef:`A1:U${sampleRows.length}`,freezeRows:1,validation:{range:`Q2:Q${Math.max(2,sampleRows.length)}`,formula:"'Listes'!$A$1:$A$5"}})},
+      {name:'Suivi_anomalies',xml:worksheetXml(targetedRows,[8,18,32,40,16,16,16,40,18,44,74,20,20,20,24,50,18,24,55],{headerRows:[1],filterRef:`A1:S${targetedRows.length}`,freezeRows:1,validation:{range:`L2:L${Math.max(2,targetedRows.length)}`,formula:"'Listes'!$A$1:$A$5"}})},
+      {name:'Echantillon_manuel',xml:worksheetXml(sampleRows,[8,42,40,16,16,18,32,32,18,44,30,30,18,18,18,18,20,20,20,25,48,18,22,55],{headerRows:[1],filterRef:`A1:X${sampleRows.length}`,freezeRows:1,validation:{range:`Q2:Q${Math.max(2,sampleRows.length)}`,formula:"'Listes'!$A$1:$A$5"}})},
       {name:'Consignes',xml:worksheetXml(instructionRows,[30,100],{headerRows:[1],freezeRows:1})},
       {name:'Listes',xml:worksheetXml(listRows,[22],{headerRows:[],freezeRows:0})}
     ];
@@ -2095,6 +2255,7 @@
         ...item,result:'Non vérifié',imageNumbers:'',errorCode:'',issueOrigin:'À déterminer',comment:''
       }));
       appState.result.targetedReviews=appState.targetedReviews;
+      appState.result.reviewOverlap=linkReviewCircuits(appState.manualSample,appState.targetedReviews);
       setProgress(90,'Construction du rapport et de l’échantillon…');
       renderResult();
       $('exportExcel').disabled=false;
@@ -2127,6 +2288,7 @@
     $('targetedSummary').textContent='Disponible après la comparaison';
     $('sample').className='empty';$('sample').textContent='L’échantillon sera créé après l’analyse.';
     $('samplePlan').textContent='Le plan de prélèvement par titre apparaîtra après la comparaison.';
+    $('sampleProgress').textContent='Avancement : disponible après le tirage.';
     $('anomalyFilter').innerHTML='<option value="">Toutes les natures</option>';$('anomalyFilter').disabled=true;
     $('anomalySearch').value='';$('anomalySearch').disabled=true;
     $('exportExcel').disabled=true;$('exportReport').disabled=true;$('regenerateSample').disabled=true;
@@ -2136,6 +2298,7 @@
   globalThis.__GallicasoftTest={
     parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,
     gallicaSheetScore,chooseGallicaSheetForReco,wrongSourceDiagnostic,compareData,
+    linkReviewCircuits,reviewStage,countReviewProgress,
     detectSheetIndex,readWorkbookFile,buildResultsWorkbook,reportHtml,createManualSample,guideSamplingForLot,computeSamplingPlan,createGuideSample,renderAutomaticControls,
     reconcileGallicaPeriods,gallicaDateSpan,
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,tomaisonCategory,tomaisonPriority,suggestNearbyDateMatches
@@ -2156,6 +2319,8 @@
   $('reset').addEventListener('click',resetApplication);
   $('anomalyFilter').addEventListener('change',renderAnomalies);
   $('anomalySearch').addEventListener('input',renderAnomalies);
+  $('sample').addEventListener('click',jumpToReviewCard);
+  $('targetedChecks').addEventListener('click',jumpToReviewCard);
   $('sample').addEventListener('change',handleReviewEdit);
   $('sample').addEventListener('input',handleReviewEdit);
   $('targetedChecks').addEventListener('change',handleReviewEdit);
@@ -2172,7 +2337,10 @@
     appState.result.sampleSeed=appState.sampleSeed;
     appState.result.sampleDrawnAt=appState.sampleDrawnAt;
     appState.manualSample=createGuideSample(appState.result,appState.samplePlan,appState.sampleSeed);
+    appState.result.reviewOverlap=linkReviewCircuits(appState.manualSample,appState.targetedReviews);
+    renderTargetedChecks();
     renderSample();
+    updateReviewProgress();
   });
   $('exportReport').addEventListener('click',()=>{
     if(appState.result)downloadBlob(reportHtml(appState.result,appState.manualSample),'Gallicasoft_rapport_controle.html','text/html;charset=utf-8');
