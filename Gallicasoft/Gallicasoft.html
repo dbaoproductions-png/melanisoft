@@ -700,14 +700,35 @@
     const titleColumn=findHeaderIndex(labels,[/^titre du periodique/,/titre du document/]);
     const coteColumn=findHeaderIndex(labels,[/^cote titre/,/cote original/]);
     const establishmentColumn=findHeaderIndex(labels,[/etablissement de conservation/,/origine collection/]);
+    const yearColumn=findHeaderIndex(labels,[/^annee debut/]);
+    const monthColumn=findHeaderIndex(labels,[/^mois debut/]);
+    const dayColumn=findHeaderIndex(labels,[/^jour debut/]);
+    const absentDateForRow=row=>{
+      if([yearColumn,monthColumn,dayColumn].some(column=>column<0))return '';
+      const year=String(row[yearColumn]??'').trim(),month=String(row[monthColumn]??'').trim(),day=String(row[dayColumn]??'').trim();
+      if(!/^\d{4}$/.test(year)||!/^\d{1,2}$/.test(month)||!/^\d{1,2}$/.test(day))return '';
+      return parseGallicaDate(day+'/'+month+'/'+year);
+    };
     let currentTitle='',currentCote='',currentEstablishment='';
-    const entries=[];
+    const entries=[],absentEntries=[];
     rows.forEach((row,index)=>{
       if(titleColumn>=0&&String(row[titleColumn]??'').trim())currentTitle=String(row[titleColumn]).trim();
       if(coteColumn>=0&&String(row[coteColumn]??'').trim())currentCote=String(row[coteColumn]).trim();
       if(establishmentColumn>=0&&String(row[establishmentColumn]??'').trim())currentEstablishment=String(row[establishmentColumn]).trim();
       const parsed=parseProviderRef(row[referenceChoice.index]);
-      if(!parsed)return;
+      if(!parsed){
+        // Les fascicules déclarés « Document absent » n’ont ni chemin de
+        // livraison ni nombre de fichiers, mais portent une date bibliographique.
+        if(row.some(value=>/\bdocument\s+absent\b/i.test(String(value??'')))){
+          const dateKey=absentDateForRow(row);
+          if(dateKey)absentEntries.push({
+            line:index+1,dateKey,reference:'',pages:null,
+            cote:currentCote,title:currentTitle,establishment:currentEstablishment,
+            collectionKey:normalizeCote(currentCote),observation:'Document absent'
+          });
+        }
+        return;
+      }
       const pages=asNumber(row[pagesColumn]);
       entries.push({
         line:index+1,
@@ -723,8 +744,9 @@
       });
     });
     return {
-      entries,
+      entries,absentEntries,
       diagnostics:{
+        absentDeclared:absentEntries.length,
         sheetName:sheet.name,
         referenceColumn:referenceChoice.index,
         pagesColumn,
@@ -906,7 +928,11 @@
       if(labelCount('annee'))issues.push('Mention « Année » présente, mais valeur absente ou illisible.');
       else if(number)information.push('Année non renseignée : une tomaison limitée au numéro du fascicule peut être normale.');
     }
-    if(raw&&!number)issues.push('Numéro de fascicule absent ou illisible.');
+    if(raw&&!number){
+      if(labelCount('numero'))issues.push('Mention « Numéro » présente, mais valeur absente ou illisible.');
+      else if(year)information.push('Numéro non renseigné : une tomaison limitée à l’année peut être normale.');
+      else issues.push('Numéro de fascicule absent ou illisible.');
+    }
     if(labelCount('annee')>1)issues.push('Libellé « Année » répété.');
     if(labelCount('edition')>1)issues.push('Libellé « Édition » répété.');
     if(labelCount('numero')>1)issues.push('Libellé « Numéro » répété.');
