@@ -216,6 +216,16 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
     entries:[mkJournalState('19171028',1,2),mkJournalState('19171104',2,2),mkJournalState('19171111',3,2)],
     excluded:0,diagnostics:{sheetName:'Gallica test'}
   },{checkTomaison:true});
+  assert.throws(()=>api.compareData(parsedAbsence,{
+    entries:[{...mkJournalState('19171028',1,2),cote:'PAR 622',collectionKey:'par622'}],
+    excluded:0,diagnostics:{sheetName:'information meridionale'}
+  },{checkTomaison:false}),error=>
+    /Collections incompatibles/.test(error.message)&&/PAR599/.test(error.message)&&
+    /PAR622/.test(error.message)&&/feuilles sélectionnées/.test(error.message),
+    'Refuser PAR599 comparé à PAR622, même si les dates coïncident');
+  assert.doesNotThrow(()=>api.verifyComparableCollections({
+    entries:[{cote:'PAR 599'}]
+  },{entries:[{cote:'PAR599'}]}));
   assert.equal(resultAbsence.summary.expectedCount,2,'Les lignes « absent » ne sont pas des références livrées');
   assert.equal(resultAbsence.summary.integratedCount,3);
   assert.equal(resultAbsence.summary.absentDeclaredCount,2);
