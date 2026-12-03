@@ -1,3 +1,13 @@
+## Trois nouveaux contrôles — Information méridionale, PAR 622 (décembre 2026)
+
+Ces fonctionnalités sont **indépendantes des décisions de réfection** et n'altèrent ni les références livrées, ni les pages totales, ni les anomalies initiales.
+
+- **Plages Gallica aberrantes** : dates inversées ou plages de plus de **366 jours** ne participent plus aux rapprochements automatiques. Une alerte spécifique « Plage de dates Gallica incohérente » est émise. Les dates vides restent des alertes distinctes. Les limites de 366 jours sont une règle de prudence configurable dans la fonction de validation, pas une preuve d'erreur bibliographique.
+- **Compensation de pages entre deux fascicules rapprochés** : un déficit de pagination et un excédent exactement inverse entre deux dates distinctes espacées de **1 à 7 jours**, tous deux dans le même périodique, donnent une **hypothèse** de compensation lorsque la relation est unique. Les deux anomalies individuelles restent ouvertes ; une feuille Excel `Compensations_entre_fascicules` détaille les références, les quantités et le dossier de vérification. La détection précédente impliquant « Document absent » reste inchangée.
+- **Séries de tomaisons** : au moins trois alertes de numéros répétés/régressifs rapprochées chronologiquement (écarts successifs d'au plus **14 jours** et même cote) peuvent être présentées dans un seul dossier de vérification. Toutes les lignes de `Anomalies` et de `Tomaisons` restent intactes. Les numéros des constats liés figurent dans `Dossiers_verification`.
+
+**Principes de validation** : « rapproché » ne signifie pas « confirmé » ; aucune compensation ne transforme les chiffres ni ne produit de demande de réfection. Les indicateurs et export HTML signalent les plages non exploitables et les hypothèses de compensation. Les règles ont des tests de non-régression synthétiques, distincts des vérifications sur les originaux.
+
 ## Dossiers de vérification : éviter les doubles comptages
 
 Le bandeau distingue désormais **constats automatiques** et **dossiers de vérification** : un dossier peut réunir plusieurs constats sur une même situation documentaire, sans supprimer ni valider ces constats. Le regroupement est volontairement strict : il s'applique aux couples vérifiés par le moteur de compensation de pagination (écart individuel de pages + document du fascicule suivant déclaré absent dans le récolement mais présent dans Gallica). Tous les autres constats restent des dossiers individuels tant qu'aucune relation n'est établie.
