@@ -1895,8 +1895,8 @@
     return {total:items.length,done,ongoing,todo:items.length-done-ongoing};
   }
   function progressLabel(progress,unit){
-    return progress.total+' '+unit+' : '+progress.done+' terminé(s), '+
-      progress.ongoing+' en cours, '+progress.todo+' non commencé(s)';
+    return progress.total+' '+unit+(progress.total>1?'s':'')+' — Fiches terminées : '+progress.done+
+      ' · En cours : '+progress.ongoing+' · Non commencées : '+progress.todo;
   }
   function crossLinks(item,kind){
     const indexes=kind==='sample'?item.relatedTargetIndexes:item.relatedSampleIndexes;
@@ -1920,10 +1920,10 @@
   function updateReviewProgress(){
     const sample=appState.manualSample||[],targets=appState.targetedReviews||[];
     const p1=countReviewProgress(sample,'sample'),p2=countReviewProgress(targets,'target');
-    $('sampleProgress').textContent='Avancement de l’échantillon — '+progressLabel(p1,'fascicule(s)')+
+    $('sampleProgress').textContent='Avancement de l’échantillon — '+progressLabel(p1,'fascicule')+
       '. Un fascicule est terminé lorsque ses quatre critères et sa conclusion sont renseignés.'+
-      (appState.result?.reviewOverlap?.linkedSamples?' '+appState.result.reviewOverlap.linkedSamples+' fascicule(s) figurent aussi dans le suivi ciblé.':'');
-    $('targetedSummary').textContent=progressLabel(p2,'anomalie(s)');
+      (appState.result?.reviewOverlap?.linkedSamples?' '+appState.result.reviewOverlap.linkedSamples+' fascicules figurent aussi dans le suivi ciblé.':'');
+    $('targetedSummary').textContent=progressLabel(p2,'anomalie');
     for(const [container,kind,items] of [['sample','sample',sample],['targetedChecks','target',targets]]){
       const cards=$(container).querySelectorAll?.('details.review-card')||[];
       cards.forEach((card,index)=>{
@@ -2287,6 +2287,7 @@
   globalThis.__GallicasoftTest={
     parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,
     gallicaSheetScore,chooseGallicaSheetForReco,wrongSourceDiagnostic,compareData,
+    linkReviewCircuits,reviewStage,countReviewProgress,
     detectSheetIndex,readWorkbookFile,buildResultsWorkbook,reportHtml,createManualSample,guideSamplingForLot,computeSamplingPlan,createGuideSample,renderAutomaticControls,
     reconcileGallicaPeriods,gallicaDateSpan,
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,tomaisonCategory,tomaisonPriority,suggestNearbyDateMatches
