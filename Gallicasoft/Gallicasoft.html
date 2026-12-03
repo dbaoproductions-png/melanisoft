@@ -1387,14 +1387,35 @@
       <p><strong>Dates et régularité.</strong> ${summary.blankStateDates} ligne(s) Gallica ne comportent pas de date exploitable et ${summary.duplicateDates} date(s) regroupent plusieurs fascicules. La périodicité probable a été déterminée pour ${summary.periodicityDeterminedCount} titre(s) à partir du récolement ; ${summary.regularityBreakCount} rupture(s) du calendrier Gallica regroupent ${summary.missingCount} fascicule(s) attendu(s) non retrouvé(s). Ces cas nécessitent une revue manuelle du calendrier.</p>
       <p><strong>Tomaison.</strong> ${summary.checkTomaison?`Le contrôle automatique relève ${summary.tomaisonIssueCount} tomaison(s) absente(s), mal structurée(s) ou incohérente(s), dont ${summary.tomaisonStructureCount} avec défaut de structure (${summary.blankTomaisonCount} valeur(s) vide(s)) et ${summary.tomaisonChronologyCount} avec incohérence chronologique. L’année, l’édition éventuelle et le numéro sont extraits automatiquement ; leur concordance avec les mentions imprimées reste à confirmer sur l’échantillon.`:`Contrôle optionnel non réalisé.`}</p>
       <p><strong>Pages.</strong> Le total Gallica diffère de ${summary.pageDelta>0?'+':''}${summary.pageDelta} page(s) par rapport au récolement. ${summary.pageMismatchCount} écart(s) de pages sont établis sur des fascicules appariés par date.</p>
-      <p><strong>Conclusion.</strong> Les écarts automatiques doivent être examinés avant de conclure sur la bonne intégration. La qualité des dates, l’appariement, le titre, la tomaison et la source doivent ensuite être vérifiés visuellement sur l’échantillon proposé.</p>`;
+      <div id="generalConclusion"></div>`;
+    renderGeneralConclusion();
     $('controls').className='';
     $('controls').innerHTML='<div class="table-wrap"><table><thead><tr><th>Domaine</th><th>Contrôle automatique</th><th>Statut</th><th>Nombre</th><th>Détail</th></tr></thead><tbody>'+
       result.controls.map(control=>`<tr><td>${escapeHtml(control.domain)}</td><td>${escapeHtml(control.name)}</td><td><span class="badge ${control.status}">${control.status}</span></td><td class="num">${control.count}</td><td>${escapeHtml(control.detail)}</td></tr>`).join('')+
       '</tbody></table></div>';
     populateAnomalyFilters();
     renderAnomalies();
+    renderCandidates();
     renderSample();
+  }
+
+  function generalConclusionHtml(result){
+    const summary=result.summary,stats=candidateStats(result),repair=appState.repairSelections.size;
+    const patterns=result.systematicShifts.map(p=>p.count+' fascicules présentent un décalage de '+p.delta+' jour(s) entre '+formatDateKey(p.from)+' et '+formatDateKey(p.to)).join(' ; ');
+    return '<p><strong>Correspondances probables.</strong> '+result.candidates.length+' couple(s) proposés (dates à ±7 jours, pages concordantes, appariement voisin non ambigu) ; '+stats.pending+' à vérifier, '+stats.confirmed+' confirmé(s), '+stats.rejected+' écarté(s). Ces hypothèses ne changent pas les comptes de rapprochements stricts.</p>'+
+      (patterns?'<p><strong>Décalages répétés.</strong> '+escapeHtml(patterns)+'. Une série homogène peut évoquer une pratique de datation différente, à confronter aux originaux.</p>':'')+
+      '<p><strong>Pagination.</strong> '+summary.pageMismatchCount+' écart(s) sur documents rapprochés, pour un écart global de '+summary.pageDelta+' page(s). Un total proche ne démontre pas à lui seul la conformité individuelle.</p>'+
+      '<p><strong>Réfections.</strong> '+repair+' anomalie(s) explicitement sélectionnée(s) par le contrôleur. Aucune suggestion de date ne crée automatiquement une demande de réfection.</p>'+
+      '<p><strong>Conclusion générale.</strong> '+(summary.missingCount||summary.unexpectedCount||summary.pageMismatchCount||summary.metadataIssues||result.candidates.length
+        ?'Le contrôle appelle des vérifications documentaires avant toute décision définitive de conformité ou de réfection. '
+        :'Aucun écart n’a été relevé par les contrôles automatiques effectués ; une revue visuelle reste néanmoins nécessaire. ')+
+      'Les '+summary.missingCount+' références et '+summary.unexpectedCount+' documents sans rapprochement strict ne sont pas nécessairement des erreurs indépendantes.'+
+      (summary.checkTomaison?' Le contrôle automatique de tomaison a été demandé.':' Le contrôle optionnel de tomaison n’a pas été effectué.')+
+      ' Les constats non confirmés ne doivent pas être transmis comme des défauts imputables au prestataire.</p>';
+  }
+  function renderGeneralConclusion(){
+    const node=$('generalConclusion');
+    if(node&&appState.result)node.innerHTML=generalConclusionHtml(appState.result);
   }
   function populateAnomalyFilters(){
     const values=[...new Set(appState.result.anomalies.map(item=>item.nature))].sort((a,b)=>a.localeCompare(b,'fr'));
@@ -1423,6 +1444,27 @@
     $('anomalies').innerHTML='<table><thead><tr><th>N°</th><th>Niveau</th><th>Nature du problème</th><th>Titre / cote</th><th>Date</th><th>Pages</th><th>Référence ou ID</th><th>Constat consolidé</th><th>Réfection confirmée</th></tr></thead><tbody>'+
       rows.slice(0,5000).map(item=>`<tr><td>${item.number}</td><td><span class="badge ${item.level}">${item.level}</span></td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}<br><span class="small">${escapeHtml(item.cote)}</span></td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${item.pagesExpected!==''?escapeHtml(item.pagesExpected):'—'} / ${item.pagesGallica!==''?escapeHtml(item.pagesGallica):'—'}</td><td>${escapeHtml(item.providerRef||item.id||'')}${item.url?`<br><a class="url" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Ouvrir dans Gallica</a>`:''}</td><td>${escapeHtml(item.finding)}</td><td><label class="check"><input class="repair-check" type="checkbox" data-number="${item.number}" ${appState.repairSelections.has(item.number)?'checked':''}> Réfection</label><select class="oll-code" data-number="${item.number}" aria-label="Code erreur OLL"><option value="">Code à déterminer</option>${OLL_CODES.map(([code,label])=>`<option value="${code}" ${ollCodeFor(item)===code?'selected':''}>${code} — ${escapeHtml(label)}</option>`).join('')}</select></td></tr>`).join('')+
       '</tbody></table>'+(rows.length>5000?'<p class="small">Affichage limité à 5 000 lignes. L’export Excel contient la liste complète.</p>':'');
+  }
+
+  function renderCandidates(){
+    if(!appState.result)return;
+    const result=appState.result,stats=candidateStats(result);
+    if(!result.candidates.length){
+      $('candidateMatches').className='empty';
+      $('candidateMatches').textContent='Aucune correspondance proche non ambiguë détectée dans la fenêtre de 7 jours.';
+      return;
+    }
+    const series=result.systematicShifts.length
+      ?'<p class="notice"><strong>Décalage répété à examiner :</strong> '+result.systematicShifts.map(p=>escapeHtml(p.count+' cas, '+p.delta+' jour(s), du '+formatDateKey(p.from)+' au '+formatDateKey(p.to))).join(' ; ')+'. Indice à vérifier sur les exemplaires, pas une erreur confirmée.</p>'
+      :'';
+    $('candidateMatches').className='';
+    $('candidateMatches').innerHTML='<p><strong>'+result.candidates.length+' correspondance(s) proposée(s).</strong> '+stats.pending+' à vérifier, '+stats.confirmed+' confirmée(s), '+stats.rejected+' écartée(s). Les alertes initiales sont conservées pour la traçabilité.</p>'+series+
+      '<div class="table-wrap"><table><thead><tr><th>Récolement / date</th><th>Gallica / date</th><th>Décalage</th><th>Pages</th><th>Qualification métier</th></tr></thead><tbody>'+
+      result.candidates.map(pair=>'<tr><td>'+escapeHtml(pair.providerRef)+'<br>'+escapeHtml(formatDateKey(pair.dateExpected))+'</td><td>'+escapeHtml(pair.idGallica)+'<br>'+escapeHtml(formatDateKey(pair.dateGallica))+
+        (pair.url?'<br><a class="url" href="'+escapeHtml(pair.url)+'" target="_blank" rel="noopener">Ouvrir dans Gallica</a>':'')+
+        '</td><td>'+pair.delta+' jour(s)</td><td>'+pair.pages+' / '+pair.pages+'</td><td><select class="candidate-decision" data-id="'+pair.id+'" aria-label="Statut du rapprochement '+pair.id+'">'+
+        ['À vérifier','Correspondance confirmée','Correspondance écartée'].map(v=>'<option value="'+v+'" '+(candidateStatus(pair)===v?'selected':'')+'>'+v+'</option>').join('')+
+        '</select></td></tr>').join('')+'</tbody></table></div>';
   }
   function renderSample(){
     const sample=appState.manualSample;
@@ -1683,7 +1725,7 @@
       setProgress(65,`${gallica.entries.length} lignes Gallica reconnues…`);
       await new Promise(resolve=>setTimeout(resolve,0));
       appState.result=compareData(reco,gallica,{checkTomaison:$('checkTomaison').checked});
-       appState.repairSelections=new Set();appState.repairCodes=new Map();
+       appState.repairSelections=new Set();appState.repairCodes=new Map();appState.candidateDecisions=new Map();
       const size=Math.max(1,Math.min(100,Number($('sampleSize').value)||10));
       appState.manualSample=createManualSample(appState.result.integrated,size);
       setProgress(90,'Construction du rapport et de l’échantillon…');
@@ -1712,6 +1754,7 @@
     $('titleSummary').innerHTML='';$('report').className='report empty';$('report').textContent='Le rapport sera généré après l’analyse.';
     $('controls').className='empty';$('controls').textContent='Aucun contrôle exécuté.';
     $('anomalies').className='empty';$('anomalies').textContent='Aucun résultat à afficher.';
+    $('candidateMatches').className='empty';$('candidateMatches').textContent='Les correspondances proposées apparaîtront après analyse.';
     $('sample').className='empty';$('sample').textContent='L’échantillon sera créé après l’analyse.';
     $('anomalyFilter').innerHTML='<option value="">Toutes les natures</option>';$('anomalyFilter').disabled=true;
     $('anomalySearch').value='';$('anomalySearch').disabled=true;
@@ -1721,6 +1764,7 @@
 
   globalThis.__GallicasoftTest={
     buildWorkbookUsingOLLTemplate,zipStore,worksheetXml,unzipSelectedBinaryEntries,
+    suggestNearbyMatches,detectSystematicShifts,
     parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,compareData,
     detectSheetIndex,readWorkbookFile,buildResultsWorkbook,createManualSample,
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,
@@ -1737,6 +1781,12 @@
   $('reset').addEventListener('click',resetApplication);
   $('anomalyFilter').addEventListener('change',renderAnomalies);
   $('anomalySearch').addEventListener('input',renderAnomalies);
+  $('candidateMatches').addEventListener('change',event=>{
+    if(!event.target.matches('.candidate-decision'))return;
+    appState.candidateDecisions.set(event.target.dataset.id,event.target.value);
+    renderCandidates();
+    renderGeneralConclusion();
+  });
   $('anomalies').addEventListener('change',event=>{
      if(event.target.matches('.oll-code')){appState.repairCodes.set(Number(event.target.dataset.number),event.target.value);return;}
      if(!event.target.matches('.repair-check'))return;
