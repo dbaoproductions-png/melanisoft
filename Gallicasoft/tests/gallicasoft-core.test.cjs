@@ -223,6 +223,19 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(resultAbsence.summary.absentNotFoundCount,1);
   assert.equal(resultAbsence.summary.unexpectedCount,1);
   assert.equal(resultAbsence.summary.compensationCount,1);
+  assert.equal(resultAbsence.summary.multipleFindingGroupCount,1);
+  assert.equal(resultAbsence.summary.verificationGroupCount,resultAbsence.summary.anomalyCount-1,
+    'Un couple lié constitue un dossier mais les deux constats sont conservés');
+  const grouped=resultAbsence.verificationGroups.find(group=>group.kind==='Compensation possible');
+  assert.ok(grouped);
+  assert.equal(grouped.numbers.length,2);
+  assert.ok(grouped.anomalies.some(item=>item.type==='ECART_PAGES'));
+  assert.ok(grouped.anomalies.some(item=>item.type==='DECLARE_ABSENT_PRESENT'));
+  assert.equal(grouped.anomalies[0].verificationGroup,grouped.id);
+  assert.equal(grouped.anomalies[1].verificationGroup,grouped.id);
+  assert.equal(new Set(resultAbsence.verificationGroups.flatMap(group=>group.numbers)).size,
+    resultAbsence.summary.anomalyCount,'Chaque constat doit appartenir à un dossier unique');
+
   assert.equal(resultAbsence.summary.pageMismatchCount,1,'Le déficit initial reste une anomalie');
   assert.equal(resultAbsence.summary.pageDelta,0,'Un total global équilibré ne masque pas les écarts individuels');
   assert.equal(resultAbsence.summary.tomaisonIssueCount,0,'Année seule non fautive');
@@ -243,6 +256,7 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   const absentZip=Buffer.from(absentBook);
   assert.ok(absentZip.includes(Buffer.from('Absences_declarees')));
   assert.ok(absentZip.includes(Buffer.from('Compensations_pages')));
+  assert.ok(absentZip.includes(Buffer.from('Dossiers_verification')));
 
   const chronologicalTomaisons = api.analyzeTomaisonEntries([
     { line: 2, dateKey: '19100101', tomaison: 'Année 1 Numéro 10' },
