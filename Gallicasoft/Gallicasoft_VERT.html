@@ -119,6 +119,14 @@
     .review-fields textarea{min-height:74px;resize:vertical}
     .review-card .url{font-size:12px}
     .review-card code{overflow-wrap:anywhere}
+    .review-cross{padding:9px 11px;background:var(--surface);border:1px solid var(--line);border-radius:8px;margin:9px 0;font-size:12px}
+    .review-cross a{font-weight:700;text-decoration:underline;text-underline-offset:2px;margin-right:12px}
+    .review-progress{font-size:13px;font-weight:600;margin:12px 0}
+    .review-linked{color:var(--ink);font-weight:650;font-size:12px}
+    .review-shared{background:var(--surface);border-radius:8px;padding:10px 12px;margin:9px 0}
+    .review-shared label{display:block;font-weight:600;font-size:12px;margin-bottom:6px}
+    .review-shared textarea{width:100%;min-height:65px;resize:vertical;font-size:13px}
+    .review-shared p{font-size:12px;margin:5px 0 0}
     .sample-table select,.sample-table textarea{min-width:150px;font-size:12px;padding:7px}
     .sample-table textarea{min-height:58px;resize:vertical}
     footer{text-align:center;color:var(--muted);font-size:12px;padding:18px}
@@ -247,7 +255,7 @@
 
     <section id="cibles">
       <h2>Vérifications ciblées des points d’attention</h2>
-      <p class="small">Ces vérifications portent sur les anomalies proposées par l’analyse automatique. Elles ne font pas partie du tirage aléatoire du guide : elles doivent être suivies et documentées indépendamment.</p>
+      <p class="small">Ce circuit examine les anomalies signalées automatiquement. <strong>Il ne fait pas partie du tirage aléatoire.</strong> Quand un fascicule figure dans les deux circuits, un lien permet d’accéder à sa deuxième fiche : les conclusions restent distinctes.</p>
       <details class="control-details" id="targetedPanel">
         <summary><strong>Liste de suivi des anomalies</strong><span class="small" id="targetedSummary">Disponible après la comparaison</span></summary>
         <div id="targetedChecks" class="review-list empty">Aucune anomalie analysée.</div>
@@ -264,7 +272,9 @@
         <li><strong>Erreur du journal</strong><br>Si l’original porte une date manifestement erronée mais fidèlement reproduite, indiquer « Correction BnF » plutôt qu’une erreur prestataire.</li>
         <li><strong>Date impossible</strong><br>Une date matériellement impossible, par exemple le 31 février, doit être corrigée pour franchir la chaîne d’entrée.</li>
       </ul>
+      <p class="small">Chaque fascicule a quatre critères à contrôler (titre, date, tomaison, source), puis une conclusion à saisir. <strong>« Terminé » exige que les quatre critères et la conclusion soient renseignés.</strong> Les anomalies présentes dans les deux circuits sont reliées, sans fusionner les décisions.</p>
       <p class="small">Le tirage est effectué sur les références PDF du récolement, titre par titre. Une référence non intégrée à Gallica peut donc faire partie de l’échantillon. Les correspondances non certaines sont signalées ; les vérifications restent à effectuer sur l’original. <strong>Les saisies ne sont pas enregistrées durablement dans le navigateur : exportez le rapport ou le tableur avant de fermer ou réinitialiser cette page.</strong></p>
+      <p class="small" id="sampleProgress">Avancement : disponible après le tirage.</p>
       <div id="samplePlan" class="small">Le plan de prélèvement par titre apparaîtra après la comparaison.</div>
       <div class="actions">
         <button id="regenerateSample" class="secondary" disabled>Regénérer l’échantillon</button>
@@ -1811,6 +1821,126 @@
     fields.push(reviewSelect(kind,index,'issueOrigin','Origine de la correction',REVIEW_ORIGINS,item.issueOrigin));
     fields.push(reviewText(kind,index,'comment','Commentaire et action à réaliser',item.comment,true));
     return '<div class="review-fields">'+fields.join('')+'</div>';
+  }
+  // Deux procédures indépendantes : seul un constat libre sur le fascicule est partagé.
+  // Les critères et les conclusions restent propres à chaque fiche.
+  function reviewKeys(item,kind){
+    const ref=kind==='sample'?item.reference:item.providerRef;
+    return [
+      ref?'ref:'+String(ref).trim().toLowerCase():'',
+      item.id?'id:'+String(item.id).trim().toLowerCase():''
+    ].filter(Boolean);
+  }
+  function linkReviewCircuits(samples,targets){
+    for(const item of samples){item.relatedTargetIndexes=[];item.commonReviewGroup='';}
+    for(const item of targets){item.relatedSampleIndexes=[];item.commonReviewGroup='';}
+    const nodes=[
+      ...samples.map((item,index)=>({item,index,kind:'sample'})),
+      ...targets.map((item,index)=>({item,index,kind:'target'}))
+    ];
+    const parents=nodes.map((_,i)=>i);
+    const root=i=>{while(parents[i]!==i){parents[i]=parents[parents[i]];i=parents[i];}return i;};
+    const union=(a,b)=>{const ra=root(a),rb=root(b);if(ra!==rb)parents[rb]=ra;};
+    const firstByKey=new Map();
+    for(let i=0;i<nodes.length;i++){
+      for(const key of reviewKeys(nodes[i].item,nodes[i].kind)){
+        if(firstByKey.has(key))union(i,firstByKey.get(key));else firstByKey.set(key,i);
+      }
+    }
+    const groups=new Map();
+    for(let i=0;i<nodes.length;i++){
+      const group=root(i);
+      if(!groups.has(group))groups.set(group,[]);
+      groups.get(group).push(nodes[i]);
+    }
+    let linked=0;
+    for(const group of groups.values()){
+      const sampleNodes=group.filter(n=>n.kind==='sample');
+      const targetNodes=group.filter(n=>n.kind==='target');
+      if(!sampleNodes.length||!targetNodes.length)continue;
+      linked+=sampleNodes.length;
+      const previousNote=group.map(n=>n.item.sharedObservation?.text).find(Boolean)||'';
+      const shared={text:previousNote};
+      const groupId='commun-'+(linked);
+      for(const node of sampleNodes){
+        node.item.relatedTargetIndexes=targetNodes.map(n=>n.index);
+        node.item.sharedObservation=shared;
+        node.item.commonReviewGroup=groupId;
+      }
+      for(const node of targetNodes){
+        node.item.relatedSampleIndexes=sampleNodes.map(n=>n.index);
+        node.item.sharedObservation=shared;
+        node.item.commonReviewGroup=groupId;
+      }
+    }
+    return {linkedSamples:linked,linkedTargets:targets.filter(item=>item.relatedSampleIndexes.length).length};
+  }
+  function reviewStage(item,kind){
+    const isSample=kind==='sample';
+    const checks=isSample?['titleCheck','dateCheck','tomaisonCheck','sourceCheck']:[];
+    const complete=item.result!=='Non vérifié'&&checks.every(key=>item[key]!=='Non vérifié');
+    const started=item.result!=='Non vérifié'||checks.some(key=>item[key]!=='Non vérifié')||
+      !!(item.comment||item.imageNumbers||item.errorCode||
+        (item.issueOrigin&&item.issueOrigin!=='À déterminer')||item.sharedObservation?.text);
+    return complete?'Terminé':started?'En cours':'Non commencé';
+  }
+  function countReviewProgress(items,kind){
+    let done=0,ongoing=0;
+    for(const item of items){
+      const stage=reviewStage(item,kind);
+      if(stage==='Terminé')done++;
+      if(stage==='En cours')ongoing++;
+    }
+    return {total:items.length,done,ongoing,todo:items.length-done-ongoing};
+  }
+  function progressLabel(progress,unit){
+    return progress.total+' '+unit+' : '+progress.done+' terminé(s), '+
+      progress.ongoing+' en cours, '+progress.todo+' non commencé(s)';
+  }
+  function crossLinks(item,kind){
+    const indexes=kind==='sample'?item.relatedTargetIndexes:item.relatedSampleIndexes;
+    if(!indexes?.length)return '';
+    const links=indexes.map(index=>{
+      const target=kind==='sample'?appState.targetedReviews[index]:appState.manualSample[index];
+      const id=kind==='sample'?'target-card-'+target.number:'sample-card-'+target.sampleNumber;
+      const label=kind==='sample'?'Voir l’anomalie n° '+target.number:'Voir le fascicule échantillonné n° '+target.sampleNumber;
+      return '<a href="#'+id+'" data-review-jump="'+id+'">'+escapeHtml(label)+'</a>';
+    }).join(' ');
+    return '<div class="review-cross"><strong>Également présent dans l’autre circuit.</strong> '+
+      'Même fascicule à examiner, mais conclusions indépendantes.<p>'+links+'</p></div>';
+  }
+  function sharedObservationField(item){
+    if(!item.commonReviewGroup)return '';
+    return '<div class="review-shared"><label for="observation-'+escapeHtml(item.commonReviewGroup)+'">Constat commun sur le fascicule</label>'+
+      '<textarea aria-label="Constat commun sur le fascicule" data-common-group="'+escapeHtml(item.commonReviewGroup)+'">'+
+      escapeHtml(item.sharedObservation?.text||'')+'</textarea>'+
+      '<p>Saisie commune aux fiches liées. Les critères, les codes d’erreur et les conclusions ne sont pas copiés automatiquement.</p></div>';
+  }
+  function updateReviewProgress(){
+    const sample=appState.manualSample||[],targets=appState.targetedReviews||[];
+    const p1=countReviewProgress(sample,'sample'),p2=countReviewProgress(targets,'target');
+    $('sampleProgress').textContent='Avancement de l’échantillon — '+progressLabel(p1,'fascicule(s)')+
+      '. Un fascicule est terminé lorsque ses quatre critères et sa conclusion sont renseignés.';
+    $('targetedSummary').textContent=progressLabel(p2,'anomalie(s)');
+    for(const [container,kind,items] of [['sample','sample',sample],['targetedChecks','target',targets]]){
+      const cards=$(container).querySelectorAll('details.review-card');
+      cards.forEach((card,index)=>{
+        const item=items[index];if(!item)return;
+        const text=card.querySelector('[data-review-status]');
+        if(text)text.textContent=(kind==='sample'?item.linkStatus+' · ':'')+reviewStage(item,kind)+
+          (item.result!=='Non vérifié'?' · Conclusion : '+item.result:'');
+      });
+    }
+  }
+  function jumpToReviewCard(event){
+    const link=event.target.closest('a[data-review-jump]');
+    if(!link)return;
+    const card=document.getElementById(link.dataset.reviewJump);
+    if(!card)return;
+    event.preventDefault();
+    if(card.closest('#targetedPanel'))$('targetedPanel').open=true;
+    card.open=true;
+    card.scrollIntoView({behavior:'smooth',block:'center'});
   }
   function renderTargetedChecks(){
     const items=appState.targetedReviews||[];
