@@ -20,8 +20,7 @@ assert.deepEqual(navigationLabels, [
   'Synthèse du contrôle',
   'Rapport de contrôle qualité',
   'Contrôles automatiques (déplier)',
-  'Points d’attention détaillés',
-  'Vérifications ciblées',
+  'Points d’attention et suivi',
   'Contrôle manuel sur échantillon',
   'Bilan général consolidé',
 ]);
@@ -126,7 +125,10 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.ok(perTitleSample.every(item=>item.reference&&item.linkStatus==='Aucun document Gallica identifié'));
   assert.ok(perTitleSample.every(item=>item.titleCheck==='Non vérifié'&&item.dateCheck==='Non vérifié'));
   assert.ok(perTitleSample.every(item=>item.result==='Non vérifié'));
-  assert.match(html, /id="cibles"/);
+  assert.doesNotMatch(html, /<section id="cibles">/);
+  assert.match(html, /id="attention"/);
+  assert.match(html, /id="verifyTomaison"/);
+  assert.match(html, /id="exportAttentionExcel"/);
   assert.match(html, /data-review-kind/);
   assert.match(html, /Suivi_anomalies/);
   assert.deepEqual(Array.from(api.computeSamplingPlan(sampledTitleResult,12),item=>item.size),[12,12]);
@@ -581,6 +583,60 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.match(html,/name:'Bilan_general'/);
   assert.match(html,/name:'Codes_erreur'/);
   assert.match(html,/name:'Actions_a_traiter'/);
+
+  // V11 — contrôle de tomaison facultatif et rubriques fusionnées.
+  const optionalReco={entries:[
+    {line:2,reference:'P_18550430',dateKey:'18550430',pages:4,cote:'P 1',title:'Titre test',collectionKey:'p1'},
+    {line:3,reference:'P_18550510',dateKey:'18550510',pages:4,cote:'P 1',title:'Titre test',collectionKey:'p1'},
+    {line:4,reference:'P_18550520',dateKey:'18550520',pages:4,cote:'P 1',title:'Titre test',collectionKey:'p1'}
+  ],diagnostics:{sheetName:'Récolement'}};
+  const optionalGallica={entries:[
+    {line:2,id:'G1',dateKey:'18550430',validPages:4,cote:'P 1',title:'Titre test',collectionKey:'p1',tomaison:'Année 11 Numéro 12',origin:'Bibliothèque'},
+    {line:3,id:'G2',dateKey:'18550510',validPages:5,cote:'P 1',title:'Titre test',collectionKey:'p1',tomaison:'Année 15 Numéro 13',origin:'Bibliothèque'},
+    {line:4,id:'G3',dateKey:'18550520',validPages:4,cote:'P 1',title:'Titre test',collectionKey:'p1',tomaison:'Année 11 Numéro 14',origin:'Bibliothèque'}
+  ],excluded:0,diagnostics:{sheetName:'État Gallica'}};
+  const optionalOn=api.compareData(optionalReco,optionalGallica,{verifyTomaison:true});
+  const optionalOff=api.compareData(optionalReco,optionalGallica,{verifyTomaison:false});
+  assert.equal(optionalOn.summary.tomaisonChecked,true);
+  assert.equal(optionalOff.summary.tomaisonChecked,false);
+  assert.equal(optionalOn.summary.tomaisonIssueCount,2);
+  assert.equal(optionalOff.summary.tomaisonIssueCount,0);
+  assert.equal(optionalOn.summary.anomalyCount-optionalOff.summary.anomalyCount,2);
+  assert.equal(optionalOn.summary.pageMismatchCount,optionalOff.summary.pageMismatchCount);
+  assert.equal(optionalOn.summary.expectedCount,optionalOff.summary.expectedCount);
+  assert.equal(optionalOn.summary.integratedCount,optionalOff.summary.integratedCount);
+  assert.equal(optionalOff.tomaisonChecks.length,0);
+  assert.equal(optionalOff.controls.find(c=>c.domain==='Tomaison').status,'NON_EXECUTE');
+  optionalOff.samplePlan=api.computeSamplingPlan(optionalOff);
+  optionalOff.sampleSeed='v11-stable';
+  optionalOff.sampleDrawnAt='03/12/2026';
+  optionalOff.targetedReviews=optionalOff.anomalies.map(a=>({...a,result:'Non vérifié',errorCode:'',comment:''}));
+  const optionalSample=api.createGuideSample(optionalOff,optionalOff.samplePlan,'v11-stable');
+  assert.ok(optionalSample.every(item=>item.tomaisonCheck==='Sans objet'));
+  optionalSample[0].titleCheck='Conforme';
+  optionalSample[0].dateCheck='Conforme';
+  optionalSample[0].sourceCheck='Conforme';
+  optionalSample[0].result='Conforme';
+  assert.equal(api.reviewStage(optionalSample[0],'sample'),'Terminé');
+  const optionalReport=api.reportHtml(optionalOff,optionalSample);
+  assert.match(optionalReport,/Tomaisons — contrôle non effectué/);
+  assert.doesNotMatch(optionalReport,/Tomaisons : uniquement les points à vérifier/);
+  const optionalConsolidated=api.consolidatedReportHtml(optionalOff,optionalSample);
+  assert.match(optionalConsolidated,/Contrôle des tomaisons : <strong>NON EFFECTUÉ<\/strong>/);
+  const optionalXlsx=api.buildResultsWorkbook(optionalOff,optionalSample,'attention');
+  const optionalWorkbook=await api.readWorkbookFile({name:'Gallicasoft_points_et_suivi.xlsx',
+    arrayBuffer:async()=>optionalXlsx.buffer.slice(optionalXlsx.byteOffset,optionalXlsx.byteOffset+optionalXlsx.byteLength)});
+  assert.deepEqual(Array.from(optionalWorkbook.sheets,item=>item.name),['Points_et_suivi','Codes_erreur','Consignes','Listes']);
+  const unified=optionalWorkbook.sheets[0];
+  assert.equal(unified.rows.length,optionalOff.anomalies.length+1);
+  assert.equal(unified.rows[0][14],'Constat automatique');
+  assert.equal(unified.rows[0][16],'Conclusion manuelle');
+  assert.equal(unified.rows[1][2],optionalOff.anomalies[0].nature);
+  const fullWorkbook=await api.readWorkbookFile({name:'Gallicasoft_resultats_controle.xlsx',
+    arrayBuffer:async()=>{const bytes=api.buildResultsWorkbook(optionalOff,optionalSample);return bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);}});
+  assert.equal(fullWorkbook.sheets[0].name,'Points_et_suivi');
+  assert.ok(fullWorkbook.sheets.some(item=>item.name==='Bilan_general'));
+  assert.ok(fullWorkbook.sheets.some(item=>item.name==='Echantillon_manuel'));
 
   const syntheticReco = {
     entries: [
