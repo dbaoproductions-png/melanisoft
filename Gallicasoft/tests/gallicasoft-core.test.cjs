@@ -383,8 +383,10 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(closeResult.summary.missingCount,1);
   assert.equal(closeResult.summary.unexpectedCount,1);
   assert.equal(closeResult.summary.pageMismatchCount,0);
-  assert.ok(closeResult.anomalies.some(a=>a.type==='ATTENDU_NON_INTEGRE'&&a.finding.includes('Correspondance probable')));
-  assert.ok(closeResult.anomalies.some(a=>a.type==='INTEGRE_NON_ATTENDU'&&a.finding.includes('Correspondance probable')));
+  assert.equal(closeResult.anomalies.filter(a=>a.type==='DATE_PROBABLE_A_CONFIRMER').length,1);
+  assert.equal(closeResult.summary.anomalyCount,1);
+  assert.ok(closeResult.anomalies[0].finding.includes('Correspondance proposée'));
+  assert.equal(closeResult.anomalies.filter(a=>a.type==='ATTENDU_NON_INTEGRE'||a.type==='INTEGRE_NON_ATTENDU').length,0);
 
   // V6 : une série hebdomadaire décalée de -1 jour doit être proposée
   // même si chaque fascicule possède plusieurs candidats dans la fenêtre ±7 jours.
