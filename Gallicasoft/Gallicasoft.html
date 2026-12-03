@@ -891,7 +891,7 @@
   function parseTomaison(value){
     const raw=String(value??'').trim();
     const normalized=normalizeText(raw);
-    const labelCount=label=>(normalized.match(new RegExp(`\\b${label}\\b`,'g'))||[]).length;
+    const labelCount=label=>(normalized.match(new RegExp('\\b'+label+'\\b','g'))||[]).length;
     const yearMatch=normalized.match(/\bannee\s+(\d+(?:\s+\d+)?)/);
     const editionMatch=normalized.match(/\bedition\s+(.+?)(?=\s+(?:annee|edition|numero)\b|$)/);
     const numberMatch=normalized.match(/\bnumero\s+(\d+(?:\s+\d+)?)/);
@@ -900,70 +900,105 @@
     const number=numberMatch?numberMatch[1].replace(/\s+/g,'-'):'';
     const yearNumber=/^\d+$/.test(year)?Number(year):null;
     const issueNumber=/^\d+$/.test(number)?Number(number):null;
-    const issues=[];
+    const issues=[],information=[];
     if(!raw)issues.push('Tomaison absente.');
-    if(raw&&!year)issues.push('Année de tomaison absente ou illisible.');
+    if(raw&&!year){
+      if(labelCount('annee'))issues.push('Mention « Année » présente, mais valeur absente ou illisible.');
+      else if(number)information.push('Année non renseignée : une tomaison limitée au numéro du fascicule peut être normale.');
+    }
     if(raw&&!number)issues.push('Numéro de fascicule absent ou illisible.');
     if(labelCount('annee')>1)issues.push('Libellé « Année » répété.');
     if(labelCount('edition')>1)issues.push('Libellé « Édition » répété.');
     if(labelCount('numero')>1)issues.push('Libellé « Numéro » répété.');
-    if(yearNumber!==null&&yearNumber>500)issues.push(`Année de tomaison improbable (${yearNumber}).`);
-    return {
-      raw,normalized,year,edition,number,yearNumber,issueNumber,
-      hasEdition:Boolean(edition),issues
-    };
+    if(yearNumber!==null&&yearNumber>500)issues.push('Année de tomaison improbable ('+yearNumber+').');
+    return {raw,normalized,year,edition,number,yearNumber,issueNumber,
+      hasEdition:Boolean(edition),issues,information};
   }
   function analyzeTomaisonEntries(found){
     const checks=found.map(item=>{
       const parsed=parseTomaison(item.tomaison);
-      return {item,...parsed,issues:[...parsed.issues],structureIssue:parsed.issues.length>0,chronologyIssue:false};
+      return {item,...parsed,issues:[...parsed.issues],information:[...parsed.information],
+        structureIssue:parsed.issues.length>0,chronologyIssue:false};
     });
     const addChronologyIssue=(check,message)=>{
       if(!check.issues.includes(message))check.issues.push(message);
       check.chronologyIssue=true;
     };
-    const comparable=checks.filter(check=>
-      check.item.dateKey&&check.yearNumber!==null&&check.issueNumber!==null&&!check.structureIssue
+    const dated=checks.filter(check=>dateBounds(check.item.dateKey)&&Number.isFinite(dateKeyTimestamp(check.item.dateKey)))
+      .sort((a,b)=>dateKeyTimestamp(a.item.dateKey)-dateKeyTimestamp(b.item.dateKey)||(a.item.line||0)-(b.item.line||0));
+    const gapDays=(a,b)=>Math.abs(dateKeyTimestamp(b.item.dateKey)-dateKeyTimestamp(a.item.dateKey))/DAY_MS;
+    // Un saut puis un retour immédiat est très probablement porté par la valeur centrale.
+    // Ne jamais répercuter la même suspicion sur la ligne suivante.
+    const datedYears=dated.filter(check=>check.yearNumber!==null&&!check.structureIssue);
+    const suspectYear=new Set();
+    for(let i=1;i<datedYears.length-1;i++){
+      const before=datedYears[i-1],current=datedYears[i],after=datedYears[i+1];
+      if(gapDays(before,current)>400||gapDays(current,after)>400)continue;
+      if(Math.abs(before.yearNumber-after.yearNumber)<=1&&
+        Math.abs(current.yearNumber-before.yearNumber)>=2&&Math.abs(current.yearNumber-after.yearNumber)>=2){
+        suspectYear.add(current);
+        addChronologyIssue(current,'Année '+current.yearNumber+
+          ' isolée entre les années '+before.yearNumber+' et '+after.yearNumber+
+          ' : possible erreur de saisie ou changement de numérotation à vérifier.');
+      }
+    }
+    // Une rupture durable mérite un seul signalement sur la première occurrence,
+    // plutôt que deux alertes successives sur l'aller et le retour.
+    for(let i=1;i<datedYears.length;i++){
+      const previous=datedYears[i-1],current=datedYears[i];
+      if(suspectYear.has(previous)||suspectYear.has(current)||gapDays(previous,current)>400)continue;
+      const calendarGap=Math.abs(Number(firstDateKey(current.item.dateKey).slice(0,4))-
+        Number(firstDateKey(previous.item.dateKey).slice(0,4)));
+      if(Math.abs(current.yearNumber-previous.yearNumber)>Math.max(2,calendarGap+1)){
+        addChronologyIssue(current,'Rupture de numérotation des années ('+
+          previous.yearNumber+' → '+current.yearNumber+
+          '). Vérifier si elle provient de la publication ou de la notice.');
+      }
+    }
+    // Les numéros peuvent recommencer pour une nouvelle année ou édition.
+    // Les fascicules sans « Année » restent contrôlables, dans leur propre série.
+    const comparable=dated.filter(check=>check.issueNumber!==null&&!check.structureIssue);
+    const groups=groupBy(comparable,check=>
+      (check.yearNumber===null?'sans-annee':String(check.yearNumber))+'|'+
+      (normalizeText(check.edition)||'sans-edition')
     );
-    const chronologyGroups=groupBy(comparable,check=>
-      `${check.yearNumber}|${normalizeText(check.edition)||'sans-edition'}`
-    );
-    for(const rows of chronologyGroups.values()){
+    for(const rows of groups.values()){
       rows.sort((a,b)=>dateKeyTimestamp(a.item.dateKey)-dateKeyTimestamp(b.item.dateKey)||(a.item.line||0)-(b.item.line||0));
       let previous=null;
       const seenNumbers=new Map();
-      rows.forEach(check=>{
+      for(const check of rows){
         const date=firstDateKey(check.item.dateKey);
         const earlier=seenNumbers.get(check.issueNumber);
-        if(earlier&&earlier!==date){
-          addChronologyIssue(check,`Numéro ${check.issueNumber} déjà observé le ${formatDateKey(earlier)} dans la même année et la même édition.`);
-        }else if(date){
-          seenNumbers.set(check.issueNumber,date);
+        // Une même année de tomaison peut être réutilisée par erreur sur des
+        // fascicules très éloignés ; ne pas créer de faux doublons interannuels.
+        if(earlier&&earlier.date!==date&&gapDays(earlier.check,check)<=400){
+          addChronologyIssue(check,'Numéro '+check.issueNumber+
+            ' déjà observé le '+formatDateKey(earlier.date)+
+            ' dans la même série de tomaison.');
+        }else if(!earlier||gapDays(earlier.check,check)>400){
+          seenNumbers.set(check.issueNumber,{date,check});
         }
-        if(previous&&date&&firstDateKey(previous.item.dateKey)!==date&&check.issueNumber<previous.issueNumber){
-          addChronologyIssue(check,`Numéro ${check.issueNumber} inférieur au numéro ${previous.issueNumber} observé à la date précédente dans la même année et la même édition.`);
+        if(previous&&date!==firstDateKey(previous.item.dateKey)&&gapDays(previous,check)<=400&&
+          check.issueNumber<previous.issueNumber){
+          // Si l'année a un défaut isolé, éviter une cascade dans la série.
+          if(!suspectYear.has(check)&&!suspectYear.has(previous)){
+            addChronologyIssue(check,'Numéro '+check.issueNumber+' inférieur au numéro '+
+              previous.issueNumber+' précédent dans la même série : vérifier une éventuelle renumérotation.');
+          }
         }
         previous=check;
-      });
-    }
-    const datedByCollection=[...comparable].sort((a,b)=>
-      dateKeyTimestamp(a.item.dateKey)-dateKeyTimestamp(b.item.dateKey)||(a.item.line||0)-(b.item.line||0)
-    );
-    let previousYear=null;
-    datedByCollection.forEach(check=>{
-      if(previousYear&&firstDateKey(previousYear.item.dateKey)!==firstDateKey(check.item.dateKey)&&check.yearNumber<previousYear.yearNumber){
-        addChronologyIssue(check,`Année ${check.yearNumber} inférieure à l’année ${previousYear.yearNumber} observée à la date précédente.`);
       }
-      previousYear=check;
-    });
+    }
     return {
       checks,
       issueCount:checks.filter(check=>check.issues.length).length,
       blankCount:checks.filter(check=>!check.raw).length,
       structureCount:checks.filter(check=>check.structureIssue).length,
-      chronologyCount:checks.filter(check=>check.chronologyIssue).length
+      chronologyCount:checks.filter(check=>check.chronologyIssue).length,
+      partialCount:checks.filter(check=>check.information.length&&!check.issues.length).length
     };
   }
+
   function sortTomaisonChecks(checks){
     return [...checks].sort((a,b)=>{
       const aTimestamp=dateKeyTimestamp(a.item.dateKey);
