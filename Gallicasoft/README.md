@@ -1,3 +1,11 @@
+## Exhaustivité et regroupements documentaires
+
+Le contrôle « Concordance des références après prise en compte des regroupements documentaires » ne se base plus sur la seule soustraction du nombre de références du récolement et du nombre de documents Gallica. Il est **OK** lorsque toutes les références et tous les documents ont un rapprochement strict, y compris si plusieurs fascicules ont été associés à un seul document par plage de dates et concordance de pages.
+
+La différence brute reste conservée dans la synthèse, le rapport et le classeur Excel. Chaque regroupement demeure **ALERTE** dans le contrôle séparé « Regroupements documentaires à confirmer sur les originaux » : un résultat satisfaisant en exhaustivité ne valide donc **pas** automatiquement la pertinence documentaire du regroupement.
+
+Quand des références ou documents restent sans rapprochement strict, la concordance est **ALERTE**, même si la différence brute est nulle et même si des correspondances probables ont été proposées (non confirmées). L'objectif est de supprimer les faux écarts arithmétiques sans supprimer les investigations documentaires.
+
 ## Interprétation métier des tomaisons (révision de décembre 2026)
 
 Le contrôle facultatif des tomaisons distingue maintenant **erreur/alerte**, **information partielle** et **conforme**.
