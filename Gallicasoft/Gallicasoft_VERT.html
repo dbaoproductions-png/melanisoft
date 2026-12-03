@@ -225,7 +225,7 @@
       <p class="small">Le logiciel confronte les fichiers de récolement et de Gallica. Le contrôle des originaux (titre, date, tomaison, source), l’identification des erreurs et la décision sur le lot restent manuels. Les contrôles techniques des fichiers images, METS et ALTO sont réalisés en amont par la BnF, pas par Gallicasoft.</p>
       <div class="actions">
         <button id="analyze" disabled>Comparer le récolement et Gallica</button>
-        <button id="exportExcel" disabled>Exporter les résultats (Excel)</button>
+        <button id="exportExcel" disabled>Exporter le bilan et le suivi (Excel .xlsx)</button>
         <button id="exportReport" class="secondary" disabled>Exporter le rapport détaillé (HTML)</button>
         <button id="exportGeneral" class="secondary" disabled>Exporter le bilan général (HTML)</button>
         <button id="reset" class="secondary">Réinitialiser</button>
@@ -1764,7 +1764,7 @@
       : 'Aucune anomalie de structure ou de chronologie détectée ; la concordance avec les originaux reste à vérifier.';
     return {
       summary:'<p><strong>Exhaustivité et pages.</strong> '+intro+' '+grouping+' '+pages+' '+calendar+'</p><p><strong>À examiner.</strong> '+attention+'</p><p><strong>Rapprochement.</strong> '+periods+' '+probable+'</p>',
-      report:'<p><strong>Périmètre et exhaustivité.</strong> '+intro+' '+grouping+'</p><p><strong>Pagination.</strong> '+pages+'</p><p><strong>Dates et calendrier.</strong> '+periods+' '+dates+' '+repeats+' '+frequency+' '+calendar+' '+probable+'</p><p><strong>Tomaisons.</strong> '+tomaison+'</p><p><strong>Vérifications à effectuer.</strong> '+attention+'</p><p><strong>Conclusion.</strong> Les contrôles automatiques ne remplacent pas la consultation des originaux. Confirmer les exceptions documentaires, puis vérifier sur l’échantillon les dates, les tomaisons, le titre et la source.</p>'
+      report:'<p><strong>Périmètre et exhaustivité.</strong> '+intro+' '+grouping+'</p><p><strong>Pagination.</strong> '+pages+'</p><p><strong>Dates et calendrier.</strong> '+periods+' '+dates+' '+repeats+' '+frequency+' '+calendar+' '+probable+'</p><p><strong>Tomaisons.</strong> '+tomaison+'</p><p><strong>Vérifications à effectuer.</strong> '+attention+'</p><p><strong>Conclusion.</strong> Les contrôles automatiques ne remplacent pas la consultation des originaux. Confirmer les exceptions documentaires, puis vérifier sur l’échantillon le titre, la date et la source'+(summary.tomaisonChecked===false?'.':' ainsi que la tomaison.')+'</p>'
     };
   }
   function renderResult(){
@@ -2407,6 +2407,25 @@
       reviewStage(item,'target'),(item.relatedSampleIndexes||[]).map(index=>sample[index].sampleNumber).join(', '),item.sharedObservation?.text||'',
       item.errorCodeOther||'',errorCodeMeaning(item.errorCode)
     ])];
+
+    // Feuille opérationnelle unique : les signalements et leur suivi, sans bascule
+    // entre deux onglets. Les autres feuilles détaillées sont conservées pour l'audit.
+    const unitedHeaders=['N°','Statut du contrôle automatique','Point à examiner','Titre','Cote',
+      'Date attendue','Date Gallica','Pages attendues','Pages valides Gallica',
+      'Référence prestataire','ID DOC NUM','URL Gallica','Ligne récolement','Ligne état',
+      'Constat automatique','Avancement manuel','Conclusion manuelle','N° des images',
+      'Code erreur','Code hors liste','Légende du code','Origine de correction',
+      'Commentaire manuel','Fiche échantillon liée','Constat commun'];
+    const unitedRows=[unitedHeaders,...(result.targetedReviews||[]).map(item=>[
+      item.number,item.level==='VERIFICATION'?'À VÉRIFIER':item.level,item.nature,item.title,item.cote,
+      formatDateKey(item.dateExpected),formatDateKey(item.dateGallica),
+      item.pagesExpected,item.pagesGallica,item.providerRef,item.id,item.url,
+      item.recoLine,item.stateLine,item.finding,reviewStage(item,'target'),
+      item.result,item.imageNumbers,item.errorCode,item.errorCodeOther||'',
+      errorCodeMeaning(item.errorCode),item.issueOrigin,item.comment,
+      (item.relatedSampleIndexes||[]).map(index=>sample[index].sampleNumber).join(', '),
+      item.sharedObservation?.text||''
+    ])];
     const instructionRows=[
       ['Point de contrôle','Consigne'],
       ['Exhaustivité','Comparer les références et pages produites aux documents Gallica. Une plage peut correspondre à une référence, ou à plusieurs références regroupées à vérifier. Le nombre brut de documents peut donc différer sans constituer une perte.'],
@@ -2418,7 +2437,7 @@
       ['Calendrier','La périodicité probable est déduite des intervalles entre les dates du récolement, titre par titre. Les absences consécutives dans Gallica sont regroupées en ruptures de régularité. Cette périodicité reste indicative et chaque rupture doit être vérifiée visuellement dans le calendrier.'],
       ['Tomaison','Dans Tomaisons et Points_attention, traiter en priorité les incohérences chronologiques ; examiner ensuite les valeurs entièrement absentes et les informations absentes ou illisibles. Les absences ne prouvent pas une erreur : toujours respecter les mentions effectivement imprimées sur le fascicule.'],
       ['Concordance','Le tirage est effectué sur les références PDF du récolement. Vérifier séparément titre, date, tomaison et établissement/cote sur les originaux. Une correspondance probable n’est jamais une validation.'],
-      ['Suivi des anomalies','Les anomalies ciblées sont indépendantes de l’échantillon aléatoire. Renseigner les images concernées, le code d’erreur fourni par le référentiel métier et la nature de la correction.'],
+      ['Suivi des anomalies','L’onglet « Points_et_suivi » rassemble le signalement automatique et les vérifications manuelles dans une même ligne, avec filtres, conclusion, code d’erreur et commentaire. Les autres onglets détaillés sont conservés comme annexes pour l’audit.'],
       ['Fiches communes','Les fiches présentes dans les deux circuits sont reliées par référence PDF ou identifiant Gallica. Le constat commun est partagé, mais les critères et les conclusions restent indépendants.'],
       ['Avancement manuel','Non commencé : aucune saisie. En cours : une ou plusieurs informations sont saisies. Terminé : conclusion renseignée et, pour l’échantillon, les quatre critères renseignés. Une conclusion manuelle ne vaut pas acceptation du lot.'],
       ['Traçabilité du tirage','Conserver le numéro de graine et les fichiers sources : le même jeu de références dans le même ordre reproduit la sélection. Exporter le résultat avant de fermer la page.'],
@@ -2438,6 +2457,7 @@
       ['Précaution','Aucune décision d’acceptation ou de rejet du lot n’est prise par le logiciel.'],
       [],
       ['CONTRÔLE AUTOMATIQUE','Résultat'],
+      ['Contrôle facultatif des tomaisons',summary.tomaisonChecked===false?'NON EFFECTUÉ':'Effectué'],
       ['Références attendues',summary.expectedCount],
       ['Documents Gallica',summary.integratedCount],
       ['Pages attendues',summary.expectedPages],
@@ -2446,7 +2466,7 @@
       ['Documents sans correspondance certaine',summary.unexpectedCount],
       ['Correspondances probables à confirmer',summary.probableMatchCount],
       ['Écarts de pagination',summary.pageMismatchCount],
-      ['Tomaisons à examiner',summary.tomaisonIssueCount],
+      ['Tomaisons à examiner',summary.tomaisonChecked===false?'Non évalué':summary.tomaisonIssueCount],
       ['Ruptures du calendrier',summary.regularityBreakCount],
       ['Points d’attention automatiques',summary.anomalyCount],
       [],
@@ -2480,6 +2500,12 @@
     ])];
     const summaryHeaderRow=summaryRows.findIndex(row=>row[0]==='Titre')+1;
     const sheets=[
+      {name:'Points_et_suivi',xml:worksheetXml(unitedRows,
+        [8,20,36,43,17,17,17,18,18,43,20,44,17,17,75,18,22,18,18,19,65,23,55,22,55],
+        {headerRows:[1],filterRef:`A1:Y${unitedRows.length}`,freezeRows:1,validation:[
+          {range:`Q2:Q${Math.max(2,unitedRows.length)}`,formula:"'Listes'!$A$1:$A$5"},
+          {range:`S2:S${Math.max(2,unitedRows.length)}`,formula:codeValidationFormula}
+        ]})},
       {name:'Bilan_general',xml:worksheetXml(bilanRows,[50,65,26],{headerRows:[6,19,25,32,37,44],titleRows:[1],freezeRows:1})},
       {name:'Actions_a_traiter',xml:worksheetXml(actionsRows,[20,12,42,18,70,22,18,22,50,50],{headerRows:[1],filterRef:`A1:J${actionsRows.length}`,freezeRows:1})},
       {name:'Codes_erreur',xml:worksheetXml(codeRows,[16,28,62,90,52],{headerRows:[1],filterRef:`A1:E${codeRows.length}`,freezeRows:1})},
