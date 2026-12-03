@@ -264,7 +264,10 @@
     gallicaWorkbook:null,
     result:null,
     manualSample:[],
-    samplePlan:[]
+    samplePlan:[],
+    targetedReviews:[],
+    sampleSeed:'',
+    sampleDrawnAt:''
   };
   const DAY_MS=86400000;
 
@@ -1239,7 +1242,7 @@
       const wanted=expectedGroups.get(key)||[];
       const found=stateGroups.get(key)||[];
       const representative=found[0]||wanted[0]||{};
-      const title=representative.title||wanted.find(item=>item.title)?.title||('Collection '+(representative.cote||wanted[0]?.cote||key));
+      const title=[representative.title,...wanted.map(item=>item.title),...found.map(item=>item.title)].filter(Boolean).sort((a,b)=>b.length-a.length)[0]||('Collection '+(representative.cote||wanted[0]?.cote||key));
       const cote=representative.cote||wanted.find(item=>item.cote)?.cote||'';
       const before=anomalies.length;
       let groupMissing=0,groupUnexpected=0,groupPageMismatch=0,groupBlankDates=0;
@@ -1557,27 +1560,74 @@
     const [,code,size]=GUIDE_2023_SAMPLE_TABLE.find(([maximum])=>n<=maximum);
     return {code,size:Math.min(size,n)};
   }
+
+  function sampleCollectionForKey(result,key){
+    const stateKeys=[...new Set(result.integrated.map(item=>safeCollectionKey(item,'gallica-inconnu')))];
+    return result.expected.filter(item=>{
+      const original=safeCollectionKey(item,'attendu-inconnu');
+      return original===key||(!stateKeys.includes(original)&&stateKeys.length===1&&stateKeys[0]===key);
+    });
+  }
   function computeSamplingPlan(result,manualPerTitle=null){
     return result.titleSummaries.map(title=>{
       const guide=guideSamplingForLot(title.expectedCount);
-      const available=result.integrated.filter(item=>safeCollectionKey(item,'gallica-inconnu')===title.key&&(item.url||item.id)).length;
-      const recommendedSize=Math.min(guide.size,available);
+      const available=sampleCollectionForKey(result,title.key).length;
+      const availableGallica=result.integrated.filter(item=>safeCollectionKey(item,'gallica-inconnu')===title.key&&(item.url||item.id)).length;
       const target=manualPerTitle===null?guide.size:Math.max(1,Math.floor(manualPerTitle));
       return {
         key:title.key,title:title.title,cote:title.cote,lotSize:title.expectedCount,
-        available,code:guide.code,guideSize:guide.size,recommendedSize,
+        available,availableGallica,code:guide.code,guideSize:guide.size,recommendedSize:Math.min(guide.size,available),
         size:Math.min(target,available),mode:manualPerTitle===null?'Guide 2023':'Personnalisé',
-        limitation:available<guide.size?'Nombre de documents Gallica disponibles inférieur à la taille prévue par le guide.':''
+        limitation:available<title.expectedCount?'Certaines références du récolement ne sont pas exploitables pour le tirage.':''
       };
     });
   }
-  function createGuideSample(result,plan){
+  function seededRandom(seed){
+    let h=2166136261;
+    for(const c of String(seed)){h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;}
+    return ()=>{
+      h=(h+0x6D2B79F5)>>>0;
+      let t=h;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);
+      return ((t^(t>>>14))>>>0)/4294967296;
+    };
+  }
+  function drawWithSeed(items,count,seed){
+    const copy=[...items],random=seededRandom(seed);
+    for(let i=copy.length-1;i>0;i--){
+      const j=Math.floor(random()*(i+1));
+      [copy[i],copy[j]]=[copy[j],copy[i]];
+    }
+    return copy.slice(0,Math.min(count,copy.length));
+  }
+  function createGuideSample(result,plan,seed='test'){
     const selected=[];
+    const matchKey=e=>String(e?.reference||'')+'|'+String(e?.line||'')+'|'+String(e?.dateKey||'');
+    const probable=new Map((result.probableMatches||[]).map(pair=>[matchKey(pair.expected),pair]));
     for(const entry of plan){
       if(!entry.size)continue;
-      const collection=result.integrated.filter(item=>safeCollectionKey(item,'gallica-inconnu')===entry.key);
-      const draw=createManualSample(collection,entry.size);
-      for(const row of draw)selected.push({...row,sampleNumber:selected.length+1});
+      const wanted=sampleCollectionForKey(result,entry.key);
+      const found=result.integrated.filter(item=>safeCollectionKey(item,'gallica-inconnu')===entry.key);
+      const mapped=new Map();
+      for(const match of reconcileGallicaPeriods(wanted,found).matches){
+        for(const expected of match.expectedItems)mapped.set(expected,{state:match.stateItem,kind:match.kind});
+      }
+      const drawn=drawWithSeed(wanted,entry.size,seed+'|'+entry.key);
+      for(const reco of drawn){
+        const sure=mapped.get(reco),candidate=!sure?probable.get(matchKey(reco)):null;
+        const state=sure?.state||candidate?.state||null;
+        const linkStatus=sure?(sure.kind==='REGROUPEMENT'?'Regroupement à confirmer':'Correspondance par date ou période'):
+          candidate?'Correspondance probable — à confirmer':'Aucun document Gallica identifié';
+        selected.push({
+          sampleNumber:selected.length+1,reference:reco.reference,pagesExpected:reco.pages,
+          dateKey:reco.dateKey,title:[reco.title,state?.title].filter(Boolean).sort((a,b)=>b.length-a.length)[0]||entry.title,
+          cote:reco.cote||entry.cote,line:reco.line,
+          id:state?.id||'',url:state?.url||'',tomaison:state?.tomaison||'',
+          origin:state?.origin||'',sourceArk:state?.sourceArk||'',
+          linkStatus,result:'Non vérifié',titleCheck:'Non vérifié',dateCheck:'Non vérifié',
+          tomaisonCheck:'Non vérifié',sourceCheck:'Non vérifié',
+          imageNumbers:'',errorCode:'',issueOrigin:'À déterminer',comment:''
+        });
+      }
     }
     return selected;
   }
@@ -1598,6 +1648,7 @@
       'Le tirage est aléatoire ; la décision de conformité exige une vérification manuelle et une qualification des défauts.';
     return plan;
   }
+  function freshSampleSeed(){return String(Date.now())+'-'+Math.floor(Math.random()*1000000000);}
   const controlExplanations={"Sources":"Vérifie que les deux classeurs ont été lus et indique les feuilles utilisées. Ce contrôle ne juge pas la qualité des images.","Exhaustivité":"Compare les références du récolement aux documents Gallica : références retrouvées, documents supplémentaires et regroupements éventuels. Une différence de nombre n’est pas à elle seule une perte de fascicule.","Dates":"Compare les dates et les périodes éditoriales. Les correspondances probables sont des pistes à confirmer sur les fascicules, jamais des correspondances validées automatiquement.","Calendrier":"Recherche les interruptions apparentes d’une publication selon sa périodicité estimée. Un changement éditorial ou une lacune du récolement peut expliquer une rupture.","Pages":"Compare le total des pages, puis la pagination des fascicules ayant une correspondance certaine. Un total identique ne garantit pas que chaque fascicule est complet.","Tomaison":"Analyse les mentions d’année, d’édition et de numéro ainsi que leur succession. Une variation peut provenir de la notice ou du journal lui-même : seul l’original permet de trancher.","Métadonnées":"Recherche les informations manquantes, les identifiants répétés et les liens Gallica dupliqués. Ces vérifications portent sur les données fournies, pas sur leur conformité visuelle à l’original."};
   const controlOrder=['Sources','Exhaustivité','Dates','Calendrier','Pages','Tomaison','Métadonnées'];
   function renderAutomaticControls(controls){
@@ -1940,7 +1991,15 @@
       appState.result=compareData(reco,gallica);
       appState.samplePlan=selectedSamplingPlan(appState.result);
       appState.result.samplePlan=appState.samplePlan;
-      appState.manualSample=createGuideSample(appState.result,appState.samplePlan);
+      appState.sampleSeed=freshSampleSeed();
+      appState.sampleDrawnAt=new Date().toLocaleString('fr-FR');
+      appState.result.sampleSeed=appState.sampleSeed;
+      appState.result.sampleDrawnAt=appState.sampleDrawnAt;
+      appState.manualSample=createGuideSample(appState.result,appState.samplePlan,appState.sampleSeed);
+      appState.targetedReviews=appState.result.anomalies.map(item=>({
+        ...item,result:'Non vérifié',imageNumbers:'',errorCode:'',issueOrigin:'À déterminer',comment:''
+      }));
+      appState.result.targetedReviews=appState.targetedReviews;
       setProgress(90,'Construction du rapport et de l’échantillon…');
       renderResult();
       $('exportExcel').disabled=false;
