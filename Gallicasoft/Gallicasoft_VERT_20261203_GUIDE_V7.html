@@ -1561,7 +1561,7 @@
   function computeSamplingPlan(result,manualPerTitle=null){
     return result.titleSummaries.map(title=>{
       const guide=guideSamplingForLot(title.expectedCount);
-      const available=result.integrated.filter(item=>safeCollectionKey(item,'gallica-inconnu')===title.key).length;
+      const available=result.integrated.filter(item=>safeCollectionKey(item,'gallica-inconnu')===title.key&&(item.url||item.id)).length;
       const recommendedSize=Math.min(guide.size,available);
       const target=manualPerTitle===null?guide.size:Math.max(1,Math.floor(manualPerTitle));
       return {
@@ -1991,11 +1991,11 @@
   $('gallicaSheet').addEventListener('change',()=>{$('gallicaSheet').dataset.userSelected='1';});
   $('autoSample').addEventListener('change',()=>{
     $('sampleSize').disabled=$('autoSample').checked;
-    if(appState.result)selectedSamplingPlan(appState.result);
+    if(appState.result){selectedSamplingPlan(appState.result);$('sampleRule').textContent+=' Cliquez sur « Regénérer l’échantillon » pour appliquer ce changement.';}
     else $('sampleRule').textContent=$('autoSample').checked?'Calcul selon le guide 2023, par titre, après l’analyse.':'Saisissez le nombre de fascicules à tirer par titre.';
   });
   $('sampleSize').addEventListener('change',()=>{
-    if(!$('autoSample').checked&&appState.result)selectedSamplingPlan(appState.result);
+    if(!$('autoSample').checked&&appState.result){selectedSamplingPlan(appState.result);$('sampleRule').textContent+=' Cliquez sur « Regénérer l’échantillon » pour appliquer ce changement.';}
   });
   $('analyze').addEventListener('click',analyze);
   $('reset').addEventListener('click',resetApplication);
