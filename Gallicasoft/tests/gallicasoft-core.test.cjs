@@ -325,6 +325,22 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   // alerte supplémentaire provient d'une régression introduite dans la notice.
   assert.equal(tomResult.summary.tomaisonIssueCount,2);
   assert.equal(tomResult.summary.anomalyCount,2);
+  const sourceSeries={entries:[1,2,3,4].map(n=>({
+    line:n+1,reference:'REF_1933081'+n,dateKey:'1933081'+n,pages:2,
+    cote:'PAR 622',title:'Information méridionale',collectionKey:'par622'
+  })),diagnostics:{sheetName:'PAR622'}};
+  const stateSeries={entries:[1,2,3,4].map(n=>({
+    ...mkJournalState('1933081'+n,300+n,2),cote:'PAR 622',collectionKey:'par622',
+    tomaison:'Année 57 Numéro 100'
+  })),excluded:0,diagnostics:{sheetName:'information meridionale'}};
+  const seriesResult=api.compareData(sourceSeries,stateSeries,{checkTomaison:true});
+  assert.equal(seriesResult.summary.tomaisonIssueCount,3);
+  assert.equal(seriesResult.summary.anomalyCount,3);
+  const tomGroup=seriesResult.verificationGroups.find(g=>g.kind==='Série de tomaisons à vérifier');
+  assert.ok(tomGroup,'Une série d’alertes contiguës doit former un dossier');
+  assert.equal(tomGroup.numbers.length,3,'Tous les constats de la série doivent rester traçables');
+  assert.equal(seriesResult.summary.verificationGroupCount,1);
+
 
   const chronologicalTomaisons = api.analyzeTomaisonEntries([
     { line: 2, dateKey: '19100101', tomaison: 'Année 1 Numéro 10' },
