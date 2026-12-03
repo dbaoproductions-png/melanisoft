@@ -1111,6 +1111,7 @@
   function compareData(recoParsed,gallicaParsed,options={}){
     const checkTomaison=options.checkTomaison!==false;
     const expected=recoParsed.entries;
+    const absentDeclared=recoParsed.absentEntries||[];
     const integrated=gallicaParsed.entries;
     const anomalies=[];
     const stateGroups=groupBy(integrated,item=>safeCollectionKey(item,'gallica-inconnu'));
@@ -1121,10 +1122,16 @@
       return {...item,mappedCollectionKey:key};
     });
     const expectedGroups=groupBy(mappedExpected,item=>item.mappedCollectionKey);
+    const mappedAbsences=absentDeclared.map(item=>{
+      let key=safeCollectionKey(item,'attendu-inconnu');
+      if(!stateGroups.has(key)&&uniqueStateKeys.length===1)key=uniqueStateKeys[0];
+      return {...item,mappedCollectionKey:key};
+    });
+    const absenceGroups=groupBy(mappedAbsences,item=>item.mappedCollectionKey);
     const allKeys=[...new Set([...stateGroups.keys(),...expectedGroups.keys()])];
     const titleSummaries=[];
     const tomaisonChecks=[];
-    const candidates=[];
+    const candidates=[],absenceLinks=[],pageDiscrepancies=[],compensationCases=[];
     let missingCount=0,unexpectedCount=0,pageMismatchCount=0,blankStateDates=0,duplicateDates=0,metadataIssues=0;
     let regularityBreakCount=0,periodicityDeterminedCount=0;
     let matchedExpectedCount=0,matchedStateCount=0,groupedDocuments=0,rangeDateOffsets=0;
@@ -1132,6 +1139,7 @@
 
     for(const key of allKeys){
       const wanted=expectedGroups.get(key)||[];
+      const declaredAbsent=absenceGroups.get(key)||[];
       const found=stateGroups.get(key)||[];
       const representative=found[0]||wanted[0]||{};
       const title=representative.title||wanted.find(item=>item.title)?.title||('Collection '+(representative.cote||wanted[0]?.cote||key));
@@ -1220,10 +1228,15 @@
         const expectedPages=sumNumbers(assigned,'pages');
         if(Number.isFinite(stateItem.validPages)&&expectedPages!==stateItem.validPages){
           groupPageMismatch++;pageMismatchCount++;
-          anomalies.push(makeAnomaly('ECART_PAGES','Nombre de pages différent','ALERTE',{
+          const pageAnomaly=makeAnomaly('ECART_PAGES','Nombre de pages différent','ALERTE',{
             expected:assigned[0],state:stateItem,title,cote,
             finding:expectedPages+' page(s) au récolement, '+stateItem.validPages+' page(s) valides dans Gallica pour la date ou plage considérée.'
-          }));
+          });
+          anomalies.push(pageAnomaly);
+          if(assigned.length===1)pageDiscrepancies.push({
+            expected:assigned[0],state:stateItem,missingPages:expectedPages-stateItem.validPages,
+            anomaly:pageAnomaly,collectionKey:key,title,cote
+          });
         }
         if(assigned.length>1){
           groupedDocuments++;
@@ -1249,6 +1262,50 @@
           }
         }
       }
+      // Les absences déclarées sont recherchées séparément des références livrées.
+      // L’information n’est jamais convertie automatiquement en livraison conforme.
+      const currentAbsences=declaredAbsent.map(item=>{
+        const nearby=foundDated.filter(doc=>intervalsOverlap(item.dateKey,doc.dateKey));
+        const matched=nearby.length===1?nearby[0]:null;
+        const link={expected:item,state:matched,states:nearby,
+          status:matched?'Présent dans Gallica':nearby.length?'Correspondance ambiguë':'Non retrouvé dans Gallica',
+          additional:matched?!matchedState.has(matched):false,title,cote};
+        absenceLinks.push(link);
+        return link;
+      });
+      const absentByUnexpected=new Map();
+      currentAbsences.filter(link=>link.additional).forEach(link=>{
+        if(!absentByUnexpected.has(link.state))absentByUnexpected.set(link.state,[]);
+        absentByUnexpected.get(link.state).push(link);
+      });
+      // Compensation probable : un fascicule à pages déficitaires suivi d'un
+      // fascicule déclaré absent mais doté exactement du même déficit de pages.
+      const possiblePages=pageDiscrepancies.filter(pair=>pair.collectionKey===key&&pair.missingPages>0);
+      const possiblePairs=[];
+      for(const pair of possiblePages){
+        for(const link of currentAbsences){
+          if(!link.additional||!link.state||!Number.isFinite(link.state.validPages)||
+             link.state.validPages!==pair.missingPages)continue;
+          const gap=(dateKeyTimestamp(link.expected.dateKey)-dateKeyTimestamp(pair.expected.dateKey))/DAY_MS;
+          if(gap>0&&gap<=14)possiblePairs.push({pair,link,gap});
+        }
+      }
+      const usedCompensations=new Set();
+      for(const candidate of possiblePairs){
+        if(possiblePairs.filter(p=>p.pair===candidate.pair).length!==1||
+           possiblePairs.filter(p=>p.link===candidate.link).length!==1||
+           usedCompensations.has(candidate.link))continue;
+        usedCompensations.add(candidate.link);
+        const {pair,link,gap}=candidate;
+        const finding='Hypothèse de répartition de pages à vérifier : '+pair.missingPages+
+          ' page(s) manquante(s) le '+formatDateKey(pair.expected.dateKey)+
+          ' et '+link.state.validPages+' page(s) dans le document Gallica du '+
+          formatDateKey(link.state.dateKey)+' (+'+gap+' jours), déclaré absent du récolement. Aucun recalcul automatique.';
+        pair.anomaly.finding+=' '+finding;
+        link.compensation=finding;
+        compensationCases.push({expected:pair.expected,state:pair.state,
+          absent:link.expected,absentState:link.state,pages:pair.missingPages,gap,title,cote});
+      }
       const remainingExpected=wantedDated.filter(item=>!matchedExpected.has(item));
       const remainingState=foundDated.filter(item=>!matchedState.has(item));
       const groupCandidates=suggestNearbyMatches(remainingExpected,remainingState);
@@ -1267,13 +1324,26 @@
       });
       remainingState.forEach(item=>{
         groupUnexpected++;unexpectedCount++;
-        anomalies.push(makeAnomaly('INTEGRE_NON_ATTENDU','Document Gallica non rapproché','ALERTE',{
-          state:item,title,cote,finding:candidateByState.has(item)
-             ?'Aucun rapprochement strict. Candidat : '+(candidateByState.get(item).providerRef||'référence du récolement')+
-               ', date '+formatDateKey(candidateByState.get(item).dateExpected)+
-               ' (décalage de '+candidateByState.get(item).delta+' jour(s), pages concordantes). À confirmer visuellement.'
-             :'Aucune référence du récolement n’a pu être rattachée de façon suffisamment fiable.'
-        }));
+        const absentAtDate=absentByUnexpected.get(item)||[];
+        if(absentAtDate.length===1){
+          const link=absentAtDate[0];
+          anomalies.push(makeAnomaly('DECLARE_ABSENT_PRESENT','Déclaré absent dans le récolement, présent dans Gallica','ALERTE',{
+            expected:link.expected,state:item,title,cote,
+            finding:'Le récolement indique « Document absent » le '+formatDateKey(link.expected.dateKey)+
+              ', mais Gallica contient le document '+(item.id||'sans ID')+' ('+item.validPages+' pages). '+
+              (link.compensation||'Vérifier l’origine de cette divergence avant toute demande de réfection.')
+          }));
+        }else{
+          anomalies.push(makeAnomaly('INTEGRE_NON_ATTENDU','Document Gallica non rapproché','ALERTE',{
+            state:item,title,cote,finding:absentAtDate.length>1
+               ?'Plusieurs mentions « Document absent » peuvent concerner ce document : identification manuelle nécessaire.'
+               :candidateByState.has(item)
+                 ?'Aucun rapprochement strict. Candidat : '+(candidateByState.get(item).providerRef||'référence du récolement')+
+                   ', date '+formatDateKey(candidateByState.get(item).dateExpected)+
+                   ' (décalage de '+candidateByState.get(item).delta+' jour(s), pages concordantes). À confirmer visuellement.'
+                 :'Aucune référence du récolement n’a pu être rattachée de façon suffisamment fiable.'
+          }));
+        }
       });
       const regularity=analyzeRegularity(wanted,found,matchedExpected);
       regularityBreakCount+=regularity.breakCount;
@@ -1315,6 +1385,9 @@
 
     candidates.forEach((pair,index)=>pair.id='C'+String(index+1).padStart(3,'0'));
     const systematicShifts=detectSystematicShifts(candidates);
+    const absentPresentCount=absenceLinks.filter(link=>link.status==='Présent dans Gallica').length;
+    const absentNotFoundCount=absenceLinks.filter(link=>link.status==='Non retrouvé dans Gallica').length;
+    const absentAmbiguousCount=absenceLinks.filter(link=>link.status==='Correspondance ambiguë').length;
     anomalies.forEach((anomaly,index)=>anomaly.number=index+1);
     titleSummaries.sort((a,b)=>a.title.localeCompare(b.title,'fr')||a.cote.localeCompare(b.cote,'fr'));
     const fullCoverage=expected.length>0&&integrated.length>0&&
@@ -1325,6 +1398,8 @@
     const groupingDifference=matchedExpectedCount-matchedStateCount;
     const summary={
       fullCoverage,unmatchedReferences,unmatchedDocuments,groupingDifference,
+      absentDeclaredCount:absenceLinks.length,absentPresentCount,absentNotFoundCount,absentAmbiguousCount,
+      compensationCount:compensationCases.length,
       expectedCount:expected.length,
       integratedCount:integrated.length,
       documentDelta:integrated.length-expected.length,
@@ -1369,7 +1444,8 @@
       {domain:'Métadonnées',name:'ID document numérique non dupliqué',status:idDuplicates.length===0?'OK':'ALERTE',count:idDuplicates.length,detail:`${idDuplicates.length} ID dupliqué(s).`},
       {domain:'Métadonnées',name:'URL Gallica non dupliquée',status:urlDuplicates.length===0?'OK':'ALERTE',count:urlDuplicates.length,detail:`${urlDuplicates.length} URL dupliquée(s).`}
     ];
-    return {summary,titleSummaries,controls,anomalies,candidates,systematicShifts,tomaisonChecks,expected,integrated,recoDiagnostics:recoParsed.diagnostics,gallicaDiagnostics:gallicaParsed.diagnostics};
+    return {summary,titleSummaries,controls,anomalies,candidates,systematicShifts,
+      absenceLinks,compensationCases,tomaisonChecks,expected,integrated,recoDiagnostics:recoParsed.diagnostics,gallicaDiagnostics:gallicaParsed.diagnostics};
   }
 
   function fisherYates(items){
