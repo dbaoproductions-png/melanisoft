@@ -214,6 +214,51 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(joined.summary.regularityBreakCount,0);
   assert.deepEqual([...joined.anomalies.map(item=>item.type)].sort(),['DATE_DANS_PLAGE','GROUPEMENT_FASCICULES']);
 
+
+  // Décalages proches : quatre cas dont trois cas à -1 jour, sans confirmer d'erreur.
+  const sourceCandidate=(dateKey,pages,line)=>({
+    dateKey,pages,line,reference:'TEST_'+dateKey,cote:'P015',title:'Hebdomadaire test',collectionKey:'p015'
+  });
+  const stateCandidate=(dateKey,pages,line)=>({
+    dateKey,validPages:pages,line,id:'doc'+line,url:'https://gallica.bnf.fr/ark:/12148/test'+line,
+    cote:'P015',title:'Hebdomadaire test',collectionKey:'p015',origin:'Bibliothèque'
+  });
+  const nearExpected=[
+    sourceCandidate('19000106',4,1),sourceCandidate('19000113',4,2),
+    sourceCandidate('19000120',4,3),sourceCandidate('19000201',6,4)
+  ];
+  const nearStates=[
+    stateCandidate('19000105',4,11),stateCandidate('19000112',4,12),
+    stateCandidate('19000119',4,13),stateCandidate('19000203',6,14)
+  ];
+  const probable=api.suggestNearbyMatches(nearExpected,nearStates);
+  assert.equal(probable.length,4,'Chaque candidat unique doit figurer une seule fois');
+  assert.equal(probable[0].delta,-1);
+  assert.equal(probable[3].delta,2);
+  const sequences=api.detectSystematicShifts(probable);
+  assert.equal(sequences.length,1);
+  assert.equal(sequences[0].count,3);
+  assert.equal(sequences[0].delta,-1);
+  assert.equal(api.suggestNearbyMatches([sourceCandidate('19000101',4,1)],
+    [stateCandidate('19000102',5,1)]).length,0,'Pagination différente : aucune suggestion');
+  assert.equal(api.suggestNearbyMatches([sourceCandidate('19000101',4,1)],
+    [stateCandidate('19000112',4,1)]).length,0,'Décalage supérieur à 7 jours : aucune suggestion');
+  assert.equal(api.suggestNearbyMatches([sourceCandidate('19000101',4,1)],
+    [stateCandidate('18991231',4,1),stateCandidate('19000102',4,2)]).length,0,
+    'Distance ex aequo : ne pas inventer de rapprochement certain');
+  const nearbyReco={entries:nearExpected,diagnostics:{sheetName:'Récolement'}};
+  const nearbyGal={entries:nearStates.map(entry=>({...entry,tomaison:'Année 1 Numéro 3'})),
+    excluded:0,diagnostics:{sheetName:'Gallica'}};
+  const nearbyResult=api.compareData(nearbyReco,nearbyGal,{checkTomaison:false});
+  assert.equal(nearbyResult.summary.candidateCount,4);
+  assert.equal(nearbyResult.summary.systematicShiftCount,1);
+  assert.equal(nearbyResult.summary.missingCount,4,'Les candidats ne doivent pas effacer les alertes');
+  assert.equal(nearbyResult.summary.unexpectedCount,4);
+  assert.equal(nearbyResult.summary.pageMismatchCount,0);
+  assert.equal(nearbyResult.summary.matchedExpectedCount,0);
+  assert.equal(nearbyResult.candidates.length,4);
+  assert.ok(html.includes('id="candidateMatches"'));
+
   const workbookBytes = api.buildResultsWorkbook(
     syntheticResult,
     api.createManualSample(syntheticResult.integrated, 2),
@@ -229,6 +274,7 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.match(bookList,/name="Demande réfection 712"/);
   assert.match(bookList,/name="Codes_OLL"/);
   assert.match(bookList,/name="Anomalies"/);
+  assert.match(bookList,/name="Correspondances_probables"/);
   assert.match(bookList,/name="Tomaisons"/);
 
 
