@@ -237,6 +237,9 @@
         <p class="small">Tous les téléchargements sont regroupés ici, après examen des résultats.</p>
         <div class="source-card"><h3>Classeur Excel unique — contrôle et réfection</h3>
         <p>Synthèse, bilan automatisé, anomalies consolidées, demande de réfection conforme aux 11 colonnes OLL, référentiel des codes, régularité, échantillon manuel et tomaisons si activées.</p>
+        <label for="ollTemplateFile">Modèle OLL 2024 original (facultatif, recommandé pour conserver sa mise en forme)</label>
+        <input id="ollTemplateFile" type="file" accept=".xlsx">
+        <p id="ollTemplateStatus" class="small">Sans modèle : structure OLL reconstruite. Avec modèle : feuilles et styles d’origine conservés.</p>
         <button id="exportExcel" disabled>Télécharger le classeur de contrôle et de réfection (.xlsx)</button></div>
         <div class="source-card"><h3>Rapport général — HTML imprimable</h3>
         <p>Synthèse et constats pour restitution et archivage. Le navigateur permet son impression ou enregistrement en PDF.</p>
@@ -258,7 +261,8 @@
     result:null,
     manualSample:[],
     repairSelections:new Set(),
-    repairCodes:new Map()
+    repairCodes:new Map(),
+    ollTemplate:null
   };
   const OLL_CODES=[["CA000301","Rattachement notice/document erroné"],["CA000302","Références bibliographiques incohérentes / incomplètes"],["CA000031","Exemplarisation incorrecte"],["CA000043","TypePage incorrect ou manquant"],["CA000120","Pagination/foliotation incohérente"],["CI000131","Complément d'identification incomplet ou non saisi"],["CA000110","Image manquante"],["CA000303","Consignes dépliants / retombes"],["CA000310","Consignes grands formats"],["CA000304","Problème dans le fond de cahier"],["CA000010","Information tronquée"],["CA000305","Image non fidèle à l'original"],["CA000061","Défauts colorimétriques"],["CA000060","Polarité inversée"],["CA000157","Échelle incorrecte"],["CA000306","Élément étranger à l'image"],["CA000307","Mauvaise mise à plat"],["CA000151","Cache manquant ou mal positionné"],["CI000501","Image mal alignée"],["CA000121","Page/feuillet/vue mélangé(e)"],["CA000308","Image mal cadrée"],["CA000309","Image mal placée"],["CA000153","Découpage des vues incorrect"],["CI000010","Travers hors tolérance"],["CI000502","Image en double"],["CI000503","Image superflue"],["CI000042","Mauvais sens de présentation"],["CA000052","Erreur de liens TdM/Index"],["CA000053","Erreur de structuration TDM/Index"],["CI000140","Erreur de transcription TDM/Index"],["CA999999","Autre erreur majeure"],["CI999999","Autre erreur mineure"],["CA000070","Erreur OCR HQ"],["CA000071","Erreur OCR garanti"],["CI000141","Erreur de segmentation OCR"],["CI000144","Erreur OCR brut"],["CI000142","Erreur OCR"]];
   const OLL_HEADERS=["ID DOC NUM","Ark Gallica","N°Image (pas N° de page)","Code Erreur","Commentaire","Type réfection","Prestation réfection ","Contrôlé par","Traité par ","Rejet à faire O/N","Prestation 714 Rejet réalisé N°de BCAT"];
@@ -1483,6 +1487,57 @@
     return zipStore(files);
   }
 
+
+  async function buildWorkbookUsingOLLTemplate(templateFile,result,sample){
+    const files=await unzipSelectedBinaryEntries(templateFile,()=>true);
+    const decoder=new TextDecoder('utf-8'), encoder=new TextEncoder();
+    const required=['xl/workbook.xml','xl/_rels/workbook.xml.rels','[Content_Types].xml','xl/worksheets/sheet3.xml'];
+    if(required.some(path=>!files[path]))throw new Error('Modèle OLL non reconnu : des éléments Excel essentiels manquent.');
+    const workbookXml=decoder.decode(files['xl/workbook.xml']);
+    if(!workbookXml.includes('Demande réfection 712')||!workbookXml.includes('Liste des type Erreurs'))
+      throw new Error('Ce classeur ne semble pas correspondre au modèle OLL 2024 attendu.');
+    let requestXml=decoder.decode(files['xl/worksheets/sheet3.xml']);
+    const firstRow=requestXml.match(/<row\b[^>]*\br="1"[^>]*>[\s\S]*?<\/row>/);
+    if(!firstRow)throw new Error('La ligne des en-têtes du modèle OLL est introuvable.');
+    const rows=buildOLLRepairRows(result);
+    const existingHeaders=parseWorksheet(requestXml,parseSharedStrings(files['xl/sharedStrings.xml']?decoder.decode(files['xl/sharedStrings.xml']):''))[0];
+    if(OLL_HEADERS.some((value,index)=>String(existingHeaders[index]||'').trim()!==value.trim()))
+      throw new Error('Les en-têtes de la feuille OLL ne correspondent pas aux 11 colonnes attendues.');
+    const dataRows=rows.slice(1).map((values,index)=>{
+      const row=index+2;
+      return '<row r="'+row+'" ht="42" customHeight="1">'+values.map((value,column)=>xlsxCell(row,column+1,value,63)).join('')+'</row>';
+    }).join('');
+    requestXml=requestXml.replace(/<sheetData>[\s\S]*?<\/sheetData>/,'<sheetData>'+firstRow[0]+dataRows+'</sheetData>')
+      .replace(/<dimension\b[^>]*\bref="[^"]*"/,'<dimension ref="A1:K'+Math.max(1,rows.length)+'"');
+    files['xl/worksheets/sheet3.xml']=encoder.encode(requestXml);
+    const generated=buildResultsWorkbook(result,sample);
+    const comparisonFile={arrayBuffer:async()=>generated.buffer.slice(generated.byteOffset,generated.byteOffset+generated.byteLength)};
+    const auditFiles=await unzipSelectedBinaryEntries(comparisonFile,()=>true);
+    const generatedBook=decoder.decode(auditFiles['xl/workbook.xml']);
+    const allGenerated=[...generatedBook.matchAll(/<sheet\b[^>]*name="([^"]+)"[^>]*\/>/g)].map(match=>match[1]);
+    let book=workbookXml,relations=decoder.decode(files['xl/_rels/workbook.xml.rels']);
+    let types=decoder.decode(files['[Content_Types].xml']);
+    const existingIds=[...relations.matchAll(/\bId="rId(\d+)"/g)].map(match=>Number(match[1]));
+    let nextRel=Math.max(0,...existingIds)+1;
+    let nextSheet=4;
+    for(let i=0;i<allGenerated.length;i++){
+      const name=allGenerated[i];
+      if(name==='Demande réfection 712'||name==='Codes_OLL')continue;
+      const source='xl/worksheets/sheet'+(i+1)+'.xml';
+      const target='xl/worksheets/sheet'+nextSheet+'.xml';
+      const raw=decoder.decode(auditFiles[source]);
+      files[target]=encoder.encode(raw.replace(/(<c\b[^>]*?)\s+s="\d+"/g,'$1'));
+      book=book.replace('</sheets>','<sheet name="'+xmlEscape(name)+'" sheetId="'+(30+nextSheet)+'" r:id="rId'+nextRel+'"/></sheets>');
+      relations=relations.replace('</Relationships>','<Relationship Id="rId'+nextRel+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+nextSheet+'.xml"/></Relationships>');
+      types=types.replace('</Types>','<Override PartName="/'+target+'" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+      nextRel++;nextSheet++;
+    }
+    files['xl/workbook.xml']=encoder.encode(book);
+    files['xl/_rels/workbook.xml.rels']=encoder.encode(relations);
+    files['[Content_Types].xml']=encoder.encode(types);
+    return zipStore(files);
+  }
+
   async function analyze(){
     try{
       $('analyze').disabled=true;
@@ -1532,13 +1587,18 @@
   }
 
   globalThis.__GallicasoftTest={
+    buildWorkbookUsingOLLTemplate,
     parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,compareData,
     detectSheetIndex,readWorkbookFile,buildResultsWorkbook,createManualSample,
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,
      suggestOLLCode,buildOLLRepairRows,OLL_HEADERS,OLL_CODES
   };
 
-  $('recoFile').addEventListener('change',event=>event.target.files[0]&&loadSource('reco',event.target.files[0]));
+  $('ollTemplateFile').addEventListener('change',event=>{
+     appState.ollTemplate=event.target.files[0]||null;
+     $('ollTemplateStatus').textContent=appState.ollTemplate?'Modèle sélectionné : '+appState.ollTemplate.name:'Sans modèle : structure OLL reconstruite.';
+   });
+   $('recoFile').addEventListener('change',event=>event.target.files[0]&&loadSource('reco',event.target.files[0]));
   $('gallicaFile').addEventListener('change',event=>event.target.files[0]&&loadSource('gallica',event.target.files[0]));
   $('analyze').addEventListener('click',analyze);
   $('reset').addEventListener('click',resetApplication);
@@ -1560,8 +1620,16 @@
   $('exportReport').addEventListener('click',()=>{
     if(appState.result)downloadBlob(reportHtml(appState.result,appState.manualSample),'Gallicasoft_rapport_controle.html','text/html;charset=utf-8');
   });
-  $('exportExcel').addEventListener('click',()=>{
-    if(appState.result)downloadBlob(buildResultsWorkbook(appState.result,appState.manualSample),'Gallicasoft_resultats_controle.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  $('exportExcel').addEventListener('click',async()=>{
+    if(!appState.result)return;
+    try{
+      const data=appState.ollTemplate
+        ?await buildWorkbookUsingOLLTemplate(appState.ollTemplate,appState.result,appState.manualSample)
+        :buildResultsWorkbook(appState.result,appState.manualSample);
+      downloadBlob(data,'Gallicasoft_controle_et_refection.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    }catch(error){
+      $('ollTemplateStatus').textContent='Export interrompu : '+String(error.message||error);
+    }
   });
   </script>
 </body>
