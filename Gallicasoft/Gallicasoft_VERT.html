@@ -209,7 +209,7 @@
 
     <section id="attention">
       <h2>Liste consolidée des anomalies et points d’attention</h2>
-      <p class="small">Une anomalie signalée ne justifie pas automatiquement une réfection. Cochez uniquement celles qui ont été vérifiées et que vous souhaitez faire corriger par le prestataire.</p>
+      <p class="small">Une alerte ne justifie pas automatiquement une réfection. Cochez les anomalies confirmées ; vérifiez ou corrigez le code erreur OLL proposé avant export.</p>
       <div class="filters">
         <select id="anomalyFilter" disabled><option value="">Toutes les natures</option></select>
         <input id="anomalySearch" type="search" placeholder="Rechercher une date, une cote, un titre, un ID ou un constat…" disabled>
@@ -236,7 +236,10 @@
         <h2>Exporter les résultats</h2>
         <p class="small">Tous les téléchargements sont regroupés ici, après examen des résultats.</p>
         <div class="source-card"><h3>Classeur Excel unique — contrôle et réfection</h3>
-        <p>Synthèse, bilan automatisé, anomalies consolidées, demande de réfection, régularité, échantillon manuel et tomaisons si activées.</p>
+        <p>Synthèse, bilan automatisé, anomalies consolidées, demande de réfection conforme aux 11 colonnes OLL, référentiel des codes, régularité, échantillon manuel et tomaisons si activées.</p>
+        <label for="ollTemplateFile">Modèle OLL 2024 original (facultatif, recommandé pour conserver sa mise en forme)</label>
+        <input id="ollTemplateFile" type="file" accept=".xlsx">
+        <p id="ollTemplateStatus" class="small">Sans modèle : structure OLL reconstruite. Avec modèle : feuilles et styles d’origine conservés.</p>
         <button id="exportExcel" disabled>Télécharger le classeur de contrôle et de réfection (.xlsx)</button></div>
         <div class="source-card"><h3>Rapport général — HTML imprimable</h3>
         <p>Synthèse et constats pour restitution et archivage. Le navigateur permet son impression ou enregistrement en PDF.</p>
@@ -257,8 +260,25 @@
     gallicaWorkbook:null,
     result:null,
     manualSample:[],
-    repairSelections:new Set()
+    repairSelections:new Set(),
+    repairCodes:new Map(),
+    ollTemplate:null
   };
+  const OLL_CODES=[["CA000301","Rattachement notice/document erroné"],["CA000302","Références bibliographiques incohérentes / incomplètes"],["CA000031","Exemplarisation incorrecte"],["CA000043","TypePage incorrect ou manquant"],["CA000120","Pagination/foliotation incohérente"],["CI000131","Complément d'identification incomplet ou non saisi"],["CA000110","Image manquante"],["CA000303","Consignes dépliants / retombes"],["CA000310","Consignes grands formats"],["CA000304","Problème dans le fond de cahier"],["CA000010","Information tronquée"],["CA000305","Image non fidèle à l'original"],["CA000061","Défauts colorimétriques"],["CA000060","Polarité inversée"],["CA000157","Échelle incorrecte"],["CA000306","Élément étranger à l'image"],["CA000307","Mauvaise mise à plat"],["CA000151","Cache manquant ou mal positionné"],["CI000501","Image mal alignée"],["CA000121","Page/feuillet/vue mélangé(e)"],["CA000308","Image mal cadrée"],["CA000309","Image mal placée"],["CA000153","Découpage des vues incorrect"],["CI000010","Travers hors tolérance"],["CI000502","Image en double"],["CI000503","Image superflue"],["CI000042","Mauvais sens de présentation"],["CA000052","Erreur de liens TdM/Index"],["CA000053","Erreur de structuration TDM/Index"],["CI000140","Erreur de transcription TDM/Index"],["CA999999","Autre erreur majeure"],["CI999999","Autre erreur mineure"],["CA000070","Erreur OCR HQ"],["CA000071","Erreur OCR garanti"],["CI000141","Erreur de segmentation OCR"],["CI000144","Erreur OCR brut"],["CI000142","Erreur OCR"]];
+  const OLL_HEADERS=["ID DOC NUM","Ark Gallica","N°Image (pas N° de page)","Code Erreur","Commentaire","Type réfection","Prestation réfection ","Contrôlé par","Traité par ","Rejet à faire O/N","Prestation 714 Rejet réalisé N°de BCAT"];
+  function suggestOLLCode(item){
+    if(item.type==='DATE_GALLICA_ABSENTE')return 'CA000302';
+    if(item.type==='METADONNEES_GALLICA_INCOMPLETES'&&/titre|cote|origine/i.test(item.finding||''))return 'CA000302';
+    return '';
+  }
+  function ollCodeFor(item){return appState.repairCodes.has(item.number)?appState.repairCodes.get(item.number):suggestOLLCode(item)}
+  function buildOLLRepairRows(result){
+    return [OLL_HEADERS,...result.anomalies.filter(item=>appState.repairSelections.has(item.number)).map(item=>[
+      item.id||'',(String(item.url||'').match(/ark:\/[^\\s?#]+/)||[])[0]||'','',ollCodeFor(item),
+      [item.nature,item.finding,item.title&&'Titre : '+item.title,item.cote&&'Cote : '+item.cote].filter(Boolean).join(' — '),
+      '','','','','',''
+    ])];
+  }
   const DAY_MS=86400000;
 
   function escapeHtml(value){
@@ -832,7 +852,7 @@
       confidence,confidenceRate,dateCount:dates.length,intervalCount:gaps.length
     };
   }
-  function analyzeRegularity(wanted,found){
+  function analyzeRegularity(wanted,found,matchedExpected=null){
     const periodicity=inferPeriodicity(wanted);
     const wantedByDate=groupBy(wanted.filter(item=>item.dateKey),item=>item.dateKey);
     const foundByDate=groupBy(found.filter(item=>item.dateKey),item=>item.dateKey);
@@ -840,7 +860,7 @@
     const segments=[];
     let current=null,missingIssues=0;
     expectedDates.forEach(dateKey=>{
-      const deficit=Math.max(0,(wantedByDate.get(dateKey)||[]).length-(foundByDate.get(dateKey)||[]).length);
+      const deficit=matchedExpected?wantedByDate.get(dateKey).filter(item=>!matchedExpected.has(item)).length:Math.max(0,(wantedByDate.get(dateKey)||[]).length-(foundByDate.get(dateKey)||[]).length);
       if(deficit){
         missingIssues+=deficit;
         if(!current)current={start:dateKey,end:dateKey,missing:0};
@@ -966,6 +986,15 @@
       finding:data.finding||''
     };
   }
+  function dateBounds(dateKey){
+    const value=String(dateKey||''),parts=value.split('-');
+    if(!/^\d{8}$/.test(parts[0])||(parts[1]&&!/^\d{8}$/.test(parts[1])))return null;
+    return {start:parts[0],end:parts[1]||parts[0]};
+  }
+  function intervalsOverlap(a,b){
+    const x=dateBounds(a),y=dateBounds(b);
+    return Boolean(x&&y&&x.start<=y.end&&y.start<=x.end);
+  }
   function compareData(recoParsed,gallicaParsed,options={}){
     const checkTomaison=options.checkTomaison!==false;
     const expected=recoParsed.entries;
@@ -984,6 +1013,7 @@
     const tomaisonChecks=[];
     let missingCount=0,unexpectedCount=0,pageMismatchCount=0,blankStateDates=0,duplicateDates=0,metadataIssues=0;
     let regularityBreakCount=0,periodicityDeterminedCount=0;
+    let matchedExpectedCount=0,matchedStateCount=0,groupedDocuments=0,rangeDateOffsets=0;
     let tomaisonIssueCount=0,blankTomaisonCount=0,tomaisonStructureCount=0,tomaisonChronologyCount=0;
 
     for(const key of allKeys){
@@ -1034,55 +1064,89 @@
         }));
       });
 
-      const wantedByDate=groupBy(wanted.filter(item=>item.dateKey),item=>item.dateKey);
-      const foundByDate=groupBy(found.filter(item=>item.dateKey),item=>item.dateKey);
-      const dates=[...new Set([...wantedByDate.keys(),...foundByDate.keys()])].sort();
-      for(const dateKey of dates){
-        const expectedAtDate=[...(wantedByDate.get(dateKey)||[])];
-        const stateAtDate=[...(foundByDate.get(dateKey)||[])];
-        if(expectedAtDate.length>1||stateAtDate.length>1){
+      const wantedDated=wanted.filter(item=>dateBounds(item.dateKey));
+      const foundDated=found.filter(item=>dateBounds(item.dateKey));
+      const matchedExpected=new Set(),matchedState=new Set();
+      const byWantedDate=groupBy(wantedDated,item=>item.dateKey);
+      const byStateDate=groupBy(foundDated,item=>item.dateKey);
+      for(const dateKey of new Set([...byWantedDate.keys(),...byStateDate.keys()])){
+        const left=byWantedDate.get(dateKey)||[],right=byStateDate.get(dateKey)||[];
+        if(left.length>1||right.length>1){
           duplicateDates++;
           anomalies.push(makeAnomaly('DATE_MULTIPLE','Plusieurs fascicules associés à la même date','ALERTE',{
-            expected:expectedAtDate[0],state:stateAtDate[0],title,cote,dateKey,
-            finding:`${expectedAtDate.length} fascicule(s) attendu(s) et ${stateAtDate.length} ligne(s) Gallica pour cette date. Vérification manuelle nécessaire.`
+            expected:left[0],state:right[0],title,cote,dateKey,
+            finding:left.length+' référence(s) au récolement et '+right.length+' ligne(s) Gallica à cette date : à confirmer visuellement.'
           }));
         }
-        const remainingState=[...stateAtDate];
-        const remainingExpected=[];
-        for(const expectedItem of expectedAtDate){
-          const exactIndex=remainingState.findIndex(stateItem=>
-            Number.isFinite(expectedItem.pages)&&Number.isFinite(stateItem.validPages)&&expectedItem.pages===stateItem.validPages
-          );
-          if(exactIndex>=0)remainingState.splice(exactIndex,1);
-          else remainingExpected.push(expectedItem);
+      }
+      const orderedState=[...foundDated].sort((a,b)=>{
+        const x=dateBounds(a.dateKey),y=dateBounds(b.dateKey);
+        const lengthX=dateKeyTimestamp(x.end)-dateKeyTimestamp(x.start);
+        const lengthY=dateKeyTimestamp(y.end)-dateKeyTimestamp(y.start);
+        return lengthX-lengthY||(a.line||0)-(b.line||0);
+      });
+      for(const stateItem of orderedState){
+        const candidates=wantedDated.filter(item=>!matchedExpected.has(item)&&intervalsOverlap(item.dateKey,stateItem.dateKey));
+        if(!candidates.length)continue;
+        let assigned=[];
+        if(candidates.length===1)assigned=[candidates[0]];
+        else{
+          const total=sumNumbers(candidates,'pages');
+          if(Number.isFinite(stateItem.validPages)&&total===stateItem.validPages)assigned=candidates;
+          else{
+            const exactPages=candidates.filter(item=>Number.isFinite(item.pages)&&item.pages===stateItem.validPages);
+            if(exactPages.length===1)assigned=[exactPages[0]];
+          }
         }
-        while(remainingExpected.length&&remainingState.length){
-          const expectedItem=remainingExpected.shift();
-          const stateItem=remainingState.shift();
-          if(expectedItem.pages!==stateItem.validPages){
-            groupPageMismatch++;pageMismatchCount++;
-            anomalies.push(makeAnomaly('ECART_PAGES','Nombre de pages différent','ALERTE',{
-              expected:expectedItem,state:stateItem,title,cote,
-              finding:`${expectedItem.pages??'—'} page(s) produite(s) selon le récolement, ${stateItem.validPages??'—'} page(s) valide(s) dans Gallica.`
+        if(!assigned.length)continue;
+        assigned.forEach(item=>matchedExpected.add(item));
+        matchedState.add(stateItem);
+        matchedExpectedCount+=assigned.length;matchedStateCount++;
+        const expectedPages=sumNumbers(assigned,'pages');
+        if(Number.isFinite(stateItem.validPages)&&expectedPages!==stateItem.validPages){
+          groupPageMismatch++;pageMismatchCount++;
+          anomalies.push(makeAnomaly('ECART_PAGES','Nombre de pages différent','ALERTE',{
+            expected:assigned[0],state:stateItem,title,cote,
+            finding:expectedPages+' page(s) au récolement, '+stateItem.validPages+' page(s) valides dans Gallica pour la date ou plage considérée.'
+          }));
+        }
+        if(assigned.length>1){
+          groupedDocuments++;
+          const anomaly=makeAnomaly('GROUPEMENT_FASCICULES','Plusieurs fascicules dans un même document Gallica','ALERTE',{
+            expected:assigned[0],state:stateItem,title,cote,
+            finding:assigned.length+' références du récolement ('+assigned.map(item=>formatDateKey(item.dateKey)).join(' ; ')+
+              '), total '+expectedPages+' page(s), rattachées à un document Gallica de '+stateItem.validPages+
+              ' page(s) sur la période '+formatDateKey(stateItem.dateKey)+'. Regroupement à confirmer.'
+          });
+          anomaly.pagesExpected=expectedPages;
+          anomaly.providerRef=assigned.map(item=>item.reference).filter(Boolean).join(' ; ');
+          anomalies.push(anomaly);
+        }else{
+          const expectedDate=dateBounds(assigned[0].dateKey),stateDate=dateBounds(stateItem.dateKey);
+          if(expectedDate.start!==stateDate.start&&expectedDate.start<=stateDate.end&&expectedDate.start>=stateDate.start){
+            rangeDateOffsets++;
+            anomalies.push(makeAnomaly('DATE_DANS_PLAGE','Date du récolement différente du début de la plage Gallica','ALERTE',{
+              expected:assigned[0],state:stateItem,title,cote,
+              finding:'Le récolement indique le '+formatDateKey(assigned[0].dateKey)+
+                ', compris dans la période Gallica '+formatDateKey(stateItem.dateKey)+
+                ' mais différent de son premier jour. Contrôler la date imprimée.'
             }));
           }
         }
-        remainingExpected.forEach(expectedItem=>{
-          groupMissing++;missingCount++;
-          anomalies.push(makeAnomaly('ATTENDU_NON_INTEGRE','Fascicule attendu non retrouvé à cette date','ALERTE',{
-            expected:expectedItem,title,cote,
-            finding:'Aucune ligne datée correspondante n’a été trouvée dans l’état Gallica. Une ligne Gallica sans date peut toutefois empêcher l’appariement.'
-          }));
-        });
-        remainingState.forEach(stateItem=>{
-          groupUnexpected++;unexpectedCount++;
-          anomalies.push(makeAnomaly('INTEGRE_NON_ATTENDU','Fascicule intégré mais absent du récolement','ALERTE',{
-            state:stateItem,title,cote,
-            finding:'Une ligne datée figure dans l’état Gallica sans référence correspondante dans le récolement prestataire.'
-          }));
-        });
       }
-      const regularity=analyzeRegularity(wanted,found);
+      wantedDated.filter(item=>!matchedExpected.has(item)).forEach(item=>{
+        groupMissing++;missingCount++;
+        anomalies.push(makeAnomaly('ATTENDU_NON_INTEGRE','Fascicule attendu non retrouvé à cette date','ALERTE',{
+          expected:item,title,cote,finding:'Aucun document Gallica ne couvre la date de cette référence du récolement.'
+        }));
+      });
+      foundDated.filter(item=>!matchedState.has(item)).forEach(item=>{
+        groupUnexpected++;unexpectedCount++;
+        anomalies.push(makeAnomaly('INTEGRE_NON_ATTENDU','Document Gallica non rapproché','ALERTE',{
+          state:item,title,cote,finding:'Aucune référence du récolement n’a pu être rattachée de façon suffisamment fiable.'
+        }));
+      });
+      const regularity=analyzeRegularity(wanted,found,matchedExpected);
       regularityBreakCount+=regularity.breakCount;
       if(regularity.label!=='Indéterminée'&&regularity.label!=='Irrégulière ou indéterminée')periodicityDeterminedCount++;
       titleSummaries.push({
@@ -1131,6 +1195,7 @@
       pageDelta:sumNumbers(integrated,'validPages')-sumNumbers(expected,'pages'),
       missingCount,unexpectedCount,pageMismatchCount,blankStateDates,duplicateDates,metadataIssues,
       regularityBreakCount,periodicityDeterminedCount,
+       matchedExpectedCount,matchedStateCount,groupedDocuments,rangeDateOffsets,
       tomaisonIssueCount,blankTomaisonCount,tomaisonStructureCount,tomaisonChronologyCount,
       checkTomaison,
        excludedByDecision:gallicaParsed.excluded,
@@ -1240,13 +1305,13 @@
       ?` ${summary.blankStateDates} ligne(s) Gallica sans date empêchent un rapprochement direct ; une partie des ${summary.missingCount} dates attendues non retrouvées peut leur correspondre.`
       :'';
     $('summaryNote').className=summary.anomalyCount?'notice':'notice success';
-    $('summaryNote').innerHTML=`<strong>${summary.anomalyCount?formatNumber(summary.anomalyCount)+' point(s) d’attention':'Aucun écart automatique détecté'}.</strong> Écart global : ${summary.documentDelta>0?'+':''}${summary.documentDelta} fascicule(s) et ${summary.pageDelta>0?'+':''}${summary.pageDelta} page(s). Le calendrier présente ${summary.regularityBreakCount} rupture(s) de régularité${summary.checkTomaison?` et ${summary.tomaisonIssueCount} tomaison(s) sont à vérifier`:``}.${escapeHtml(ambiguity)}`;
+    $('summaryNote').innerHTML=`<strong>${summary.anomalyCount?formatNumber(summary.anomalyCount)+' point(s) d’attention':'Aucun écart automatique détecté'}.</strong> Différence brute entre références et documents : ${summary.documentDelta>0?'+':''}${summary.documentDelta} (dont ${summary.groupedDocuments} regroupement(s)). ${summary.matchedExpectedCount}/${summary.expectedCount} références et ${summary.matchedStateCount}/${summary.integratedCount} documents rapprochés. Écart de pages : ${summary.pageDelta>0?'+':''}${summary.pageDelta}. Le calendrier présente ${summary.regularityBreakCount} rupture(s) de régularité${summary.checkTomaison?` et ${summary.tomaisonIssueCount} tomaison(s) sont à vérifier`:``}.${escapeHtml(ambiguity)}`;
     $('titleSummary').innerHTML='<h3>Synthèse par titre ou cote</h3><div class="table-wrap"><table><thead><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Attendus</th><th>Gallica</th><th>Pages attendues</th><th>Pages valides</th><th>Dates non retrouvées</th><th>Dates Gallica absentes</th><th>Écarts de pages</th><th>Ruptures du calendrier</th><th>Tomaisons à vérifier</th><th>Statut</th></tr></thead><tbody>'+
       result.titleSummaries.map(item=>`<tr><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(item.periodicity)}<br><span class="small">${item.typicalDays===null?'Intervalle insuffisant':`Intervalle type : ${item.typicalDays} jour(s)`} — confiance ${escapeHtml(item.periodicityConfidence.toLowerCase())}</span></td><td class="num">${item.expectedCount}</td><td class="num">${item.integratedCount}</td><td class="num">${item.expectedPages}</td><td class="num">${item.validPages}</td><td class="num">${item.missing}</td><td class="num">${item.blankDates}</td><td class="num">${item.pageMismatches}</td><td class="num">${item.regularityBreaks}</td><td class="num">${item.tomaisonIssues}</td><td><span class="badge ${item.anomalies?'ALERTE':'OK'}">${item.anomalies?'À vérifier':'Conforme'}</span></td></tr>`).join('')+
       '</tbody></table></div>';
     $('report').className='report';
     $('report').innerHTML=`<p><strong>Périmètre.</strong> ${formatNumber(summary.expectedCount)} fascicule(s) du récolement ont été comparés à ${formatNumber(summary.integratedCount)} ligne(s) de l’état Gallica${summary.excludedByDecision?`, après exclusion de ${formatNumber(summary.excludedByDecision)} ligne(s) dont la décision n’est pas « Admission partielle »`:''}.</p>
-      <p><strong>Exhaustivité.</strong> L’écart global est de ${summary.documentDelta>0?'+':''}${summary.documentDelta} fascicule(s). Le rapprochement par cote et date identifie ${summary.missingCount} date(s) attendue(s) sans correspondance et ${summary.unexpectedCount} ligne(s) Gallica datée(s) absente(s) du récolement.</p>
+      <p><strong>Exhaustivité.</strong> La différence brute est de ${summary.documentDelta>0?'+':''}${summary.documentDelta} entre les références et les documents Gallica, avec ${summary.groupedDocuments} regroupement(s) documentaire(s) à confirmer et ${summary.rangeDateOffsets} décalage(s) de début de plage. ${summary.matchedExpectedCount} références et ${summary.matchedStateCount} documents sont rapprochés. Le rapprochement par cote et plage de dates identifie ${summary.missingCount} date(s) attendue(s) sans correspondance et ${summary.unexpectedCount} ligne(s) Gallica datée(s) absente(s) du récolement.</p>
       <p><strong>Dates et régularité.</strong> ${summary.blankStateDates} ligne(s) Gallica ne comportent pas de date exploitable et ${summary.duplicateDates} date(s) regroupent plusieurs fascicules. La périodicité probable a été déterminée pour ${summary.periodicityDeterminedCount} titre(s) à partir du récolement ; ${summary.regularityBreakCount} rupture(s) du calendrier Gallica regroupent ${summary.missingCount} fascicule(s) attendu(s) non retrouvé(s). Ces cas nécessitent une revue manuelle du calendrier.</p>
       <p><strong>Tomaison.</strong> ${summary.checkTomaison?`Le contrôle automatique relève ${summary.tomaisonIssueCount} tomaison(s) absente(s), mal structurée(s) ou incohérente(s), dont ${summary.tomaisonStructureCount} avec défaut de structure (${summary.blankTomaisonCount} valeur(s) vide(s)) et ${summary.tomaisonChronologyCount} avec incohérence chronologique. L’année, l’édition éventuelle et le numéro sont extraits automatiquement ; leur concordance avec les mentions imprimées reste à confirmer sur l’échantillon.`:`Contrôle optionnel non réalisé.`}</p>
       <p><strong>Pages.</strong> Le total Gallica diffère de ${summary.pageDelta>0?'+':''}${summary.pageDelta} page(s) par rapport au récolement. ${summary.pageMismatchCount} écart(s) de pages sont établis sur des fascicules appariés par date.</p>
@@ -1284,7 +1349,7 @@
     }
     $('anomalies').className='table-wrap';
     $('anomalies').innerHTML='<table><thead><tr><th>N°</th><th>Niveau</th><th>Nature du problème</th><th>Titre / cote</th><th>Date</th><th>Pages</th><th>Référence ou ID</th><th>Constat consolidé</th><th>Réfection confirmée</th></tr></thead><tbody>'+
-      rows.slice(0,5000).map(item=>`<tr><td>${item.number}</td><td><span class="badge ${item.level}">${item.level}</span></td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}<br><span class="small">${escapeHtml(item.cote)}</span></td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${item.pagesExpected!==''?escapeHtml(item.pagesExpected):'—'} / ${item.pagesGallica!==''?escapeHtml(item.pagesGallica):'—'}</td><td>${escapeHtml(item.providerRef||item.id||'')}${item.url?`<br><a class="url" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Ouvrir dans Gallica</a>`:''}</td><td>${escapeHtml(item.finding)}</td><td><label class="check"><input class="repair-check" type="checkbox" data-number="${item.number}" ${appState.repairSelections.has(item.number)?'checked':''}> Réfection</label></td></tr>`).join('')+
+      rows.slice(0,5000).map(item=>`<tr><td>${item.number}</td><td><span class="badge ${item.level}">${item.level}</span></td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}<br><span class="small">${escapeHtml(item.cote)}</span></td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${item.pagesExpected!==''?escapeHtml(item.pagesExpected):'—'} / ${item.pagesGallica!==''?escapeHtml(item.pagesGallica):'—'}</td><td>${escapeHtml(item.providerRef||item.id||'')}${item.url?`<br><a class="url" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Ouvrir dans Gallica</a>`:''}</td><td>${escapeHtml(item.finding)}</td><td><label class="check"><input class="repair-check" type="checkbox" data-number="${item.number}" ${appState.repairSelections.has(item.number)?'checked':''}> Réfection</label><select class="oll-code" data-number="${item.number}" aria-label="Code erreur OLL"><option value="">Code à déterminer</option>${OLL_CODES.map(([code,label])=>`<option value="${code}" ${ollCodeFor(item)===code?'selected':''}>${code} — ${escapeHtml(label)}</option>`).join('')}</select></td></tr>`).join('')+
       '</tbody></table>'+(rows.length>5000?'<p class="small">Affichage limité à 5 000 lignes. L’export Excel contient la liste complète.</p>':'');
   }
   function renderSample(){
@@ -1400,6 +1465,10 @@
       ['Écarts certains de pages',summary.pageMismatchCount],
       ['Ruptures de régularité du calendrier',summary.regularityBreakCount],
       ['Tomaisons à vérifier',summary.tomaisonIssueCount],
+       ['Références rapprochées par date ou plage',summary.matchedExpectedCount],
+       ['Documents Gallica rapprochés',summary.matchedStateCount],
+       ['Regroupements documentaires à examiner',summary.groupedDocuments],
+       ['Dates en plage à confirmer',summary.rangeDateOffsets],
       [],
       ['Titre','Cote','Périodicité probable','Fascicules attendus','Fascicules Gallica','Pages attendues','Pages valides','Dates non retrouvées','Intégrés non attendus','Dates Gallica absentes','Écarts de pages','Ruptures calendrier','Tomaisons à vérifier','Points d’attention','Statut'],
       ...result.titleSummaries.map(item=>[item.title,item.cote,item.periodicity,item.expectedCount,item.integratedCount,item.expectedPages,item.validPages,item.missing,item.unexpected,item.blankDates,item.pageMismatches,item.regularityBreaks,item.tomaisonIssues,item.anomalies,item.anomalies?'À vérifier':'Conforme'])
@@ -1437,15 +1506,15 @@
       ['Date impossible','Une date impossible, par exemple le 31 février, doit être corrigée pour franchir la chaîne d’entrée.']
     ];
     const bilanRows=[['Domaine','Contrôle automatique','Statut','Nombre','Détail'],...result.controls.map(item=>[item.domain,item.name,item.status,item.count,item.detail])];
-     const repairItems=result.anomalies.filter(item=>appState.repairSelections.has(item.number));
-     const repairRows=[['N° anomalie','Niveau','Nature','Titre','Cote','Date','Référence prestataire','ID DOC NUM','URL Gallica','Constat','Code erreur OLL','Observation'],...repairItems.map(item=>[item.number,item.level,item.nature,item.title,item.cote,formatDateKey(item.dateExpected||item.dateGallica),item.providerRef,item.id,item.url,item.finding,'',''])];
-     if(!repairItems.length)repairRows.push(['Aucune anomalie confirmée pour réfection.']);
+     const repairRows=buildOLLRepairRows(result);
+     const ollCodeRows=[['Code','INTITULE'],...OLL_CODES];
      const listRows=[['Non vérifié'],['Conforme'],['À corriger'],['Correction BnF']];
     const summaryHeaderRow=summaryRows.findIndex(row=>row[0]==='Titre')+1;
     const sheets=[
       {name:'Synthese',xml:worksheetXml(summaryRows,[34,18,30,18,18,18,18,19,19,20,17,18,20,18,16],{headerRows:[4,summaryHeaderRow],titleRows:[1],merges:['A1:O1'],filterRef:`A${summaryHeaderRow}:O${summaryRows.length}`,freezeRows:1})},
       {name:'Bilan_automatise',xml:worksheetXml(bilanRows,[22,54,18,14,100],{headerRows:[1],filterRef:'A1:E'+bilanRows.length,freezeRows:1})},
-       {name:'Demande_refection',xml:worksheetXml(repairRows,[16,15,34,32,18,16,38,18,45,95,20,45],{headerRows:[1],freezeRows:1})},
+       {name:'Demande réfection 712',xml:worksheetXml(repairRows,[22,26,23,17,85,32,26,22,22,22,36],{headerRows:[1],filterRef:'A1:K'+Math.max(1,repairRows.length),freezeRows:1})},
+       {name:'Codes_OLL',xml:worksheetXml(ollCodeRows,[20,84],{headerRows:[1],filterRef:'A1:B'+ollCodeRows.length,freezeRows:1})},
        {name:'Regularite',xml:worksheetXml(regularityRows,[32,18,30,20,14,18,20,22,20,75],{headerRows:[1],filterRef:`A1:J${regularityRows.length}`,freezeRows:1})},
       ...(summary.checkTomaison?[{name:'Tomaisons',xml:worksheetXml(tomaisonRows,[30,16,16,34,16,18,16,16,75,16,42,12],{headerRows:[1],filterRef:`A1:L${tomaisonRows.length}`,freezeRows:1})}]:[]),
       {name:'Anomalies',xml:worksheetXml(anomalyRows,[8,12,34,28,16,16,16,15,18,42,16,42,14,12,70,42],{headerRows:[1],filterRef:`A1:P${anomalyRows.length}`,freezeRows:1})},
@@ -1467,6 +1536,57 @@
     return zipStore(files);
   }
 
+
+  async function buildWorkbookUsingOLLTemplate(templateFile,result,sample){
+    const files=await unzipSelectedBinaryEntries(templateFile,()=>true);
+    const decoder=new TextDecoder('utf-8'), encoder=new TextEncoder();
+    const required=['xl/workbook.xml','xl/_rels/workbook.xml.rels','[Content_Types].xml','xl/worksheets/sheet3.xml'];
+    if(required.some(path=>!files[path]))throw new Error('Modèle OLL non reconnu : des éléments Excel essentiels manquent.');
+    const workbookXml=decoder.decode(files['xl/workbook.xml']);
+    if(!workbookXml.includes('Demande réfection 712')||!workbookXml.includes('Liste des type Erreurs'))
+      throw new Error('Ce classeur ne semble pas correspondre au modèle OLL 2024 attendu.');
+    let requestXml=decoder.decode(files['xl/worksheets/sheet3.xml']);
+    const firstRow=requestXml.match(/<row\b[^>]*\br="1"[^>]*>[\s\S]*?<\/row>/);
+    if(!firstRow)throw new Error('La ligne des en-têtes du modèle OLL est introuvable.');
+    const rows=buildOLLRepairRows(result);
+    const existingHeaders=parseWorksheet(requestXml,parseSharedStrings(files['xl/sharedStrings.xml']?decoder.decode(files['xl/sharedStrings.xml']):''))[0];
+    if(OLL_HEADERS.some((value,index)=>String(existingHeaders[index]||'').trim()!==value.trim()))
+      throw new Error('Les en-têtes de la feuille OLL ne correspondent pas aux 11 colonnes attendues.');
+    const dataRows=rows.slice(1).map((values,index)=>{
+      const row=index+2;
+      return '<row r="'+row+'" ht="42" customHeight="1">'+values.map((value,column)=>xlsxCell(row,column+1,value,63)).join('')+'</row>';
+    }).join('');
+    requestXml=requestXml.replace(/<sheetData>[\s\S]*?<\/sheetData>/,'<sheetData>'+firstRow[0]+dataRows+'</sheetData>')
+      .replace(/<dimension\b[^>]*\bref="[^"]*"/,'<dimension ref="A1:K'+Math.max(1,rows.length)+'"');
+    files['xl/worksheets/sheet3.xml']=encoder.encode(requestXml);
+    const generated=buildResultsWorkbook(result,sample);
+    const comparisonFile={arrayBuffer:async()=>generated.buffer.slice(generated.byteOffset,generated.byteOffset+generated.byteLength)};
+    const auditFiles=await unzipSelectedBinaryEntries(comparisonFile,()=>true);
+    const generatedBook=decoder.decode(auditFiles['xl/workbook.xml']);
+    const allGenerated=[...generatedBook.matchAll(/<sheet\b[^>]*name="([^"]+)"[^>]*\/>/g)].map(match=>match[1]);
+    let book=workbookXml,relations=decoder.decode(files['xl/_rels/workbook.xml.rels']);
+    let types=decoder.decode(files['[Content_Types].xml']);
+    const existingIds=[...relations.matchAll(/\bId="rId(\d+)"/g)].map(match=>Number(match[1]));
+    let nextRel=Math.max(0,...existingIds)+1;
+    let nextSheet=4;
+    for(let i=0;i<allGenerated.length;i++){
+      const name=allGenerated[i];
+      if(name==='Demande réfection 712'||name==='Codes_OLL')continue;
+      const source='xl/worksheets/sheet'+(i+1)+'.xml';
+      const target='xl/worksheets/sheet'+nextSheet+'.xml';
+      const raw=decoder.decode(auditFiles[source]);
+      files[target]=encoder.encode(raw.replace(/(<c\b[^>]*?)\s+s="\d+"/g,'$1'));
+      book=book.replace('</sheets>','<sheet name="'+xmlEscape(name)+'" sheetId="'+(30+nextSheet)+'" r:id="rId'+nextRel+'"/></sheets>');
+      relations=relations.replace('</Relationships>','<Relationship Id="rId'+nextRel+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+nextSheet+'.xml"/></Relationships>');
+      types=types.replace('</Types>','<Override PartName="/'+target+'" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+      nextRel++;nextSheet++;
+    }
+    files['xl/workbook.xml']=encoder.encode(book);
+    files['xl/_rels/workbook.xml.rels']=encoder.encode(relations);
+    files['[Content_Types].xml']=encoder.encode(types);
+    return zipStore(files);
+  }
+
   async function analyze(){
     try{
       $('analyze').disabled=true;
@@ -1479,7 +1599,7 @@
       setProgress(65,`${gallica.entries.length} lignes Gallica reconnues…`);
       await new Promise(resolve=>setTimeout(resolve,0));
       appState.result=compareData(reco,gallica,{checkTomaison:$('checkTomaison').checked});
-       appState.repairSelections=new Set();
+       appState.repairSelections=new Set();appState.repairCodes=new Map();
       const size=Math.max(1,Math.min(100,Number($('sampleSize').value)||10));
       appState.manualSample=createManualSample(appState.result.integrated,size);
       setProgress(90,'Construction du rapport et de l’échantillon…');
@@ -1498,7 +1618,7 @@
     }
   }
   function resetApplication(){
-    appState.recoWorkbook=null;appState.gallicaWorkbook=null;appState.result=null;appState.manualSample=[];appState.repairSelections=new Set();
+    appState.recoWorkbook=null;appState.gallicaWorkbook=null;appState.result=null;appState.manualSample=[];appState.repairSelections=new Set();appState.repairCodes=new Map();
     ['recoFile','gallicaFile'].forEach(id=>$(id).value='');
     ['recoSheet','gallicaSheet'].forEach(id=>{$(id).innerHTML='<option>Aucun fichier chargé</option>';$(id).disabled=true});
     $('recoStatus').className='status-line';$('recoStatus').textContent='En attente du récolement.';
@@ -1516,18 +1636,25 @@
   }
 
   globalThis.__GallicasoftTest={
+    buildWorkbookUsingOLLTemplate,zipStore,worksheetXml,unzipSelectedBinaryEntries,
     parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,compareData,
     detectSheetIndex,readWorkbookFile,buildResultsWorkbook,createManualSample,
-    inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries
+    inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,
+     suggestOLLCode,buildOLLRepairRows,OLL_HEADERS,OLL_CODES
   };
 
-  $('recoFile').addEventListener('change',event=>event.target.files[0]&&loadSource('reco',event.target.files[0]));
+  $('ollTemplateFile').addEventListener('change',event=>{
+     appState.ollTemplate=event.target.files[0]||null;
+     $('ollTemplateStatus').textContent=appState.ollTemplate?'Modèle sélectionné : '+appState.ollTemplate.name:'Sans modèle : structure OLL reconstruite.';
+   });
+   $('recoFile').addEventListener('change',event=>event.target.files[0]&&loadSource('reco',event.target.files[0]));
   $('gallicaFile').addEventListener('change',event=>event.target.files[0]&&loadSource('gallica',event.target.files[0]));
   $('analyze').addEventListener('click',analyze);
   $('reset').addEventListener('click',resetApplication);
   $('anomalyFilter').addEventListener('change',renderAnomalies);
   $('anomalySearch').addEventListener('input',renderAnomalies);
   $('anomalies').addEventListener('change',event=>{
+     if(event.target.matches('.oll-code')){appState.repairCodes.set(Number(event.target.dataset.number),event.target.value);return;}
      if(!event.target.matches('.repair-check'))return;
      const number=Number(event.target.dataset.number);
      if(event.target.checked)appState.repairSelections.add(number);
@@ -1542,8 +1669,16 @@
   $('exportReport').addEventListener('click',()=>{
     if(appState.result)downloadBlob(reportHtml(appState.result,appState.manualSample),'Gallicasoft_rapport_controle.html','text/html;charset=utf-8');
   });
-  $('exportExcel').addEventListener('click',()=>{
-    if(appState.result)downloadBlob(buildResultsWorkbook(appState.result,appState.manualSample),'Gallicasoft_resultats_controle.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  $('exportExcel').addEventListener('click',async()=>{
+    if(!appState.result)return;
+    try{
+      const data=appState.ollTemplate
+        ?await buildWorkbookUsingOLLTemplate(appState.ollTemplate,appState.result,appState.manualSample)
+        :buildResultsWorkbook(appState.result,appState.manualSample);
+      downloadBlob(data,'Gallicasoft_controle_et_refection.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    }catch(error){
+      $('ollTemplateStatus').textContent='Export interrompu : '+String(error.message||error);
+    }
   });
   </script>
 </body>
