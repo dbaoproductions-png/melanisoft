@@ -1787,7 +1787,6 @@
     $('controls').innerHTML=renderAutomaticControls(result.controls);
     populateAnomalyFilters();
     renderAnomalies();
-    renderTargetedChecks();
     renderSample();
     updateReviewProgress();
   }
@@ -1800,24 +1799,19 @@
   function filteredAnomalies(){
     const nature=$('anomalyFilter').value;
     const search=normalizeText($('anomalySearch').value);
-    return appState.result.anomalies.filter(item=>{
+    return (appState.targetedReviews||[]).map((item,index)=>({item,index})).filter(({item})=>{
       if(nature&&item.nature!==nature)return false;
       if(!search)return true;
-      return normalizeText(Object.values(item).join(' ')).includes(search);
+      return normalizeText([
+        item.number,item.nature,item.title,item.cote,item.dateExpected,item.dateGallica,
+        item.providerRef,item.id,item.url,item.finding,item.result,item.comment,
+        item.errorCode,item.errorCodeOther,item.sharedObservation?.text
+      ].join(' ')).includes(search);
     });
   }
   function renderAnomalies(){
-    if(!appState.result)return;
-    const rows=filteredAnomalies();
-    if(!rows.length){
-      $('anomalies').className='empty';
-      $('anomalies').textContent='Aucun point d’attention correspondant au filtre.';
-      return;
-    }
-    $('anomalies').className='table-wrap';
-    $('anomalies').innerHTML='<table><thead><tr><th>N°</th><th>Statut</th><th>Point à examiner</th><th>Titre / cote</th><th>Date</th><th>Pages</th><th>Référence ou ID</th><th>Constat consolidé</th></tr></thead><tbody>'+
-      rows.slice(0,5000).map(item=>`<tr><td>${item.number}</td><td><span class="badge ${item.level}">${item.level==='VERIFICATION'?'À VÉRIFIER':item.level}</span></td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}<br><span class="small">${escapeHtml(item.cote)}</span></td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${item.pagesExpected!==''?escapeHtml(item.pagesExpected):'—'} / ${item.pagesGallica!==''?escapeHtml(item.pagesGallica):'—'}</td><td>${escapeHtml(item.providerRef||item.id||'')}${item.url?`<br><a class="url" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Ouvrir dans Gallica</a>`:''}</td><td>${escapeHtml(item.finding)}</td></tr>`).join('')+
-      '</tbody></table>'+(rows.length>5000?'<p class="small">Affichage limité à 5 000 lignes. L’export Excel contient la liste complète.</p>':'');
+    renderTargetedChecks();
+    if($('anomalyFilter').value||$('anomalySearch').value)$('targetedPanel').open=true;
   }
 
   // Extrait des codes présentés dans le guide Occitanie Livre & Lecture, 31/07/2023, p. 3.
@@ -1953,7 +1947,7 @@
   }
   function reviewStage(item,kind){
     const isSample=kind==='sample';
-    const checks=isSample?['titleCheck','dateCheck','tomaisonCheck','sourceCheck']:[];
+    const checks=isSample?['titleCheck','dateCheck',...(item.tomaisonCheck==='Sans objet'?[]:['tomaisonCheck']),'sourceCheck']:[];
     const complete=item.result!=='Non vérifié'&&checks.every(key=>item[key]!=='Non vérifié');
     const started=item.result!=='Non vérifié'||checks.some(key=>item[key]!=='Non vérifié')||
       !!(item.comment||item.imageNumbers||item.errorCode||
@@ -1998,10 +1992,12 @@
     $('sampleProgress').textContent='Avancement de l’échantillon — '+progressLabel(p1,'fascicule')+
       (appState.result?.summary?.tomaisonChecked===false?'. Une fiche est terminée lorsque le titre, la date, la source et la conclusion sont renseignés (tomaison non contrôlée).':'. Une fiche est terminée lorsque ses quatre critères et sa conclusion sont renseignés.')+
       (appState.result?.reviewOverlap?.linkedSamples?' '+appState.result.reviewOverlap.linkedSamples+(appState.result.reviewOverlap.linkedSamples===1?' fascicule figure':' fascicules figurent')+' aussi dans le suivi ciblé.':'');
-    $('targetedSummary').textContent=progressLabel(p2,'anomalie');
+    const shown=filteredAnomalies().length;
+    $('targetedSummary').textContent=progressLabel(p2,'anomalie')+(shown!==targets.length?' · '+shown+' affichée(s) sur '+targets.length:'');
     for(const [container,kind,items] of [['sample','sample',sample],['targetedChecks','target',targets]]){
       const cards=$(container).querySelectorAll?.('details.review-card')||[];
-      cards.forEach((card,index)=>{
+      cards.forEach((card,position)=>{
+        const index=kind==='target'?Number(card.dataset.reviewIndex):position;
         const item=items[index];if(!item)return;
         const text=card.querySelector('[data-review-status]');
         if(text)text.textContent=(kind==='sample'?item.linkStatus+' · ':'')+reviewStage(item,kind)+
@@ -2013,7 +2009,12 @@
   function jumpToReviewCard(event){
     const link=event.target.closest('a[data-review-jump]');
     if(!link)return;
-    const card=document.getElementById(link.dataset.reviewJump);
+    let card=document.getElementById(link.dataset.reviewJump);
+    if(!card&&link.dataset.reviewJump.startsWith('target-card-')&&appState.result){
+      $('anomalyFilter').value='';$('anomalySearch').value='';
+      renderTargetedChecks();
+      card=document.getElementById(link.dataset.reviewJump);
+    }
     if(!card)return;
     event.preventDefault();
     if(card.closest('#targetedPanel'))$('targetedPanel').open=true;
@@ -2022,17 +2023,33 @@
   }
   function renderTargetedChecks(){
     const items=appState.targetedReviews||[];
-    $('targetedSummary').textContent=progressLabel(countReviewProgress(items,'target'),'anomalie(s)');
-    if(!items.length){$('targetedChecks').className='review-list empty';$('targetedChecks').textContent='Aucun point à examiner.';return;}
+    const rows=filteredAnomalies();
+    const stage=countReviewProgress(items,'target');
+    $('targetedSummary').textContent=progressLabel(stage,'anomalie')+
+      (rows.length!==items.length?' · '+rows.length+' résultat(s) affiché(s) sur '+items.length:'');
+    if(!rows.length){
+      $('targetedChecks').className='review-list empty';
+      $('targetedChecks').textContent=items.length?'Aucun point d’attention ne correspond aux filtres. Modifiez la recherche pour retrouver les fiches.':'Aucune anomalie automatique à examiner avec les paramètres sélectionnés.';
+      return;
+    }
     $('targetedChecks').className='review-list';
-    $('targetedChecks').innerHTML=items.map((item,index)=>
-      '<details class="review-card" id="target-card-'+item.number+'"><summary><strong>N° '+item.number+' — '+escapeHtml(item.nature)+'</strong><span>'+escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))+'</span><span class="small" data-review-status>'+reviewStage(item,'target')+(item.result!=='Non vérifié'?' · Conclusion : '+escapeHtml(item.result):'')+'</span></summary>'+
-      '<div class="review-body"><p><strong>'+escapeHtml(item.title)+'</strong> — '+escapeHtml(item.cote)+'<br>'+escapeHtml(item.finding)+'</p>'+
-      '<p class="small">Référence du récolement : '+escapeHtml(item.providerRef||'—')+' · ID Gallica : '+escapeHtml(item.id||'—')+
+    $('targetedChecks').innerHTML=rows.slice(0,5000).map(({item,index})=>
+      '<details class="review-card" data-review-index="'+index+'" id="target-card-'+item.number+'">'+
+      '<summary><strong>Point n° '+item.number+' — '+escapeHtml(item.nature)+'</strong>'+
+      '<span>'+escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))+'</span>'+
+      '<span class="badge '+escapeHtml(item.level)+'">'+escapeHtml(item.level==='VERIFICATION'?'À VÉRIFIER':item.level)+'</span>'+
+      '<span class="small" data-review-status>'+reviewStage(item,'target')+
+      (item.result!=='Non vérifié'?' · Conclusion : '+escapeHtml(item.result):'')+'</span></summary>'+
+      '<div class="review-body"><p><strong>'+escapeHtml(item.title)+'</strong> — '+escapeHtml(item.cote)+'</p>'+
+      '<p><strong>Constat automatique :</strong> '+escapeHtml(item.finding)+'</p>'+
+      '<p class="small">Référence du récolement : '+escapeHtml(item.providerRef||'—')+
+      ' · ID Gallica : '+escapeHtml(item.id||'—')+
+      ' · Pages attendues / Gallica : '+escapeHtml(item.pagesExpected===''?'—':item.pagesExpected)+
+      ' / '+escapeHtml(item.pagesGallica===''?'—':item.pagesGallica)+
       (item.url?' · <a class="url" href="'+escapeHtml(item.url)+'" target="_blank" rel="noopener">Ouvrir Gallica</a>':'')+'</p>'+
       crossLinks(item,'target')+sharedObservationField(item)+
       reviewFields(item,index,'target',false)+'</div></details>'
-    ).join('');
+    ).join('')+(rows.length>5000?'<p class="small">Affichage limité aux 5 000 premiers points. Le tableur Excel conserve les fiches exhaustives.</p>':'');
   }
   function renderSample(){
     const sample=appState.manualSample;
@@ -2610,7 +2627,7 @@
   $('regenerateSample').addEventListener('click',()=>{
     if(!appState.result)return;
     if(appState.manualSample.some(item=>item.result!=='Non vérifié'||item.comment||item.imageNumbers||item.errorCode||
-      ['titleCheck','dateCheck','tomaisonCheck','sourceCheck'].some(field=>item[field]!=='Non vérifié'))&&
+      ['titleCheck','dateCheck','tomaisonCheck','sourceCheck'].some(field=>item[field]!=='Non vérifié'&&item[field]!=='Sans objet'))&&
       !window.confirm('Le nouveau tirage remplacera les contrôles saisis sur l’échantillon actuel. Exportez-les avant de continuer. Régénérer ?'))return;
     appState.samplePlan=selectedSamplingPlan(appState.result);
     appState.result.samplePlan=appState.samplePlan;
