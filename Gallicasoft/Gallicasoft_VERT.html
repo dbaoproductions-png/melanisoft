@@ -1850,7 +1850,7 @@
     return item?item.code+' — '+item.label+'. '+item.explanation:'Code non référencé dans cette version : confirmer le référentiel auprès de la BnF.';
   }
   function displayErrorCode(item){
-    return item.errorCode==='AUTRE'?String(item.errorCodeOther||'Autre code (non précisé)'):String(item.errorCode||'');
+    return item.errorCode==='AUTRE'?String(item.errorCodeOther||''):String(item.errorCode||'');
   }
   function errorCodeSelect(kind,index,item){
     const attrs=' data-review-kind="'+kind+'" data-review-index="'+index+'" data-review-field="errorCode"';
@@ -2004,6 +2004,7 @@
           (item.result!=='Non vérifié'?' · Conclusion : '+item.result:'');
       });
     }
+    if(appState.result)renderConsolidatedOverview();
   }
   function jumpToReviewCard(event){
     const link=event.target.closest('a[data-review-jump]');
@@ -2077,6 +2078,15 @@
     const item=(kind==='sample'?appState.manualSample:appState.targetedReviews)[index];
     if(item&&Object.prototype.hasOwnProperty.call(item,field)){
       item[field]=control.value;
+      if(field==='errorCode'){
+        const fields=control.closest('.review-fields');
+        const legend=fields?.querySelector('[data-code-description]');
+        if(legend)legend.textContent=errorCodeMeaning(item.errorCode);
+        const other=fields?.querySelector('[data-review-field="errorCodeOther"]')?.closest('label');
+        if(item.errorCode==='AUTRE'&&!other&&legend)
+          legend.insertAdjacentHTML('afterend',reviewText(kind,index,'errorCodeOther','Code hors liste : saisissez le code exact',item.errorCodeOther));
+        else if(item.errorCode!=='AUTRE'&&other){other.remove();item.errorCodeOther='';}
+      }
       updateReviewProgress();
     }
   }
@@ -2331,6 +2341,8 @@
       renderResult();
       $('exportExcel').disabled=false;
       $('exportReport').disabled=false;
+      $('exportGeneral').disabled=false;
+      $('exportGeneralBottom').disabled=false;
       $('regenerateSample').disabled=false;
       setProgress(100,'Contrôle terminé.');
       hideProgress();
@@ -2353,6 +2365,7 @@
     $('metrics').innerHTML=[metric('Fascicules attendus','—'),metric('Fascicules dans Gallica','—'),metric('Pages attendues','—'),metric('Pages valides Gallica','—')].join('');
     $('summaryNote').className='empty';$('summaryNote').textContent='Chargez les deux fichiers puis lancez la comparaison.';
     $('titleSummary').innerHTML='';$('report').className='report empty';$('report').textContent='Le rapport sera généré après l’analyse.';
+    $('generalOverview').className='report empty';$('generalOverview').textContent='Le bilan sera disponible après la comparaison.';
     $('controls').className='empty';$('controls').textContent='Aucun contrôle exécuté.';
     $('anomalies').className='empty';$('anomalies').textContent='Aucun résultat à afficher.';
     $('targetedChecks').className='review-list empty';$('targetedChecks').textContent='Aucune anomalie analysée.';
@@ -2362,7 +2375,7 @@
     $('sampleProgress').textContent='Avancement : disponible après le tirage.';
     $('anomalyFilter').innerHTML='<option value="">Toutes les natures</option>';$('anomalyFilter').disabled=true;
     $('anomalySearch').value='';$('anomalySearch').disabled=true;
-    $('exportExcel').disabled=true;$('exportReport').disabled=true;$('regenerateSample').disabled=true;
+    $('exportExcel').disabled=true;$('exportReport').disabled=true;$('exportGeneral').disabled=true;$('exportGeneralBottom').disabled=true;$('regenerateSample').disabled=true;
     updateAnalyzeAvailability();
   }
 
@@ -2412,6 +2425,12 @@
     renderTargetedChecks();
     renderSample();
     updateReviewProgress();
+  });
+  $('exportGeneral').addEventListener('click',()=>{
+    if(appState.result)downloadBlob(consolidatedReportHtml(appState.result,appState.manualSample),'Gallicasoft_bilan_general.html','text/html;charset=utf-8');
+  });
+  $('exportGeneralBottom').addEventListener('click',()=>{
+    if(appState.result)downloadBlob(consolidatedReportHtml(appState.result,appState.manualSample),'Gallicasoft_bilan_general.html','text/html;charset=utf-8');
   });
   $('exportReport').addEventListener('click',()=>{
     if(appState.result)downloadBlob(reportHtml(appState.result,appState.manualSample),'Gallicasoft_rapport_controle.html','text/html;charset=utf-8');
