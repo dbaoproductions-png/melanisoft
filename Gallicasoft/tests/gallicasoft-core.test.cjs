@@ -134,6 +134,37 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.ok(malformedTomaison.issues.some(issue => issue.includes('Numéro')));
   assert.ok(malformedTomaison.issues.some(issue => issue.includes('Édition')));
   assert.ok(api.parseTomaison('').issues.some(issue => issue.includes('absente')));
+  // Une mention Numéro seule est normale ; pas de 40 fausses alertes.
+  const partial=api.parseTomaison('Numéro 12');
+  assert.equal(partial.yearNumber,null);
+  assert.equal(partial.issueNumber,12);
+  assert.deepEqual([...partial.issues],[]);
+  assert.ok(partial.information.some(info=>info.includes('Année non renseignée')));
+  assert.ok(api.parseTomaison('Année Numéro 12').issues.some(issue=>issue.includes('Année')));
+  const numberOnly=api.analyzeTomaisonEntries(Array.from({length:40},(_,i)=>({
+    line:i+2,dateKey:String(1921+Math.floor(i/12))+String(i%12+1).padStart(2,'0')+'01',
+    tomaison:'Numéro '+(i+1)
+  })));
+  assert.equal(numberOnly.issueCount,0,'Une série Numéro sans Année ne doit pas générer d’alertes');
+  assert.equal(numberOnly.partialCount,40);
+  const numberOnlyDrop=api.analyzeTomaisonEntries([
+    {line:2,dateKey:'19230101',tomaison:'Numéro 17'},
+    {line:3,dateKey:'19230201',tomaison:'Numéro 18'},
+    {line:4,dateKey:'19230301',tomaison:'Numéro 10'},
+    {line:5,dateKey:'19230401',tomaison:'Numéro 20'}
+  ]);
+  assert.equal(numberOnlyDrop.issueCount,1,'Une seule anomalie pour le numéro 10 après le numéro 18');
+  assert.equal(numberOnlyDrop.checks[2].chronologyIssue,true);
+  assert.equal(numberOnlyDrop.checks[3].chronologyIssue,false);
+  const isolatedYear=api.analyzeTomaisonEntries([
+    {line:2,dateKey:'18550430',tomaison:'Année 11 Numéro 12'},
+    {line:3,dateKey:'18550510',tomaison:'Année 15 Numéro 13'},
+    {line:4,dateKey:'18550520',tomaison:'Année 11 Numéro 14'}
+  ]);
+  assert.equal(isolatedYear.issueCount,1,'L’année isolée 15 doit être signalée, pas l’année 11 suivante');
+  assert.equal(isolatedYear.checks[1].chronologyIssue,true);
+  assert.equal(isolatedYear.checks[2].chronologyIssue,false);
+
   const chronologicalTomaisons = api.analyzeTomaisonEntries([
     { line: 2, dateKey: '19100101', tomaison: 'Année 1 Numéro 10' },
     { line: 3, dateKey: '19100102', tomaison: 'Année 1 Numéro 9' },
