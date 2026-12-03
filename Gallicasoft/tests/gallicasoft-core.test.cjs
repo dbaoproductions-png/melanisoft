@@ -94,6 +94,30 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
 }
 
 (async () => {
+  // Guide de contrôle du 31/07/2023, échantillonnage général II par titre.
+  assert.deepEqual(JSON.parse(JSON.stringify(api.guideSamplingForLot(112))), {code:'F',size:20});
+  assert.deepEqual(JSON.parse(JSON.stringify(api.guideSamplingForLot(2138))), {code:'K',size:125});
+  assert.deepEqual(JSON.parse(JSON.stringify(api.guideSamplingForLot(45000))), {code:'N',size:500});
+  const sampledTitleResult={
+    titleSummaries:[
+      {title:"L'Arièjo",cote:'2PER13',key:'2per13',expectedCount:112},
+      {title:"L'Étoile",cote:'2PER57',key:'2per57',expectedCount:2138}
+    ],
+    integrated:[
+      ...Array.from({length:111},(_,i)=>({id:'ar'+i,collectionKey:'2per13',line:i+2,url:'https://gallica.bnf.fr/ark:/12148/ar'+i})),
+      ...Array.from({length:2139},(_,i)=>({id:'et'+i,collectionKey:'2per57',line:i+2,url:'https://gallica.bnf.fr/ark:/12148/et'+i}))
+    ]
+  };
+  const perTitlePlan=api.computeSamplingPlan(sampledTitleResult);
+  assert.deepEqual(Array.from(perTitlePlan,item=>item.size),[20,125]);
+  assert.deepEqual(Array.from(perTitlePlan,item=>item.code),['F','K']);
+  const perTitleSample=api.createGuideSample(sampledTitleResult,perTitlePlan);
+  assert.equal(perTitleSample.length,145);
+  assert.equal(new Set(perTitleSample.map(item=>item.id)).size,145);
+  assert.equal(perTitleSample.filter(item=>item.collectionKey==='2per13').length,20);
+  assert.equal(perTitleSample.filter(item=>item.collectionKey==='2per57').length,125);
+  assert.deepEqual(Array.from(api.computeSamplingPlan(sampledTitleResult,12),item=>item.size),[12,12]);
+  assert.match(html, /<section id="parametres">[\s\S]*?<details id="automatiques"[\s\S]*?<section id="synthese">/);
   assert.equal(api.parseGallicaDate(3771), '19100428');
   assert.equal(api.parseGallicaDate('28/04/1910'), '19100428');
   assert.equal(api.parseGallicaDate('1910/04/28'), '19100428');
