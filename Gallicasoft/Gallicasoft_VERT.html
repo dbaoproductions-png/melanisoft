@@ -930,7 +930,7 @@
     }
     if(raw&&!number){
       if(labelCount('numero'))issues.push('Mention « Numéro » présente, mais valeur absente ou illisible.');
-      else if(year)information.push('Numéro non renseigné : une tomaison limitée à l’année peut être normale.');
+      else if(year&&!labelCount('edition'))information.push('Numéro non renseigné : une tomaison limitée à l’année peut être normale.');
       else issues.push('Numéro de fascicule absent ou illisible.');
     }
     if(labelCount('annee')>1)issues.push('Libellé « Année » répété.');
