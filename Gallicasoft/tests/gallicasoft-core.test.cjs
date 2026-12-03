@@ -165,6 +165,76 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(isolatedYear.checks[1].chronologyIssue,true);
   assert.equal(isolatedYear.checks[2].chronologyIssue,false);
 
+  // Une notice exprimant seulement l’année n’est pas fautive sans « Numéro ».
+  const yearOnly=api.parseTomaison('Année 70');
+  assert.equal(yearOnly.yearNumber,70);
+  assert.equal(yearOnly.issueNumber,null);
+  assert.deepEqual([...yearOnly.issues],[]);
+  assert.ok(yearOnly.information.some(info=>info.includes('Numéro non renseigné')));
+  const yearsOnlySeries=api.analyzeTomaisonEntries(Array.from({length:66},(_,i)=>({
+    line:i+2,dateKey:String(1940+Math.floor(i/16))+String(i%12+1).padStart(2,'0')+'01',
+    tomaison:'Année '+(70+Math.floor(i/16))
+  })));
+  assert.equal(yearsOnlySeries.issueCount,0,'66 années seules ne sont pas 66 anomalies');
+  assert.equal(yearsOnlySeries.partialCount,66);
+  assert.ok(api.parseTomaison('Année 70 Numéro').issues.some(issue=>issue.includes('Numéro')));
+  
+  // Feuille de récolement du type PAR599 : « Document absent » en observations,
+  // avec date en colonnes Année/Mois/Jour et référence de livraison vide.
+  const absentRow=(date,ref,pages,observation='')=>{
+    const row=Array(34).fill('');
+    row[12]=Number(date.slice(0,4));row[13]=Number(date.slice(4,6));row[14]=Number(date.slice(6,8));
+    row[25]=ref;row[28]=pages??'';row[32]=observation;
+    return row;
+  };
+  const headerRow=Array(34).fill('');
+  headerRow[12]='Année début';headerRow[13]='Mois début';headerRow[14]='jour début';
+  headerRow[25]='Répertoire';headerRow[28]='Nbre de fichiers produits ';
+  headerRow[32]='Observations';
+  const recoSheetRows=[
+    headerRow,
+    ['','Journal test','','','','','','','','PAR/599'],
+    absentRow('19171028','FRAD034_PAR599_19171028',4),
+    absentRow('19171104','',null,'Document absent'),
+    absentRow('19171111','FRAD034_PAR599_19171111',2),
+    absentRow('19171201','',null,'Document absent'),
+  ];
+  const parsedAbsence=api.parseRecoSheet({name:'PAR599',rows:recoSheetRows});
+  assert.equal(parsedAbsence.entries.length,2);
+  assert.equal(parsedAbsence.absentEntries.length,2);
+  assert.equal(parsedAbsence.absentEntries[0].dateKey,'19171104');
+  assert.equal(parsedAbsence.absentEntries[0].collectionKey,'par599');
+  assert.equal(parsedAbsence.diagnostics.absentDeclared,2);
+  const mkJournalState=(dateKey,id,pages)=>({
+    line:Number(id),dateKey,id:String(id),validPages:pages,tomaison:'Année 47',
+    title:'Journal test',cote:'PAR 599',collectionKey:'par599',
+    origin:'Archives départementales',
+    url:'https://gallica.bnf.fr/ark:/12148/test'+id
+  });
+  const resultAbsence=api.compareData(parsedAbsence,{
+    entries:[mkJournalState('19171028',1,2),mkJournalState('19171104',2,2),mkJournalState('19171111',3,2)],
+    excluded:0,diagnostics:{sheetName:'Gallica test'}
+  },{checkTomaison:true});
+  assert.equal(resultAbsence.summary.expectedCount,2,'Les lignes « absent » ne sont pas des références livrées');
+  assert.equal(resultAbsence.summary.integratedCount,3);
+  assert.equal(resultAbsence.summary.absentDeclaredCount,2);
+  assert.equal(resultAbsence.summary.absentPresentCount,1);
+  assert.equal(resultAbsence.summary.absentNotFoundCount,1);
+  assert.equal(resultAbsence.summary.unexpectedCount,1);
+  assert.equal(resultAbsence.summary.compensationCount,1);
+  assert.equal(resultAbsence.summary.pageMismatchCount,1,'Le déficit initial reste une anomalie');
+  assert.equal(resultAbsence.summary.pageDelta,0,'Un total global équilibré ne masque pas les écarts individuels');
+  assert.equal(resultAbsence.summary.tomaisonIssueCount,0,'Année seule non fautive');
+  assert.equal(resultAbsence.summary.tomaisonPartialCount,3);
+  assert.ok(resultAbsence.anomalies.some(a=>a.type==='DECLARE_ABSENT_PRESENT'));
+  assert.ok(!resultAbsence.anomalies.some(a=>a.type==='INTEGRE_NON_ATTENDU'));
+  assert.equal(resultAbsence.compensationCases[0].pages,2);
+  assert.equal(resultAbsence.compensationCases[0].absentState.id,'2');
+  const absentBook=api.buildResultsWorkbook(resultAbsence,[]);
+  const absentZip=Buffer.from(absentBook);
+  assert.ok(absentZip.includes(Buffer.from('Absences_declarees')));
+  assert.ok(absentZip.includes(Buffer.from('Compensations_pages')));
+
   const chronologicalTomaisons = api.analyzeTomaisonEntries([
     { line: 2, dateKey: '19100101', tomaison: 'Année 1 Numéro 10' },
     { line: 3, dateKey: '19100102', tomaison: 'Année 1 Numéro 9' },
