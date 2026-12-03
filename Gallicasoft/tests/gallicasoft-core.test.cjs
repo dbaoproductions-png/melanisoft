@@ -23,6 +23,7 @@ assert.deepEqual(navigationLabels, [
   'Points d’attention détaillés',
   'Vérifications ciblées',
   'Contrôle manuel sur échantillon',
+  'Bilan général consolidé',
 ]);
 assert.match(html, /\.layout\{display:grid;grid-template-columns:245px minmax\(0,1fr\)/);
 assert.match(html, /@media\(max-width:850px\)\{[\s\S]*?\.sidebar\{position:static\}/);
@@ -538,6 +539,48 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.ok(v9Report.includes('2 tomaison(s) présentant au moins une anomalie automatique sur 3'));
   assert.ok(v9Report.includes('ne signifie pas'));
   assert.ok(v9Report.includes('Avancement des vérifications visuelles'));
+
+  // V10 : catalogue réel des codes visibles dans le guide et bilan consolidé.
+  assert.equal(api.ERROR_CODES.length,20);
+  assert.ok(api.ERROR_CODES.some(c=>c.code==='CA000302'&&c.group==='Métadonnées'));
+  assert.ok(api.ERROR_CODES.some(c=>c.code==='CA000110'&&c.group==='Images — prises de vues'));
+  assert.ok(api.ERROR_CODES.some(c=>c.code==='CA000121'&&c.group==='Traitement de l’image'));
+  assert.match(api.errorCodeMeaning('CA000302'),/Références bibliographiques/);
+  assert.equal(api.displayErrorCode({errorCode:'AUTRE',errorCodeOther:'CA000153'}),'CA000153');
+  assert.match(html,/id="exportGeneral"/);
+  assert.match(html,/id="exportGeneralBottom"/);
+  assert.match(html,/id="generalOverview"/);
+  assert.match(html,/Ouvrir le cadre/);
+  assert.match(html,/Liste de suivi des anomalies — cliquer pour déplier \/ replier/);
+  const cSample=v8Sample.map(item=>({...item,result:'Non vérifié',
+    titleCheck:'Non vérifié',dateCheck:'Non vérifié',tomaisonCheck:'Non vérifié',sourceCheck:'Non vérifié',
+    errorCode:'',errorCodeOther:'',comment:''}));
+  const cTarget=v8Result.anomalies.map(item=>({...item,result:'Non vérifié',
+    errorCode:'',errorCodeOther:'',comment:''}));
+  const cResult={...v8Result,targetedReviews:cTarget};
+  cResult.reviewOverlap=api.linkReviewCircuits(cSample,cTarget);
+  const cBefore=api.consolidatedStats(cResult,cSample);
+  assert.equal(cBefore.complete,false);
+  assert.match(cBefore.label,/provisoire/);
+  cSample.forEach(item=>{item.result='Conforme';for(const key of ['titleCheck','dateCheck','tomaisonCheck','sourceCheck'])item[key]='Conforme';});
+  cTarget.forEach(item=>item.result='Conforme');
+  const cAfter=api.consolidatedStats(cResult,cSample);
+  assert.equal(cAfter.complete,true);
+  assert.equal(cAfter.pending,0);
+  assert.match(cAfter.label,/complété/);
+  cTarget[0].result='À corriger';
+  assert.equal(api.consolidatedStats(cResult,cSample).unresolvedCode,1);
+  cTarget[0].errorCode='CA000302';
+  assert.equal(api.consolidatedStats(cResult,cSample).unresolvedCode,0);
+  const cReport=api.consolidatedReportHtml(cResult,cSample);
+  assert.match(cReport,/Bilan général consolidé/);
+  assert.match(cReport,/CA000302/);
+  assert.match(cReport,/Suites demandées et points à approfondir/);
+  const cXlsx=api.buildResultsWorkbook(cResult,cSample);
+  assert.ok(cXlsx.length>1000);
+  assert.match(html,/name:'Bilan_general'/);
+  assert.match(html,/name:'Codes_erreur'/);
+  assert.match(html,/name:'Actions_a_traiter'/);
 
   const syntheticReco = {
     entries: [
