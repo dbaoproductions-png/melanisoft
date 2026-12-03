@@ -1056,6 +1056,16 @@
     if(!/^\d{8}$/.test(parts[0])||(parts[1]&&!/^\d{8}$/.test(parts[1])))return null;
     return {start:parts[0],end:parts[1]||parts[0]};
   }
+  function dateRangeProblem(dateKey,maxDays=366){
+    const bounds=dateBounds(dateKey);
+    if(!bounds)return 'Date absente ou illisible';
+    const start=dateKeyTimestamp(bounds.start),end=dateKeyTimestamp(bounds.end);
+    if(!Number.isFinite(start)||!Number.isFinite(end))return 'Date absente ou illisible';
+    const duration=(end-start)/DAY_MS;
+    if(duration<0)return 'La fin de la plage précède le début';
+    if(duration>maxDays)return 'Plage de '+Math.round(duration)+' jours, supérieure à '+maxDays+' jours';
+    return '';
+  }
   function intervalsOverlap(a,b){
     const x=dateBounds(a),y=dateBounds(b);
     return Boolean(x&&y&&x.start<=y.end&&y.start<=x.end);
@@ -1146,7 +1156,7 @@
     const titleSummaries=[];
     const tomaisonChecks=[];
     const candidates=[],absenceLinks=[],pageDiscrepancies=[],compensationCases=[];
-    let missingCount=0,unexpectedCount=0,pageMismatchCount=0,blankStateDates=0,duplicateDates=0,metadataIssues=0;
+    let missingCount=0,unexpectedCount=0,pageMismatchCount=0,blankStateDates=0,invalidStateRanges=0,duplicateDates=0,metadataIssues=0;
     let regularityBreakCount=0,periodicityDeterminedCount=0;
     let matchedExpectedCount=0,matchedStateCount=0,groupedDocuments=0,rangeDateOffsets=0;
     let tomaisonIssueCount=0,blankTomaisonCount=0,tomaisonStructureCount=0,tomaisonChronologyCount=0,tomaisonPartialCount=0;
@@ -1166,10 +1176,15 @@
           expected:item,title,cote,finding:'La référence prestataire ne se termine pas par une date AAAAMMJJ valide.'
         }));
       });
-      found.filter(item=>!item.dateKey).forEach(item=>{
+      found.filter(item=>Boolean(dateRangeProblem(item.dateKey))).forEach(item=>{
+        const problem=dateRangeProblem(item.dateKey);
+        const invalidRange=Boolean(dateBounds(item.dateKey));
         groupBlankDates++;blankStateDates++;
-        anomalies.push(makeAnomaly('DATE_GALLICA_ABSENTE','Date d’édition Gallica absente ou illisible','ALERTE',{
-          state:item,title,cote,finding:'Le fascicule est présent dans l’état Gallica, mais sa date d’édition ne permet pas le rapprochement automatique.'
+        if(invalidRange)invalidStateRanges++;
+        anomalies.push(makeAnomaly(invalidRange?'DATE_PLAGE_SUSPECTE':'DATE_GALLICA_ABSENTE',
+          invalidRange?'Plage de dates Gallica incohérente':'Date d’édition Gallica absente ou illisible','ALERTE',{
+          state:item,title,cote,finding:problem+
+            '. Aucun rapprochement automatique sur cette date : vérifier les métadonnées et l’original.'
         }));
       });
       found.forEach(item=>{
@@ -1202,7 +1217,7 @@
       });
 
       const wantedDated=wanted.filter(item=>dateBounds(item.dateKey));
-      const foundDated=found.filter(item=>dateBounds(item.dateKey));
+      const foundDated=found.filter(item=>!dateRangeProblem(item.dateKey));
       const matchedExpected=new Set(),matchedState=new Set();
       const byWantedDate=groupBy(wantedDated,item=>item.dateKey);
       const byStateDate=groupBy(foundDated,item=>item.dateKey);
@@ -1447,7 +1462,7 @@
       expectedPages:sumNumbers(expected,'pages'),
       validPages:sumNumbers(integrated,'validPages'),
       pageDelta:sumNumbers(integrated,'validPages')-sumNumbers(expected,'pages'),
-      missingCount,unexpectedCount,pageMismatchCount,blankStateDates,duplicateDates,metadataIssues,
+      missingCount,unexpectedCount,pageMismatchCount,blankStateDates,invalidStateRanges,duplicateDates,metadataIssues,
       regularityBreakCount,periodicityDeterminedCount,
        matchedExpectedCount,matchedStateCount,groupedDocuments,rangeDateOffsets,
       tomaisonIssueCount,blankTomaisonCount,tomaisonStructureCount,tomaisonChronologyCount,tomaisonPartialCount,
@@ -1853,7 +1868,8 @@
        ['Décalages de dates récurrents',summary.systematicShiftCount],
        ['Correspondances validées par le contrôleur',candidateStats(result).confirmed],
        ['Correspondances écartées par le contrôleur',candidateStats(result).rejected],
-      ['Lignes Gallica sans date exploitable',summary.blankStateDates],
+      ['Lignes Gallica sans date exploitable (y compris plages suspectes)',summary.blankStateDates],
+      ['Plages de dates Gallica incohérentes',summary.invalidStateRanges],
       ['Écarts certains de pages',summary.pageMismatchCount],
       ['Constats automatiques (non supprimés)',summary.anomalyCount],
       ['Dossiers de vérification',summary.verificationGroupCount],
@@ -2086,7 +2102,7 @@
     parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,compareData,
     detectSheetIndex,readWorkbookFile,buildResultsWorkbook,createManualSample,
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,
-    explainCoverage,explainUncontestedAbsences,
+    explainCoverage,explainUncontestedAbsences,dateRangeProblem,
     verifyComparableCollections,
      suggestOLLCode,buildOLLRepairRows,OLL_HEADERS,OLL_CODES
   };
