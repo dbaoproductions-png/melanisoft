@@ -128,7 +128,8 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.doesNotMatch(html, /<section id="cibles">/);
   assert.match(html, /id="attention"/);
   assert.match(html, /id="verifyTomaison"/);
-  assert.match(html, /id="exportAttentionExcel"/);
+  assert.match(html, /id="exportExcel"/);
+  assert.doesNotMatch(html, /id="exportAttentionExcel"/);
   assert.match(html, /data-review-kind/);
   assert.match(html, /Suivi_anomalies/);
   assert.deepEqual(Array.from(api.computeSamplingPlan(sampledTitleResult,12),item=>item.size),[12,12]);
@@ -543,7 +544,7 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.ok(v9Report.includes('Avancement des vérifications visuelles'));
 
   // V10 : catalogue réel des codes visibles dans le guide et bilan consolidé.
-  assert.equal(api.ERROR_CODES.length,20);
+  assert.equal(api.ERROR_CODES.length,40);
   assert.ok(api.ERROR_CODES.some(c=>c.code==='CA000302'&&c.group==='Métadonnées'));
   assert.ok(api.ERROR_CODES.some(c=>c.code==='CA000110'&&c.group==='Images — prises de vues'));
   assert.ok(api.ERROR_CODES.some(c=>c.code==='CA000121'&&c.group==='Traitement de l’image'));
@@ -634,9 +635,61 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(unified.rows[1][2],optionalOff.anomalies[0].nature);
   const fullWorkbook=await api.readWorkbookFile({name:'Gallicasoft_resultats_controle.xlsx',
     arrayBuffer:async()=>{const bytes=api.buildResultsWorkbook(optionalOff,optionalSample);return bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);}});
-  assert.equal(fullWorkbook.sheets[0].name,'Points_et_suivi');
+  assert.equal(fullWorkbook.sheets[0].name,'Demande réfection 712');
+  assert.equal(fullWorkbook.sheets[1].name,'Liste des type Erreurs');
+  assert.ok(fullWorkbook.sheets.some(item=>item.name==='Bilan automatisé'));
+  assert.ok(fullWorkbook.sheets.some(item=>item.name==='Réfections à compléter'));
   assert.ok(fullWorkbook.sheets.some(item=>item.name==='Bilan_general'));
   assert.ok(fullWorkbook.sheets.some(item=>item.name==='Echantillon_manuel'));
+
+
+  // V13 : seuls les codes très directement justifiés sont suggérés.
+  const suggestDate=api.suggestErrorCode({type:'DATE_GALLICA_ABSENTE'});
+  const suggestTomaison=api.suggestErrorCode({type:'TOMAISON_ABSENTE'});
+  assert.equal(suggestDate.code,'CA000302');
+  assert.equal(suggestTomaison.code,'CA000302');
+  for(const type of ['ECART_PAGES','TOMAISON_CHRONOLOGIE','DATE_PROBABLE_A_CONFIRMER',
+      'ATTENDU_NON_INTEGRE','ID_DOC_NUM_DUPLIQUE']){
+    assert.equal(api.suggestErrorCode({type}),null);
+  }
+  const proposed=api.initErrorCodeSuggestion({type:'TOMAISON_ABSENTE'});
+  assert.equal(proposed.errorCode,'CA000302');
+  assert.equal(proposed.codeConfirmation,'Non — à confirmer');
+  const repairItem={
+    type:'TOMAISON_ABSENTE',number:1,providerRef:'P_18550510',id:'DOC1',
+    url:'https://gallica.bnf.fr/ark:/12148/bpt6k1',
+    nature:'Tomaison absente',finding:'Métadonnée absente',
+    ...proposed,result:'Non vérifié',severity:'À qualifier',
+    repairDecision:'À décider',imageNumbers:'',comment:''
+  };
+  assert.equal(api.reviewStage(repairItem,'target'),'Non commencé');
+  const repairResult={targetedReviews:[repairItem]};
+  const initialRepair=api.collectRefectionRequests(repairResult,[]);
+  assert.equal(initialRepair.requests.length,0);
+  repairItem.result='À corriger';repairItem.repairDecision='Oui — réfection justifiée';
+  repairItem.severity='Majeure';repairItem.imageNumbers='1';
+  const notYetConfirmed=api.collectRefectionRequests(repairResult,[]);
+  assert.equal(notYetConfirmed.requests.length,0);
+  assert.match(notYetConfirmed.pending[0].reason,/non confirmé/);
+  repairItem.codeConfirmation='Oui — code confirmé';
+  const withConfirmation=api.collectRefectionRequests(repairResult,[]);
+  assert.equal(withConfirmation.requests.length,1);
+  assert.equal(withConfirmation.requests[0].code,'CA000302');
+  const ollWorkbookBytes=api.buildResultsWorkbook(
+    {...optionalOff,targetedReviews:[repairItem],reviewOverlap:{linkedSamples:0}}, optionalSample
+  );
+  const ollWorkbook=await api.readWorkbookFile({
+    name:'dossier_OLL.xlsx',
+    arrayBuffer:async()=>ollWorkbookBytes.buffer.slice(ollWorkbookBytes.byteOffset,
+      ollWorkbookBytes.byteOffset+ollWorkbookBytes.byteLength)
+  });
+  assert.equal(ollWorkbook.sheets[0].name,'Demande réfection 712');
+  assert.equal(ollWorkbook.sheets[0].rows[1][3],'CA000302');
+  assert.equal(ollWorkbook.sheets[0].rows[1][2],'1');
+  assert.equal(ollWorkbook.sheets[1].name,'Liste des type Erreurs');
+  assert.equal(ollWorkbook.sheets[2].name,'Explication type Erreurs');
+  assert.equal(ollWorkbook.sheets[3].name,'Bilan automatisé');
+  assert.equal(ollWorkbook.sheets[3].rows[0][0],'GALLICASOFT — BILAN PUREMENT AUTOMATISÉ');
 
   const syntheticReco = {
     entries: [
