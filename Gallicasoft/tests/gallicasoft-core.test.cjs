@@ -386,6 +386,39 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.ok(closeResult.anomalies.some(a=>a.type==='ATTENDU_NON_INTEGRE'&&a.finding.includes('Correspondance probable')));
   assert.ok(closeResult.anomalies.some(a=>a.type==='INTEGRE_NON_ATTENDU'&&a.finding.includes('Correspondance probable')));
 
+  // V6 : une série hebdomadaire décalée de -1 jour doit être proposée
+  // même si chaque fascicule possède plusieurs candidats dans la fenêtre ±7 jours.
+  const seriesDate=day=>new Date(Date.UTC(1900,0,day)).toISOString().slice(0,10).replace(/-/g,'');
+  const seriesReco=Array.from({length:8},(_,i)=>({
+    reference:'P_'+seriesDate(6+i*7),dateKey:seriesDate(6+i*7),pages:4,
+    title:'Hebdomadaire',cote:'P 1',collectionKey:'p1',line:i+2
+  }));
+  const seriesState=Array.from({length:8},(_,i)=>({
+    id:'G'+i,dateKey:seriesDate(5+i*7),validPages:4,
+    title:'Hebdomadaire',cote:'P 1',origin:'Bibliothèque',tomaison:'Année 1 Numéro '+(i+1),
+    collectionKey:'p1',line:i+2,url:'https://gallica.bnf.fr/ark:/12148/test'+i
+  }));
+  const seriesSuggestions=api.suggestNearbyDateMatches(seriesReco,seriesState);
+  assert.equal(seriesSuggestions.length,8);
+  assert.ok(seriesSuggestions.every(m=>m.kind==='SERIE'&&m.deltaDays===-1));
+  assert.equal(new Set(seriesSuggestions.map(m=>m.state.id)).size,8);
+  const seriesReport=api.compareData(
+    {entries:seriesReco,diagnostics:{sheetName:'Récolement'}},
+    {entries:seriesState,excluded:0,diagnostics:{sheetName:'État Gallica'}}
+  );
+  assert.equal(seriesReport.summary.probableMatchCount,8);
+  assert.equal(seriesReport.summary.probableSeriesCount,1);
+  assert.equal(seriesReport.summary.missingCount,8);
+  assert.equal(seriesReport.summary.unexpectedCount,8);
+  assert.equal(seriesReport.summary.pageDelta,0);
+  assert.equal(seriesReport.anomalies.filter(a=>a.type==='DATE_PROBABLE_A_CONFIRMER').length,8);
+  assert.equal(seriesReport.anomalies.filter(a=>a.type==='ATTENDU_NON_INTEGRE'||a.type==='INTEGRE_NON_ATTENDU').length,0);
+  assert.equal(seriesReport.summary.anomalyCount,8);
+  assert.equal(api.suggestNearbyDateMatches(
+    [{dateKey:'19000106',pages:4}],
+    [{dateKey:'19000105',validPages:4},{dateKey:'19000107',validPages:4}]
+  ).length,0);
+
   const syntheticReco = {
     entries: [
       { line: 2, reference: 'A_19100101', dateKey: '19100101', pages: 6, cote: 'P 015', title: 'Titre test', collectionKey: 'p015' },
@@ -433,7 +466,7 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(tomaisonAnomalies[0].type,'TOMAISON_CHRONOLOGIE');
   assert.equal(tomaisonAnomalies[0].number,1);
   assert.equal(tomaisonAnomalies[1].type,'TOMAISON_ABSENTE');
-  assert.ok(tomaisonAnomalies[1].finding.includes('Vérifier la mention imprimée'));
+  assert.ok(tomaisonAnomalies[1].finding.includes('Vérifier si elle figure sur le fascicule'));
   assert.equal(prioritized.summary.pageMismatchCount,0);
   assert.equal(prioritized.summary.missingCount,0);
 
