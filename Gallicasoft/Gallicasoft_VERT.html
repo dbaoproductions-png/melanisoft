@@ -86,7 +86,7 @@
     tbody tr:nth-child(even){background:var(--vert-pale)}
     td.num{text-align:right;white-space:nowrap}
     .badge{display:inline-block;border-radius:999px;padding:4px 8px;font-size:11px;font-weight:700;white-space:nowrap}
-    .control-details{border:1px solid var(--line);border-radius:12px;padding:0;margin-top:18px;background:var(--surface)}
+    .control-details{border:1px solid var(--line);border-radius:12px;padding:0;margin-top:18px;background:#fff}
     .control-details summary{cursor:pointer;display:flex;flex-direction:column;gap:4px;padding:15px 18px;font-size:15px}
     .control-details[open] summary{border-bottom:1px solid var(--line)}
     .control-details #controls{padding:14px 18px}
@@ -183,13 +183,13 @@
         <label class="check"><input id="admissionsOnly" type="checkbox" checked> Comparer uniquement les lignes « Admission partielle »</label>
         <div class="sample-settings">
           <label class="check" for="autoSample"><input id="autoSample" type="checkbox" checked> Calcul automatique de l’échantillon (recommandé)</label>
-          <label class="sample-size" for="sampleSize">Nombre de fascicules à examiner
-            <input id="sampleSize" type="number" min="1" max="100" value="10" disabled>
+          <label class="sample-size" for="sampleSize">Nombre de fascicules par titre (saisie manuelle)
+            <input id="sampleSize" type="number" min="1" value="10" disabled>
           </label>
-          <p id="sampleRule" class="small">Après lecture des fichiers : 5 % des documents Gallica, de 10 à 100 fascicules (sans dépasser le corpus). Vous pouvez désactiver le calcul automatique pour choisir une autre taille.</p>
+          <p id="sampleRule" class="small">Après analyse : calcul par titre selon le tableau du guide « Contrôle-qualité pas à pas » (31/07/2023), niveau général II et NQA 1 %. Les seuils de décision ne sont pas appliqués automatiquement.</p>
         </div>
       </div>
-      <p class="small">Le rapprochement automatique porte sur les fascicules, les pages, le calendrier et la cohérence des tomaisons. Le contrôle manuel examine ensuite les dates, le titre, la tomaison et la source sur un échantillon de fascicules. Sa taille est proposée à titre indicatif et reste modifiable.</p>
+      <p class="small">Le logiciel confronte les fichiers de récolement et de Gallica. Le contrôle des originaux (titre, date, tomaison, source), l’identification des erreurs et la décision sur le lot restent manuels. Les contrôles techniques des fichiers images, METS et ALTO sont réalisés en amont par la BnF, pas par Gallicasoft.</p>
       <div class="actions">
         <button id="analyze" disabled>Comparer le récolement et Gallica</button>
         <button id="exportExcel" disabled>Exporter les résultats (Excel)</button>
@@ -243,6 +243,7 @@
         <li><strong>Erreur du journal</strong><br>Si l’original porte une date manifestement erronée mais fidèlement reproduite, indiquer « Correction BnF » plutôt qu’une erreur prestataire.</li>
         <li><strong>Date impossible</strong><br>Une date matériellement impossible, par exemple le 31 février, doit être corrigée pour franchir la chaîne d’entrée.</li>
       </ul>
+      <div id="samplePlan" class="small">Le plan de prélèvement par titre apparaîtra après la comparaison.</div>
       <div class="actions">
         <button id="regenerateSample" class="secondary" disabled>Regénérer l’échantillon</button>
       </div>
@@ -262,7 +263,8 @@
     recoWorkbook:null,
     gallicaWorkbook:null,
     result:null,
-    manualSample:[]
+    manualSample:[],
+    samplePlan:[]
   };
   const DAY_MS=86400000;
 
@@ -1537,24 +1539,64 @@
   }
 
 
-  function automaticSampleSize(population){
-    const count=Math.max(0,Number(population)||0);
-    return count?Math.min(count,100,Math.max(10,Math.ceil(count*0.05))):10;
+
+  // Barème du guide Occitanie Livre & Lecture (31/07/2023, p. 22-24) :
+  // niveau de contrôle général II, échantillonnage simple en contrôle normal.
+  // Le NQA de 1 % concerne les critères Ac/Re : ceux-ci ne sont PAS évalués
+  // automatiquement, faute de qualification des non-conformités de chaque fascicule.
+  const GUIDE_2023_SAMPLE_TABLE=[
+    [8,'A',2],[15,'B',3],[25,'C',5],[50,'D',8],[90,'E',13],
+    [150,'F',20],[280,'G',32],[500,'H',50],[1200,'J',80],
+    [3200,'K',125],[10000,'L',200],[35000,'M',315],
+    [150000,'N',500],[500000,'P',800],[Infinity,'Q',1250]
+  ];
+  function guideSamplingForLot(lotSize){
+    const n=Math.max(0,Math.floor(Number(lotSize)||0));
+    if(n===0)return {code:'—',size:0};
+    if(n===1)return {code:'hors barème',size:1};
+    const [,code,size]=GUIDE_2023_SAMPLE_TABLE.find(([maximum])=>n<=maximum);
+    return {code,size:Math.min(size,n)};
   }
-  function selectedSampleSize(population){
-    const input=$('sampleSize');
-    if($('autoSample').checked){
-      const size=automaticSampleSize(population);
-      input.value=String(size);
-      input.disabled=true;
-      $('sampleRule').textContent='Calcul automatique : 5 % des documents Gallica retenus (minimum 10, maximum 100, sans dépasser le corpus). '+size+' fascicules pour '+formatNumber(population)+' documents. Méthode indicative, non normative.';
-      return size;
+  function computeSamplingPlan(result,manualPerTitle=null){
+    return result.titleSummaries.map(title=>{
+      const guide=guideSamplingForLot(title.expectedCount);
+      const available=result.integrated.filter(item=>safeCollectionKey(item,'gallica-inconnu')===title.key).length;
+      const recommendedSize=Math.min(guide.size,available);
+      const target=manualPerTitle===null?guide.size:Math.max(1,Math.floor(manualPerTitle));
+      return {
+        key:title.key,title:title.title,cote:title.cote,lotSize:title.expectedCount,
+        available,code:guide.code,guideSize:guide.size,recommendedSize,
+        size:Math.min(target,available),mode:manualPerTitle===null?'Guide 2023':'Personnalisé',
+        limitation:available<guide.size?'Nombre de documents Gallica disponibles inférieur à la taille prévue par le guide.':''
+      };
+    });
+  }
+  function createGuideSample(result,plan){
+    const selected=[];
+    for(const entry of plan){
+      if(!entry.size)continue;
+      const collection=result.integrated.filter(item=>safeCollectionKey(item,'gallica-inconnu')===entry.key);
+      const draw=createManualSample(collection,entry.size);
+      for(const row of draw)selected.push({...row,sampleNumber:selected.length+1});
     }
-    const size=Math.max(1,Math.min(100,Number(input.value)||10,Math.max(1,population)));
-    input.value=String(size);
-    input.disabled=false;
-    $('sampleRule').textContent='Taille personnalisée : '+size+' fascicules sur '+formatNumber(population)+'. Ce choix n’implique aucune garantie statistique.';
-    return size;
+    return selected;
+  }
+  function selectedSamplingPlan(result){
+    const input=$('sampleSize');
+    const manual=$('autoSample').checked?null:Math.max(1,Math.floor(Number(input.value)||10));
+    const plan=computeSamplingPlan(result,manual);
+    const total=plan.reduce((sum,item)=>sum+item.size,0);
+    if(manual===null){
+      input.disabled=true;
+      input.value=plan.length===1?String(plan[0].size):'';
+    }else{
+      input.disabled=false;
+      input.value=String(manual);
+    }
+    $('sampleRule').textContent=(manual===null?'Guide 2023, niveau général II et NQA de 1 % : ':'Taille personnalisée par titre (hors barème) : ')+
+      formatNumber(total)+' fascicules sélectionnés pour '+formatNumber(plan.length)+' titre(s). '+
+      'Le tirage est aléatoire ; la décision de conformité exige une vérification manuelle et une qualification des défauts.';
+    return plan;
   }
   const controlExplanations={"Sources":"Vérifie que les deux classeurs ont été lus et indique les feuilles utilisées. Ce contrôle ne juge pas la qualité des images.","Exhaustivité":"Compare les références du récolement aux documents Gallica : références retrouvées, documents supplémentaires et regroupements éventuels. Une différence de nombre n’est pas à elle seule une perte de fascicule.","Dates":"Compare les dates et les périodes éditoriales. Les correspondances probables sont des pistes à confirmer sur les fascicules, jamais des correspondances validées automatiquement.","Calendrier":"Recherche les interruptions apparentes d’une publication selon sa périodicité estimée. Un changement éditorial ou une lacune du récolement peut expliquer une rupture.","Pages":"Compare le total des pages, puis la pagination des fascicules ayant une correspondance certaine. Un total identique ne garantit pas que chaque fascicule est complet.","Tomaison":"Analyse les mentions d’année, d’édition et de numéro ainsi que leur succession. Une variation peut provenir de la notice ou du journal lui-même : seul l’original permet de trancher.","Métadonnées":"Recherche les informations manquantes, les identifiants répétés et les liens Gallica dupliqués. Ces vérifications portent sur les données fournies, pas sur leur conformité visuelle à l’original."};
   const controlOrder=['Sources','Exhaustivité','Dates','Calendrier','Pages','Tomaison','Métadonnées'];
@@ -1670,6 +1712,14 @@
   }
   function renderSample(){
     const sample=appState.manualSample;
+    const plans=appState.samplePlan||[];
+    $('samplePlan').innerHTML=plans.length?
+      '<strong>Plan de prélèvement (guide du 31/07/2023, contrôle général II ; NQA 1 %)</strong>'+
+      '<div class="table-wrap"><table><thead><tr><th>Titre / cote</th><th>Fascicules du récolement</th><th>Lettre-code</th><th>Taille guide</th><th>Tirés</th><th>Méthode</th></tr></thead><tbody>'+
+      plans.map(plan=>`<tr><td>${escapeHtml(plan.title)} (${escapeHtml(plan.cote)})</td><td>${plan.lotSize}</td><td>${escapeHtml(plan.code)}</td><td>${plan.guideSize}</td><td>${plan.size}</td><td>${escapeHtml(plan.mode)}${plan.limitation?'<br><span class="small">'+escapeHtml(plan.limitation)+'</span>':''}</td></tr>`).join('')+
+      '</tbody></table></div><p class="small">Le NQA ne constitue pas un taux de prélèvement. Le résultat du contrôle de l’échantillon ne vaut pas décision d’acceptation tant que les non-conformités ne sont pas qualifiées.</p>':
+      'Aucun titre exploitable pour définir l’échantillon.';
+
     if(!sample.length){
       $('sample').className='empty';
       $('sample').textContent='Aucun fascicule disponible pour l’échantillon.';
@@ -1698,11 +1748,12 @@
     const generated=new Date().toLocaleString('fr-FR');
     const rows=result.anomalies.map(item=>`<tr><td>${item.number}</td><td>${escapeHtml(item.level==='VERIFICATION'?'À VÉRIFIER':item.level)}</td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${escapeHtml(item.pagesExpected)} / ${escapeHtml(item.pagesGallica)}</td><td>${escapeHtml(item.providerRef||item.id)}</td><td>${escapeHtml(item.finding)}</td></tr>`).join('');
     const regularityRows=result.titleSummaries.map(item=>`<tr><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(item.periodicity)}</td><td>${item.typicalDays??'—'}</td><td>${escapeHtml(item.periodicityConfidence)}</td><td>${item.regularityMissingIssues}</td><td>${item.regularityBreaks}</td><td>${escapeHtml(item.regularityDetails.join(' ; '))}</td></tr>`).join('');
+    const samplingRows=(result.samplePlan||[]).map(plan=>`<tr><td>${escapeHtml(plan.title)}</td><td>${escapeHtml(plan.cote)}</td><td>${plan.lotSize}</td><td>${escapeHtml(plan.code)}</td><td>${plan.guideSize}</td><td>${plan.size}</td><td>${escapeHtml(plan.mode)}</td></tr>`).join('');
     const nearbyRows=(result.probableMatches||[]).map(match=>`<tr><td>${match.kind==='SERIE'?'Série régulière':'Date voisine'}</td><td>${escapeHtml(match.seriesId||'—')}</td><td>${escapeHtml(match.expected.reference)}</td><td>${escapeHtml(formatDateKey(match.expected.dateKey))}</td><td>${escapeHtml(match.state.id)}</td><td>${escapeHtml(formatDateKey(match.state.dateKey))}</td><td>${match.deltaDays>0?'+':''}${match.deltaDays}</td><td>${match.expected.pages}</td></tr>`).join('');
     const sortedTomaisonChecks=sortTomaisonChecks(result.tomaisonChecks);
     const tomaisonRows=sortedTomaisonChecks.map(check=>`<tr><td>${escapeHtml(check.item.title)}</td><td>${escapeHtml(check.item.cote)}</td><td>${escapeHtml(formatDateKey(check.item.dateKey))}</td><td>${escapeHtml(check.raw)}</td><td>${escapeHtml(check.year)}</td><td>${escapeHtml(check.edition||'—')}</td><td>${escapeHtml(check.number)}</td><td>${check.issues.length?'À vérifier':'Conforme'}</td><td>${escapeHtml(check.issues.join(' '))}</td></tr>`).join('');
     const sampleRows=sample.map(item=>`<tr><td>${item.sampleNumber}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateKey))}</td><td>${escapeHtml(item.tomaison)}</td><td>${escapeHtml(item.id)}</td><td>${item.url?`<a href="${escapeHtml(item.url)}">${escapeHtml(item.url)}</a>`:''}</td><td>${escapeHtml(item.result)}</td><td>${escapeHtml(item.comment)}</td></tr>`).join('');
-    return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>GALLICASOFT — Rapport</title><style>body{font-family:Arial;margin:24px;color:#183328}h1,h2{color:#064426}table{width:100%;border-collapse:collapse;font-size:11px;margin:14px 0 24px}th{background:#0a6b3b;color:white;text-align:left}th,td{border:1px solid #b8d8c5;padding:6px;vertical-align:top}tr:nth-child(even){background:#f1f8f4}.small{color:#516f61;font-size:12px}</style></head><body><h1>GALLICASOFT</h1><h2>Rapport de contrôle de l’intégration dans Gallica</h2><p class="small">Généré le ${escapeHtml(generated)}.</p>${qualityNarrative(result.summary).report}<h2>Correspondances probables à confirmer</h2><p>Propositions de même pagination, à sept jours maximum, isolées ou appartenant à des séries régulières ; elles ne sont pas considérées comme des rapprochements certains.</p><table><tr><th>Type</th><th>Série</th><th>Référence prestataire</th><th>Date du récolement</th><th>ID Gallica</th><th>Date Gallica</th><th>Décalage (jours)</th><th>Pages</th></tr>${nearbyRows}</table><h2>Régularité des parutions</h2><table><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Intervalle type (jours)</th><th>Confiance</th><th>Fascicules manquants</th><th>Ruptures</th><th>Détail</th></tr>${regularityRows}</table><h2>Tomaisons</h2><p>La structure et la cohérence chronologique sont contrôlées automatiquement. La concordance avec les mentions imprimées reste manuelle.</p><table><tr><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison Gallica</th><th>Année</th><th>Édition</th><th>Numéro</th><th>Statut</th><th>Constat</th></tr>${tomaisonRows}</table><h2>Points d’attention détaillés</h2><table><tr><th>N°</th><th>Statut</th><th>Point à examiner</th><th>Titre</th><th>Cote</th><th>Date</th><th>Pages attendu / Gallica</th><th>Référence ou ID</th><th>Constat</th></tr>${rows}</table><h2>Contrôle manuel sur échantillon</h2><table><tr><th>N°</th><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison</th><th>ID DOC NUM</th><th>URL</th><th>Résultat</th><th>Commentaire</th></tr>${sampleRows}</table></body></html>`;
+    return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>GALLICASOFT — Rapport</title><style>body{font-family:Arial;margin:24px;color:#183328}h1,h2{color:#064426}table{width:100%;border-collapse:collapse;font-size:11px;margin:14px 0 24px}th{background:#0a6b3b;color:white;text-align:left}th,td{border:1px solid #b8d8c5;padding:6px;vertical-align:top}tr:nth-child(even){background:#f1f8f4}.small{color:#516f61;font-size:12px}</style></head><body><h1>GALLICASOFT</h1><h2>Rapport de contrôle de l’intégration dans Gallica</h2><p class="small">Généré le ${escapeHtml(generated)}.</p>${qualityNarrative(result.summary).report}<h2>Échantillonnage manuel — guide 2023</h2><p>Niveau général II, NQA 1 %, calcul par titre à partir du nombre de fascicules du récolement. Le NQA ne correspond pas au pourcentage prélevé. Aucune décision automatique d’acceptation ou de rejet.</p><table><tr><th>Titre</th><th>Cote</th><th>Lot</th><th>Lettre-code</th><th>Taille guide</th><th>Taille tirée</th><th>Méthode</th></tr>${samplingRows}</table><h2>Correspondances probables à confirmer</h2><p>Propositions de même pagination, à sept jours maximum, isolées ou appartenant à des séries régulières ; elles ne sont pas considérées comme des rapprochements certains.</p><table><tr><th>Type</th><th>Série</th><th>Référence prestataire</th><th>Date du récolement</th><th>ID Gallica</th><th>Date Gallica</th><th>Décalage (jours)</th><th>Pages</th></tr>${nearbyRows}</table><h2>Régularité des parutions</h2><table><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Intervalle type (jours)</th><th>Confiance</th><th>Fascicules manquants</th><th>Ruptures</th><th>Détail</th></tr>${regularityRows}</table><h2>Tomaisons</h2><p>La structure et la cohérence chronologique sont contrôlées automatiquement. La concordance avec les mentions imprimées reste manuelle.</p><table><tr><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison Gallica</th><th>Année</th><th>Édition</th><th>Numéro</th><th>Statut</th><th>Constat</th></tr>${tomaisonRows}</table><h2>Points d’attention détaillés</h2><table><tr><th>N°</th><th>Statut</th><th>Point à examiner</th><th>Titre</th><th>Cote</th><th>Date</th><th>Pages attendu / Gallica</th><th>Référence ou ID</th><th>Constat</th></tr>${rows}</table><h2>Contrôle manuel sur échantillon</h2><table><tr><th>N°</th><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison</th><th>ID DOC NUM</th><th>URL</th><th>Résultat</th><th>Commentaire</th></tr>${sampleRows}</table></body></html>`;
   }
 
   function xmlEscape(value){
@@ -1786,6 +1837,7 @@
       ['Ruptures de régularité du calendrier',summary.regularityBreakCount],
       ['Rapprochements probables à confirmer',summary.probableMatchCount],
       ['Séries décalées proposées',summary.probableSeriesCount],
+      ['Échantillon manuel tiré',(result.samplePlan||[]).reduce((total,plan)=>total+plan.size,0)],
       ['Tomaisons à vérifier',summary.tomaisonIssueCount],
       ['Dont incohérences chronologiques',summary.tomaisonChronologyCount],
       ['Dont tomaisons entièrement absentes',summary.blankTomaisonCount],
@@ -1808,6 +1860,10 @@
       match.kind==='SERIE'?'Série régulière':'Date voisine',match.seriesId||'',match.expected.reference,formatDateKey(match.expected.dateKey),match.state.id,
       formatDateKey(match.state.dateKey),match.deltaDays,match.expected.pages,match.state.validPages,match.state.url,
       'À confirmer sur l’original'
+    ])];
+    const planHeaders=['Titre','Cote','Taille du lot (récolement)','Documents Gallica disponibles','Lettre-code (niveau II)','Taille du guide','Taille tirée','Mode','Réserve'];
+    const planRows=[planHeaders,...(result.samplePlan||[]).map(plan=>[
+      plan.title,plan.cote,plan.lotSize,plan.available,plan.code,plan.guideSize,plan.size,plan.mode,plan.limitation
     ])];
     const anomalyHeaders=['N°','Statut','Point à examiner','Titre','Cote','Date attendue','Date Gallica','Pages attendues','Pages valides Gallica','Référence prestataire','ID DOC NUM','URL Gallica','Ligne récolement','Ligne état','Constat consolidé','Commentaire de contrôle'];
     const anomalyRows=[anomalyHeaders,...result.anomalies.map(item=>[
@@ -1839,6 +1895,7 @@
       {name:'Synthese',xml:worksheetXml(summaryRows,[34,18,30,18,18,18,18,19,19,20,17,18,20,18,16],{headerRows:[4,summaryHeaderRow],titleRows:[1],merges:['A1:O1'],filterRef:`A${summaryHeaderRow}:O${summaryRows.length}`,freezeRows:1})},
       {name:'Regularite',xml:worksheetXml(regularityRows,[32,18,30,20,14,18,20,22,20,75],{headerRows:[1],filterRef:`A1:J${regularityRows.length}`,freezeRows:1})},
       {name:'Tomaisons',xml:worksheetXml(tomaisonRows,[30,16,16,34,16,18,16,16,75,16,42,12],{headerRows:[1],filterRef:`A1:L${tomaisonRows.length}`,freezeRows:1})},
+      {name:'Plan_echantillon',xml:worksheetXml(planRows,[40,14,22,22,22,17,17,18,55],{headerRows:[1],filterRef:`A1:I${planRows.length}`,freezeRows:1})},
       {name:'Dates_probables',xml:worksheetXml(nearbySheetRows,[20,12,40,18,18,18,16,16,16,48,30],{headerRows:[1],filterRef:`A1:K${nearbySheetRows.length}`,freezeRows:1})},
       {name:'Points_attention',xml:worksheetXml(anomalyRows,[8,12,34,28,16,16,16,15,18,42,16,42,14,12,70,42],{headerRows:[1],filterRef:`A1:P${anomalyRows.length}`,freezeRows:1})},
       {name:'Echantillon_manuel',xml:worksheetXml(sampleRows,[8,30,16,16,28,16,42,32,32,18,45],{headerRows:[1],filterRef:`A1:K${sampleRows.length}`,freezeRows:1,validation:{range:`J2:J${Math.max(2,sampleRows.length)}`,formula:"'Listes'!$A$1:$A$4"}})},
@@ -1881,8 +1938,9 @@
       setProgress(65,`${gallica.entries.length} lignes Gallica reconnues…`);
       await new Promise(resolve=>setTimeout(resolve,0));
       appState.result=compareData(reco,gallica);
-      const size=selectedSampleSize(appState.result.integrated.length);
-      appState.manualSample=createManualSample(appState.result.integrated,size);
+      appState.samplePlan=selectedSamplingPlan(appState.result);
+      appState.result.samplePlan=appState.samplePlan;
+      appState.manualSample=createGuideSample(appState.result,appState.samplePlan);
       setProgress(90,'Construction du rapport et de l’échantillon…');
       renderResult();
       $('exportExcel').disabled=false;
@@ -1899,9 +1957,9 @@
     }
   }
   function resetApplication(){
-    appState.recoWorkbook=null;appState.gallicaWorkbook=null;appState.result=null;appState.manualSample=[];
+    appState.recoWorkbook=null;appState.gallicaWorkbook=null;appState.result=null;appState.manualSample=[];appState.samplePlan=[];
     $('autoSample').checked=true;$('sampleSize').value='10';$('sampleSize').disabled=true;
-    $('sampleRule').textContent='Après lecture des fichiers : 5 % des documents Gallica, de 10 à 100 fascicules (sans dépasser le corpus).';
+    $('sampleRule').textContent='Après analyse : calcul par titre selon le guide 2023, niveau général II, NQA 1 %. Seuils d’acceptation non automatisés.';
     ['recoFile','gallicaFile'].forEach(id=>$(id).value='');
     ['recoSheet','gallicaSheet'].forEach(id=>{$(id).innerHTML='<option>Aucun fichier chargé</option>';$(id).disabled=true});
     $('recoStatus').className='status-line';$('recoStatus').textContent='En attente du récolement.';
@@ -1912,6 +1970,7 @@
     $('controls').className='empty';$('controls').textContent='Aucun contrôle exécuté.';
     $('anomalies').className='empty';$('anomalies').textContent='Aucun résultat à afficher.';
     $('sample').className='empty';$('sample').textContent='L’échantillon sera créé après l’analyse.';
+    $('samplePlan').textContent='Le plan de prélèvement par titre apparaîtra après la comparaison.';
     $('anomalyFilter').innerHTML='<option value="">Toutes les natures</option>';$('anomalyFilter').disabled=true;
     $('anomalySearch').value='';$('anomalySearch').disabled=true;
     $('exportExcel').disabled=true;$('exportReport').disabled=true;$('regenerateSample').disabled=true;
@@ -1921,7 +1980,7 @@
   globalThis.__GallicasoftTest={
     parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,
     gallicaSheetScore,chooseGallicaSheetForReco,wrongSourceDiagnostic,compareData,
-    detectSheetIndex,readWorkbookFile,buildResultsWorkbook,createManualSample,automaticSampleSize,renderAutomaticControls,
+    detectSheetIndex,readWorkbookFile,buildResultsWorkbook,createManualSample,guideSamplingForLot,computeSamplingPlan,createGuideSample,automaticSampleSize,renderAutomaticControls,
     reconcileGallicaPeriods,gallicaDateSpan,
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,tomaisonCategory,tomaisonPriority,suggestNearbyDateMatches
   };
@@ -1931,11 +1990,11 @@
   $('gallicaSheet').addEventListener('change',()=>{$('gallicaSheet').dataset.userSelected='1';});
   $('autoSample').addEventListener('change',()=>{
     $('sampleSize').disabled=$('autoSample').checked;
-    if(appState.result)selectedSampleSize(appState.result.integrated.length);
-    else $('sampleRule').textContent=$('autoSample').checked?'Calcul automatique après analyse des fichiers.':'Saisissez une taille de 1 à 100 fascicules.';
+    if(appState.result)selectedSamplingPlan(appState.result);
+    else $('sampleRule').textContent=$('autoSample').checked?'Calcul selon le guide 2023, par titre, après l’analyse.':'Saisissez le nombre de fascicules à tirer par titre.';
   });
   $('sampleSize').addEventListener('change',()=>{
-    if(!$('autoSample').checked&&appState.result)selectedSampleSize(appState.result.integrated.length);
+    if(!$('autoSample').checked&&appState.result)selectedSamplingPlan(appState.result);
   });
   $('analyze').addEventListener('click',analyze);
   $('reset').addEventListener('click',resetApplication);
@@ -1943,8 +2002,9 @@
   $('anomalySearch').addEventListener('input',renderAnomalies);
   $('regenerateSample').addEventListener('click',()=>{
     if(!appState.result)return;
-    const size=selectedSampleSize(appState.result.integrated.length);
-    appState.manualSample=createManualSample(appState.result.integrated,size);
+    appState.samplePlan=selectedSamplingPlan(appState.result);
+    appState.result.samplePlan=appState.samplePlan;
+    appState.manualSample=createGuideSample(appState.result,appState.samplePlan);
     renderSample();
   });
   $('exportReport').addEventListener('click',()=>{
