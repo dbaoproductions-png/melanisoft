@@ -176,10 +176,9 @@
           <a class="navlink" href="#synthese"><strong>Synthèse du contrôle</strong><span>03</span></a>
           <a class="navlink" href="#rapport"><strong>Rapport de contrôle qualité</strong><span>04</span></a>
           <a class="navlink" href="#automatiques"><strong>Contrôles automatiques (déplier)</strong><span>05</span></a>
-          <a class="navlink" href="#attention"><strong>Points d’attention détaillés</strong><span>06</span></a>
-          <a class="navlink" href="#cibles"><strong>Vérifications ciblées</strong><span>07</span></a>
-          <a class="navlink" href="#manuel"><strong>Contrôle manuel sur échantillon</strong><span>08</span></a>
-          <a class="navlink" href="#bilan"><strong>Bilan général consolidé</strong><span>09</span></a>
+          <a class="navlink" href="#attention"><strong>Points d’attention et suivi</strong><span>06</span></a>
+          <a class="navlink" href="#manuel"><strong>Contrôle manuel sur échantillon</strong><span>07</span></a>
+          <a class="navlink" href="#bilan"><strong>Bilan général consolidé</strong><span>08</span></a>
         </nav>
       </aside>
       <main class="main">
@@ -212,6 +211,8 @@
       <h2>Paramètres du contrôle</h2>
       <div class="options">
         <label class="check"><input id="admissionsOnly" type="checkbox" checked> Comparer uniquement les lignes « Admission partielle »</label>
+        <label class="check"><input id="verifyTomaison" type="checkbox"> Vérifier les tomaisons (facultatif)</label>
+        <p class="small" id="tomaisonOptionNote">Option désactivée : aucune analyse automatique des tomaisons, aucune alerte correspondante et aucune vérification manuelle de tomaison exigée dans l’échantillon. Cochez puis relancez la comparaison pour l’activer.</p>
         <div class="sample-settings">
           <label class="check" for="autoSample"><input id="autoSample" type="checkbox" checked> Calcul automatique de l’échantillon (recommandé)</label>
           <label class="sample-size" for="sampleSize">Nombre de fascicules par titre (saisie manuelle)
@@ -256,22 +257,19 @@
     </section>
 
 
-    <section id="attention">
-      <h2>Points d’attention détaillés</h2>
-      <div class="filters">
-        <select id="anomalyFilter" disabled><option value="">Toutes les natures</option></select>
-        <input id="anomalySearch" type="search" placeholder="Rechercher une date, une cote, un titre, un ID ou un constat…" disabled>
-      </div>
-      <div id="anomalies" class="empty">Aucun résultat à afficher.</div>
-    </section>
 
-    <section id="cibles">
-      <h2>Vérifications ciblées des points d’attention</h2>
-      <p class="small">Ce circuit examine les anomalies signalées automatiquement. <strong>Il ne fait pas partie du tirage aléatoire.</strong> Quand un fascicule figure dans les deux circuits, un lien permet d’accéder à sa deuxième fiche : les conclusions restent distinctes. Les codes proposés proviennent de la liste visible du guide 2023, qui n’est pas nécessairement exhaustive.</p>
-      <details class="control-details" id="targetedPanel">
-        <summary><strong>Liste de suivi des anomalies — cliquer pour déplier / replier</strong><span class="small" id="targetedSummary">Disponible après la comparaison</span></summary>
-        <div id="targetedChecks" class="review-list empty">Aucune anomalie analysée.</div>
+    <section id="attention">
+      <h2>Points d’attention et suivi des anomalies</h2>
+      <p class="small">Une seule liste rassemble <strong>les anomalies détectées automatiquement</strong> et leur <strong>vérification manuelle</strong>. Utilisez les filtres pour retrouver un cas, puis dépliez sa fiche pour consulter le constat complet, ouvrir Gallica, renseigner un code d’erreur et enregistrer votre conclusion. Cette liste est distincte de l’échantillon aléatoire.</p>
+      <div class="filters">
+        <select id="anomalyFilter" disabled aria-label="Filtrer les points d'attention par nature"><option value="">Toutes les natures d’anomalie</option></select>
+        <input id="anomalySearch" type="search" placeholder="Rechercher une date, une cote, une référence, un ID ou un constat…" disabled aria-label="Rechercher dans les points d'attention">
+      </div>
+      <details class="control-details" id="targetedPanel" open>
+        <summary><strong>Consulter et renseigner les points d’attention — déplier / replier</strong><span class="small" id="targetedSummary">Disponible après la comparaison</span></summary>
+        <div id="targetedChecks" class="review-list empty">Aucun point à examiner.</div>
       </details>
+      <p class="small">Une fiche « Non commencée » n’a pas été vérifiée sur l’original. Les codes proposés proviennent de l’extrait du guide de 2023 ; ils peuvent être complétés par un autre code BnF.</p>
     </section>
 
     <section id="manuel">
@@ -279,13 +277,13 @@
       <ul class="manual-list">
         <li><strong>Calendrier et dates</strong><br>Repérer visuellement les oublis, dates incohérentes et erreurs d’appariement. La périodicité reste une indication, pas une preuve d’erreur.</li>
         <li><strong>Titre et fascicule</strong><br>Comparer le titre et la date du pavé notice avec l’exemplaire numérisé.</li>
-        <li><strong>Description</strong><br>Le contrôle automatique vérifie la structure et la chronologie de la tomaison. Confirmer visuellement l’année, l’édition éventuelle et le numéro sur le fascicule.</li>
+        <li><strong>Tomaison (facultatif)</strong><br>Si l’option « Vérifier les tomaisons » est activée dans les paramètres, comparer l’année, l’édition éventuelle et le numéro avec le fascicule original. Sinon, ce contrôle n’est pas requis.</li>
         <li><strong>Source</strong><br>Vérifier l’établissement et la cote. Pour une collection partagée, Gallica peut afficher la source du premier établissement intégré.</li>
         <li><strong>Erreur du journal</strong><br>Si l’original porte une date manifestement erronée mais fidèlement reproduite, indiquer « Correction BnF » plutôt qu’une erreur prestataire.</li>
         <li><strong>Date impossible</strong><br>Une date matériellement impossible, par exemple le 31 février, doit être corrigée pour franchir la chaîne d’entrée.</li>
       </ul>
       <p class="small">La liste déroulante des codes d’erreur s’appuie sur les codes visibles dans le guide de 2023 ; elle n’est pas nécessairement exhaustive. Pour un code absent, choisir « Autre code BnF » puis saisir la référence exacte.</p>
-      <p class="small">Chaque fascicule a quatre critères à contrôler (titre, date, tomaison, source), puis une conclusion à saisir. <strong>« Terminé » exige que les quatre critères et la conclusion soient renseignés.</strong> Les anomalies présentes dans les deux circuits sont reliées, sans fusionner les décisions.</p>
+      <p class="small">Chaque fascicule comporte le titre, la date et la source à contrôler, plus la tomaison si cette option est activée, puis une conclusion à saisir. <strong>« Terminé » exige que les quatre critères et la conclusion soient renseignés.</strong> Les anomalies présentes dans les deux circuits sont reliées, sans fusionner les décisions.</p>
       <p class="small">Le tirage est effectué sur les références PDF du récolement, titre par titre. Une référence non intégrée à Gallica peut donc faire partie de l’échantillon. Les correspondances non certaines sont signalées ; les vérifications restent à effectuer sur l’original. <strong>Les saisies ne sont pas enregistrées durablement dans le navigateur : exportez le rapport ou le tableur avant de fermer ou réinitialiser cette page.</strong></p>
       <p class="small" id="sampleProgress">Avancement : disponible après le tirage.</p>
       <div id="samplePlan" class="small">Le plan de prélèvement par titre apparaîtra après la comparaison.</div>
@@ -2510,7 +2508,7 @@
       const gallica=parseGallicaSheet(chosen.sheet,$('admissionsOnly').checked);
       setProgress(65,`${gallica.entries.length} lignes Gallica reconnues…`);
       await new Promise(resolve=>setTimeout(resolve,0));
-      appState.result=compareData(reco,gallica);
+      appState.result=compareData(reco,gallica,{verifyTomaison:$('verifyTomaison').checked});
       appState.samplePlan=selectedSamplingPlan(appState.result);
       appState.result.samplePlan=appState.samplePlan;
       appState.sampleSeed=freshSampleSeed();
@@ -2543,6 +2541,8 @@
   function resetApplication(){
     appState.recoWorkbook=null;appState.gallicaWorkbook=null;appState.result=null;appState.manualSample=[];appState.samplePlan=[];appState.targetedReviews=[];appState.sampleSeed='';appState.sampleDrawnAt='';
     $('autoSample').checked=true;$('sampleSize').value='10';$('sampleSize').disabled=true;
+    $('verifyTomaison').checked=false;
+    $('tomaisonOptionNote').textContent='Option désactivée : aucun contrôle de tomaison ne sera effectué. Cochez puis relancez la comparaison pour l’activer.';
     $('sampleRule').textContent='Après analyse : calcul par titre selon le guide 2023, niveau général II, NQA 1 %. Seuils d’acceptation non automatisés.';
     ['recoFile','gallicaFile'].forEach(id=>$(id).value='');
     ['recoSheet','gallicaSheet'].forEach(id=>{$(id).innerHTML='<option>Aucun fichier chargé</option>';$(id).disabled=true});
@@ -2553,13 +2553,14 @@
     $('titleSummary').innerHTML='';$('report').className='report empty';$('report').textContent='Le rapport sera généré après l’analyse.';
     $('generalOverview').className='report empty';$('generalOverview').textContent='Le bilan sera disponible après la comparaison.';
     $('controls').className='empty';$('controls').textContent='Aucun contrôle exécuté.';
-    $('anomalies').className='empty';$('anomalies').textContent='Aucun résultat à afficher.';
+
     $('targetedChecks').className='review-list empty';$('targetedChecks').textContent='Aucune anomalie analysée.';
     $('targetedSummary').textContent='Disponible après la comparaison';
+    $('targetedPanel').open=true;
     $('sample').className='empty';$('sample').textContent='L’échantillon sera créé après l’analyse.';
     $('samplePlan').textContent='Le plan de prélèvement par titre apparaîtra après la comparaison.';
     $('sampleProgress').textContent='Avancement : disponible après le tirage.';
-    $('anomalyFilter').innerHTML='<option value="">Toutes les natures</option>';$('anomalyFilter').disabled=true;
+    $('anomalyFilter').innerHTML='<option value="">Toutes les natures d’anomalie</option>';$('anomalyFilter').disabled=true;
     $('anomalySearch').value='';$('anomalySearch').disabled=true;
     $('exportExcel').disabled=true;$('exportReport').disabled=true;$('exportGeneral').disabled=true;$('exportGeneralBottom').disabled=true;$('regenerateSample').disabled=true;
     updateAnalyzeAvailability();
@@ -2587,6 +2588,11 @@
   });
   $('analyze').addEventListener('click',analyze);
   $('reset').addEventListener('click',resetApplication);
+  $('verifyTomaison').addEventListener('change',()=>{
+    $('tomaisonOptionNote').textContent=$('verifyTomaison').checked?
+      'Option activée : la structure et la chronologie des tomaisons seront contrôlées. '+(appState.result?'Relancez la comparaison pour appliquer cette modification.':'Le contrôle sera appliqué à la prochaine comparaison.'):
+      'Option désactivée : aucune analyse automatique de tomaison ni vérification manuelle obligatoire. '+(appState.result?'Relancez la comparaison pour appliquer cette modification.':'');
+  });
   $('anomalyFilter').addEventListener('change',renderAnomalies);
   $('anomalySearch').addEventListener('input',renderAnomalies);
   $('sample').addEventListener('click',jumpToReviewCard);
