@@ -1552,9 +1552,21 @@
     const existingHeaders=parseWorksheet(requestXml,parseSharedStrings(files['xl/sharedStrings.xml']?decoder.decode(files['xl/sharedStrings.xml']):''))[0];
     if(OLL_HEADERS.some((value,index)=>String(existingHeaders[index]||'').trim()!==value.trim()))
       throw new Error('Les en-têtes de la feuille OLL ne correspondent pas aux 11 colonnes attendues.');
+    // La deuxième ligne du modèle donne les styles métier A:G,
+    // notamment les formats ID, ARK, numéro de vue et code erreur.
+    // Les styles H:K proviennent des cellules préparées à la ligne 4.
+    const styleForColumn=Array.from({length:11},(_,column)=>{
+      const letter=columnName(column+1);
+      const extractStyle=(rowNumber)=>{
+        const re=new RegExp('<c\\b[^>]*\\br="'+letter+rowNumber+'"[^>]*\\bs="(\\d+)"');
+        const found=requestXml.match(re);
+        return found?Number(found[1]):null;
+      };
+      return extractStyle(2)??extractStyle(4)??2;
+    });
     const dataRows=rows.slice(1).map((values,index)=>{
       const row=index+2;
-      return '<row r="'+row+'" ht="42" customHeight="1">'+values.map((value,column)=>xlsxCell(row,column+1,value,63)).join('')+'</row>';
+      return '<row r="'+row+'" ht="42" customHeight="1">'+values.map((value,column)=>xlsxCell(row,column+1,value,styleForColumn[column])).join('')+'</row>';
     }).join('');
     requestXml=requestXml.replace(/<sheetData>[\s\S]*?<\/sheetData>/,'<sheetData>'+firstRow[0]+dataRows+'</sheetData>')
       .replace(/<dimension\b[^>]*\bref="[^"]*"/,'<dimension ref="A1:K'+Math.max(1,rows.length)+'"');
