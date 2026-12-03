@@ -1,3 +1,20 @@
+## Déclarations « Document absent » et rapprochements de pagination (décembre 2026)
+
+La comparaison ne traite plus les lignes du récolement portant la mention **« Document absent »** comme si elles n'existaient pas. Lorsqu'une ligne sans référence de livraison comporte une date valide et cette observation, elle est conservée à part dans `absentEntries`. Elle ne majore **ni les fascicules attendus effectivement numérisés ni les pages livrées**.
+
+- Une déclaration d'absence et un document Gallica à date/plage concordante donnent un **écart de sources à vérifier**. Si ce document n'est associé à aucune référence livrée, l'anomalie « Document Gallica non rapproché » est remplacée par « Déclaré absent dans le récolement, présent dans Gallica », sans compter deux anomalies pour le même document.
+- Les déclarations sans document Gallica et les rapprochements ambigus sont conservés dans le bilan, sans être considérés automatiquement comme une réfection à demander.
+- Si un fascicule rapproché présente un déficit de pages et qu'un fascicule déclaré absent, daté de 1 à 14 jours après, est présent dans Gallica avec exactement le nombre de pages déficitaires, une **compensation possible** est proposée. Les écarts de pagination initiaux sont conservés ; l'outil ne transfère aucune page ni n'invente de correspondance.
+- Les onglets **Absences_declarees** et **Compensations_pages** sont intégrés aux exports Excel. Le rapport HTML exporté présente ces contrôles ainsi que la distinction entre faits et hypothèses.
+
+### Présentation du résumé
+
+Le bandeau de synthèse est maintenant organisé en **exhaustivité**, **pagination**, **contradictions du récolement** et **autres contrôles**. Il indique le taux de rapprochement strict des références et des documents, le différentiel brut (qui ne suffit pas à prouver une erreur), les écarts individuels de pages, les déclarations d'absence contredites par Gallica et les alertes de tomaison. Les indicateurs n'assimilent jamais une hypothèse de compensation à une correction confirmée.
+
+### Tomaisons partielles
+
+Une mention **« Année 70 »** sans numéro est désormais classée **Information partielle**, de même qu'une mention **« Numéro 12 »** sans année. Une tomaison complètement vide, un libellé présent mais illisible ou une description composite incohérente restent signalés. Les règles de chronologie continuent d'être appliquées aux valeurs exploitables.
+
 ## Exhaustivité et regroupements documentaires
 
 Le contrôle « Concordance des références après prise en compte des regroupements documentaires » ne se base plus sur la seule soustraction du nombre de références du récolement et du nombre de documents Gallica. Il est **OK** lorsque toutes les références et tous les documents ont un rapprochement strict, y compris si plusieurs fascicules ont été associés à un seul document par plage de dates et concordance de pages.
