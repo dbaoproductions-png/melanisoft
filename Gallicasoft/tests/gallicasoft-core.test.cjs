@@ -393,7 +393,7 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
     { line: 2, dateKey: '19500101', tomaison: 'Numéro 7' },
   ]).checks[0];
   assert.equal(api.tomaisonCategory(missingYearCheck), 'Année de tomaison non renseignée');
-  assert.equal(api.tomaisonCategory(ordinaryTomaisonChange.checks[1]), 'Conforme');
+  assert.equal(api.tomaisonCategory(ordinaryTomaisonChange.checks[1]), 'Aucune anomalie automatique détectée');
 
   // Une correspondance proche ne doit jamais être convertie en rapprochement certain.
   const neighbor=api.suggestNearbyDateMatches(
@@ -489,6 +489,40 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.ok(htmlReportV8.includes('CODE-EXEMPLE'));
   assert.ok(htmlReportV8.includes('tirage-stable'));
   assert.match(html,/name:'Suivi_anomalies'/);
+
+  // V9 : les circuits se recoupent sans fusionner leurs conclusions.
+  const crossSample=[
+    {sampleNumber:1,reference:'P_19000106',id:'G1',result:'Non vérifié',
+      titleCheck:'Non vérifié',dateCheck:'Non vérifié',tomaisonCheck:'Non vérifié',
+      sourceCheck:'Non vérifié',imageNumbers:'',errorCode:'',issueOrigin:'À déterminer',comment:''},
+    {sampleNumber:2,reference:'P_19000113',id:'G2',result:'Non vérifié',
+      titleCheck:'Non vérifié',dateCheck:'Non vérifié',tomaisonCheck:'Non vérifié',
+      sourceCheck:'Non vérifié',imageNumbers:'',errorCode:'',issueOrigin:'À déterminer',comment:''}
+  ];
+  const crossTarget=[
+    {number:8,providerRef:'P_19000106',id:'G1',result:'Non vérifié',imageNumbers:'',errorCode:'',issueOrigin:'À déterminer',comment:''},
+    {number:9,providerRef:'',id:'G1',result:'Non vérifié',imageNumbers:'',errorCode:'',issueOrigin:'À déterminer',comment:''},
+    {number:10,providerRef:'autre',id:'G9',result:'Non vérifié',imageNumbers:'',errorCode:'',issueOrigin:'À déterminer',comment:''}
+  ];
+  const overlap=api.linkReviewCircuits(crossSample,crossTarget);
+  assert.deepEqual(JSON.parse(JSON.stringify(overlap)),{linkedSamples:1,linkedTargets:2});
+  assert.deepEqual(Array.from(crossSample[0].relatedTargetIndexes),[0,1]);
+  assert.deepEqual(Array.from(crossSample[1].relatedTargetIndexes),[]);
+  assert.deepEqual(Array.from(crossTarget[0].relatedSampleIndexes),[0]);
+  assert.deepEqual(Array.from(crossTarget[2].relatedSampleIndexes),[]);
+  crossSample[0].sharedObservation.text='Observation commune après consultation de l’original';
+  assert.equal(crossTarget[1].sharedObservation.text,crossSample[0].sharedObservation.text);
+  assert.equal(crossTarget[0].result,'Non vérifié');
+  assert.equal(api.reviewStage(crossSample[0],'sample'),'Non commencé');
+  crossSample[0].result='Conforme';
+  assert.equal(api.reviewStage(crossSample[0],'sample'),'En cours');
+  for(const field of ['titleCheck','dateCheck','tomaisonCheck','sourceCheck'])crossSample[0][field]='Conforme';
+  assert.equal(api.reviewStage(crossSample[0],'sample'),'Terminé');
+  assert.equal(api.countReviewProgress(crossSample,'sample').done,1);
+  assert.equal(api.countReviewProgress(crossTarget,'target').done,0);
+  assert.match(html,/data-review-jump/);
+  assert.match(html,/Constat commun sur le fascicule/);
+  assert.match(html,/Tomaisons : uniquement les points à vérifier/);
 
   const syntheticReco = {
     entries: [
