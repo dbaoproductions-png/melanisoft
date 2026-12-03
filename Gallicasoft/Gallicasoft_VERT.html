@@ -2097,6 +2097,120 @@
     link.href=url;link.download=name;document.body.appendChild(link);link.click();link.remove();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
+
+  function consolidatedStats(result,sample){
+    const target=result.targetedReviews||[];
+    const sampling=countReviewProgress(sample,'sample'),targeted=countReviewProgress(target,'target');
+    const unresolvedCode=[...sample,...target].filter(item=>
+      ['À corriger','Correction BnF'].includes(item.result)&&!displayErrorCode(item).trim()
+    ).length;
+    const pending=sampling.todo+sampling.ongoing+targeted.todo+targeted.ongoing;
+    const complete=pending===0&&unresolvedCode===0&&sampling.total>0;
+    const actions=[
+      ...sample.filter(it=>['À corriger','Correction BnF','À approfondir'].includes(it.result))
+        .map(it=>({circuit:'Échantillon',number:it.sampleNumber,reference:it.reference,id:it.id,
+          finding:'Contrôle du fascicule tiré au sort',result:it.result,code:displayErrorCode(it),
+          images:it.imageNumbers,comment:it.comment,shared:it.sharedObservation?.text||''})),
+      ...target.filter(it=>['À corriger','Correction BnF','À approfondir'].includes(it.result))
+        .map(it=>({circuit:'Anomalies ciblées',number:it.number,reference:it.providerRef,id:it.id,
+          finding:it.finding||it.nature,result:it.result,code:displayErrorCode(it),
+          images:it.imageNumbers,comment:it.comment,shared:it.sharedObservation?.text||''}))
+    ];
+    const manualCounts=REVIEW_RESULTS.map(label=>({
+      label,sample:sample.filter(it=>it.result===label).length,target:target.filter(it=>it.result===label).length
+    }));
+    const groupedAutomatic=[...groupBy(result.anomalies||[],it=>it.nature).entries()]
+      .map(([nature,items])=>({nature,count:items.length}))
+      .sort((a,b)=>b.count-a.count||a.nature.localeCompare(b.nature,'fr'));
+    const codeCounts=[];
+    for(const entry of [...ERROR_CODES.map(item=>item.code),'AUTRE']){
+      const inSample=sample.filter(it=>it.errorCode===entry).length;
+      const inTarget=target.filter(it=>it.errorCode===entry).length;
+      if(inSample||inTarget)codeCounts.push({code:entry,
+        label:entry==='AUTRE'?'Code hors liste':ERROR_CODE_BY_ID.get(entry)?.label||'',
+        inSample,inTarget});
+    }
+    const label=complete?(actions.length?
+      'Bilan documentaire complété — suites à traiter':
+      'Bilan documentaire complété — aucune suite manuelle signalée'):
+      'Bilan provisoire — contrôles manuels à compléter';
+    return {sampling,targeted,pending,unresolvedCode,complete,label,actions,manualCounts,groupedAutomatic,codeCounts};
+  }
+  function renderConsolidatedOverview(){
+    if(!appState.result)return;
+    const result=appState.result,st=consolidatedStats(result,appState.manualSample);
+    const el=$('generalOverview');
+    el.className='report';
+    el.innerHTML='<p class="general-status">'+escapeHtml(st.label)+'</p>'+
+      '<div class="general-metrics">'+
+      '<div><strong>'+formatNumber(result.summary.anomalyCount)+'</strong>Alertes automatiques à examiner (non validées)</div>'+
+      '<div><strong>'+st.sampling.done+'/'+st.sampling.total+'</strong>Fiches d’échantillon renseignées</div>'+
+      '<div><strong>'+st.targeted.done+'/'+st.targeted.total+'</strong>Fiches d’anomalies ciblées renseignées</div>'+
+      '<div><strong>'+st.actions.length+'</strong>Suites proposées dans les fiches manuelles</div></div>'+
+      '<p><strong>Reste à compléter :</strong> '+st.pending+' fiche(s) en cours ou non commencée(s), '+
+      st.unresolvedCode+' correction(s) déclarée(s) sans code d’erreur précisé.</p>'+
+      '<p>Un même fascicule peut figurer dans les deux circuits : les conclusions restent distinctes. '+
+      'Le bilan rassemble les résultats et les commentaires, mais <strong>ne prononce pas l’acceptation ou le rejet du lot</strong>.</p>';
+  }
+  function consolidatedReportHtml(result,sample){
+    const info=consolidatedStats(result,sample),q=result.summary,esc=escapeHtml;
+    const td=value=>'<td>'+esc(value??'')+'</td>';
+    const tr=cells=>'<tr>'+cells.map(td).join('')+'</tr>';
+    const reportTitle='<h1>Gallicasoft — Bilan général consolidé</h1>';
+    const titles=result.titleSummaries.map(t=>tr([t.title,t.cote,t.expectedCount,t.integratedCount,t.expectedPages,t.validPages])).join('');
+    const grouped=info.groupedAutomatic.map(t=>tr([t.nature,t.count])).join('');
+    const manual=info.manualCounts.map(t=>tr([t.label,t.sample,t.target])).join('');
+    const codes=info.codeCounts.map(t=>tr([t.code,t.label,t.inSample,t.inTarget])).join('');
+    const actions=info.actions.map(t=>tr([t.circuit,t.number,t.reference,t.id,t.finding,t.result,t.code,t.images,t.comment,t.shared])).join('');
+    const targets=(result.targetedReviews||[]).map(t=>tr([
+      t.number,t.nature,formatDateKey(t.dateExpected||t.dateGallica),t.providerRef,t.id,
+      t.finding,reviewStage(t,'target'),t.result,displayErrorCode(t),errorCodeMeaning(t.errorCode),
+      t.imageNumbers,t.comment,t.sharedObservation?.text||''
+    ])).join('');
+    const samples=sample.map(t=>tr([
+      t.sampleNumber,t.reference,formatDateKey(t.dateKey),t.linkStatus,t.titleCheck,t.dateCheck,
+      t.tomaisonCheck,t.sourceCheck,reviewStage(t,'sample'),t.result,displayErrorCode(t),
+      errorCodeMeaning(t.errorCode),t.imageNumbers,t.comment,t.sharedObservation?.text||''
+    ])).join('');
+    const css='<style>body{font-family:Arial,sans-serif;margin:26px auto;max-width:1180px;padding:0 16px;color:#213b2d}h1,h2{color:#064426}h2{border-top:1px solid #b8d8c5;padding-top:16px;margin-top:27px}table{width:100%;border-collapse:collapse;font-size:12px;margin:12px 0 24px}th,td{border:1px solid #b8d8c5;padding:7px;vertical-align:top}th{background:#0a6b3b;color:white;text-align:left}tr:nth-child(even){background:#f1f8f4}.meta{color:#547161;font-size:13px}.notice{border-left:4px solid #0a6b3b;padding:12px;background:#f1f8f4}.warning{border-left:4px solid #a56500;padding:12px;background:#fff8e6}@media print{body{max-width:none}tr{break-inside:avoid}table{font-size:10px}}</style>';
+    return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Gallicasoft — Bilan général</title>'+
+      css+'</head><body>'+reportTitle+
+      '<p class="meta">Édité le '+esc(new Date().toLocaleString('fr-FR'))+
+      ' — tirage du '+esc(result.sampleDrawnAt||'—')+
+      ' — identifiant '+esc(result.sampleSeed||'—')+'</p>'+
+      '<div class="'+(info.complete?'notice':'warning')+'"><strong>'+esc(info.label)+
+      '</strong><p>Ce document rassemble les signaux automatiques et les constatations manuelles. '+
+      'Il ne valide pas le lot et ne remplace aucune décision métier.</p></div>'+
+      '<h2>1. Périmètre et exhaustivité</h2><table><tr><th>Titre</th><th>Cote</th><th>Références attendues</th><th>Documents Gallica</th><th>Pages attendues</th><th>Pages valides</th></tr>'+
+      titles+'</table><p>Références sans correspondance certaine : '+q.missingCount+
+      ' ; documents Gallica sans correspondance certaine : '+q.unexpectedCount+
+      ' ; écart global de pages : '+q.pageDelta+' ; écarts de pagination : '+q.pageMismatchCount+'.</p>'+
+      '<h2>2. Contrôles automatiques</h2><p>'+q.anomalyCount+' points d’attention, '+q.probableMatchCount+
+      ' rapprochements probables non confirmés, '+q.regularityBreakCount+
+      ' ruptures de calendrier et '+q.tomaisonIssueCount+
+      ' tomaisons à examiner. Aucun de ces signaux n’est automatiquement une erreur confirmée.</p>'+
+      '<table><tr><th>Nature du signalement</th><th>Nombre</th></tr>'+grouped+'</table>'+
+      '<h2>3. Contrôles manuels</h2><p>Échantillon : '+info.sampling.done+' terminées, '+
+      info.sampling.ongoing+' en cours, '+info.sampling.todo+' non commencées (sur '+info.sampling.total+
+      '). Anomalies ciblées : '+info.targeted.done+' terminées, '+info.targeted.ongoing+
+      ' en cours, '+info.targeted.todo+' non commencées (sur '+info.targeted.total+').</p>'+
+      '<p>'+info.unresolvedCode+' correction(s) déclarée(s) sans code renseigné. '+
+      (result.reviewOverlap?.linkedSamples||0)+
+      ' fascicule(s) apparaissent dans les deux circuits ; ne pas additionner leurs fiches comme autant de documents distincts.</p>'+
+      '<table><tr><th>Conclusion manuelle</th><th>Échantillon</th><th>Anomalies ciblées</th></tr>'+manual+'</table>'+
+      '<h2>4. Codes d’erreur sélectionnés</h2><p>Codes figurant dans le guide de contrôle 2023 (liste visible, potentiellement partielle). Toute entrée hors liste doit être vérifiée dans le référentiel utilisé par l’établissement.</p>'+
+      '<table><tr><th>Code</th><th>Libellé</th><th>Échantillon</th><th>Anomalies ciblées</th></tr>'+codes+'</table>'+
+      '<h2>5. Suites demandées et points à approfondir</h2><p>'+info.actions.length+
+      ' fiche(s) avec la conclusion « À corriger », « Correction BnF » ou « À approfondir » ; '+
+      'il s’agit de propositions issues du travail manuel, pas de décisions automatiques.</p>'+
+      '<table><tr><th>Circuit</th><th>Fiche</th><th>Référence</th><th>ID Gallica</th><th>Constat</th><th>Conclusion</th><th>Code</th><th>Images</th><th>Commentaire</th><th>Constat commun</th></tr>'+
+      actions+'</table>'+
+      '<h2>Annexe A. Les anomalies ciblées et leur qualification</h2>'+
+      '<table><tr><th>Fiche</th><th>Nature</th><th>Date</th><th>Référence</th><th>ID Gallica</th><th>Constat automatique</th><th>Avancement</th><th>Conclusion manuelle</th><th>Code</th><th>Légende</th><th>Images</th><th>Commentaire</th><th>Constat commun</th></tr>'+targets+'</table>'+
+      '<h2>Annexe B. Les contrôles de l’échantillon</h2>'+
+      '<table><tr><th>Fiche</th><th>Référence PDF</th><th>Date</th><th>Rapprochement</th><th>Titre</th><th>Date</th><th>Tomaison</th><th>Source</th><th>Avancement</th><th>Conclusion</th><th>Code</th><th>Légende</th><th>Images</th><th>Commentaire</th><th>Constat commun</th></tr>'+samples+
+      '</table><p class="meta">Fin du bilan. Aucune acceptation ni demande de réfection n’a été déclenchée automatiquement.</p></body></html>';
+  }
   function reportHtml(result,sample){
     const generated=new Date().toLocaleString('fr-FR');
     const sampleProgress=countReviewProgress(sample,'sample');
