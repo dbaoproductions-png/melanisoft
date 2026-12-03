@@ -270,9 +270,10 @@
         <summary><strong>Consulter et renseigner les points d’attention — déplier / replier</strong><span class="small" id="targetedSummary">Disponible après la comparaison</span></summary>
         <div id="targetedChecks" class="review-list empty">Aucun point à examiner.</div>
       </details>
-      <p class="small">Une fiche « Non commencée » n’a pas été vérifiée sur l’original. Les codes proposés proviennent de l’extrait du guide de 2023 ; ils peuvent être complétés par un autre code BnF.</p>
+      <p class="small">Une fiche « Non commencée » n’a pas été vérifiée sur l’original. Le menu de codes reprend les références des deux feuilles du modèle OLL 2024. <strong>Seules les conclusions manuelles « À corriger » et « Correction BnF » alimentent la demande de réfection.</strong> L’export OLL est séparé du bilan général.</p>
       <div class="actions">
         <button id="exportAttentionExcel" class="secondary" disabled>Exporter cette liste et son suivi (Excel .xlsx)</button>
+        <button id="exportRefectionOll" class="secondary" disabled>Exporter les demandes de réfection — modèle OLL 2024 (Excel .xlsx)</button>
       </div>
     </section>
 
@@ -1682,7 +1683,7 @@
           origin:state?.origin||'',sourceArk:state?.sourceArk||'',
           linkStatus,result:'Non vérifié',titleCheck:'Non vérifié',dateCheck:'Non vérifié',
           tomaisonCheck:result.summary?.tomaisonChecked===false?'Sans objet':'Non vérifié',sourceCheck:'Non vérifié',
-          imageNumbers:'',errorCode:'',errorCodeOther:'',issueOrigin:'À déterminer',comment:''
+          imageNumbers:'',errorCode:'',errorCodeOther:'',issueOrigin:'À déterminer',comment:'',repairType:'',repairService:'',controlledBy:'',processedBy:'',rejectionNeeded:'',bcatNumber:''
         });
       }
     }
@@ -1817,9 +1818,9 @@
     if($('anomalyFilter').value||$('anomalySearch').value)$('targetedPanel').open=true;
   }
 
-  // Extrait des codes présentés dans le guide Occitanie Livre & Lecture, 31/07/2023, p. 3.
-  // La capture du guide ne prouve pas qu'il s'agit de la nomenclature complète :
-  // un code absent doit pouvoir être saisi librement (ex. CA000153, cité p. 25).
+  // Nomenclature des deux feuilles de référence du modèle OLL 2024 fourni par l’utilisateur.
+  // 37 codes dans « Liste des type Erreurs », 3 autres exclusivement dans « Explication type Erreurs ».
+  // Garder l’option AUTRE pour tout code éventuellement absent de ce modèle.
   const ERROR_CODES=[
     {code:'CA000301',group:'Métadonnées',label:'Rattachement notice/document erroné',explanation:'Le document est associé à une mauvaise notice ou sous-cote.'},
     {code:'CA000302',group:'Métadonnées',label:'Références bibliographiques incohérentes / incomplètes',explanation:'Références de l’exemplaire, date du périodique ou tomaison erronées, absentes ou incomplètes.'},
@@ -1840,13 +1841,34 @@
     {code:'CA000307',group:'Images — prises de vues',label:'Mauvaise mise à plat de la page ou du feuillet',explanation:'Mise à plat incorrecte de la page ou du feuillet.'},
     {code:'CA000151',group:'Images — prises de vues',label:'Cache manquant ou mal positionné',explanation:'Cache absent ou placé incorrectement.'},
     {code:'CI000501',group:'Images — prises de vues',label:'Image mal alignée',explanation:'Alignement incorrect de l’image.'},
-    {code:'CA000121',group:'Traitement de l’image',label:'Page/feuillet/vue mélangé(e)',explanation:'Ordre ou association des vues incorrect.'}
+
+    {code:'CA000121',group:'Traitement de l’image',label:'Page/feuillet/vue mélangé(e)',explanation:'Ordre ou association des vues incorrect.'},
+    {code:'CA000308',group:'Traitement de l’image',label:'Image mal cadrée',explanation:'Défaut manifeste de cadrage ou de détourage de l’image.'},
+    {code:'CA000309',group:'Traitement de l’image',label:'Image mal placée',explanation:'Image n’apparaissant pas au bon endroit.'},
+    {code:'CA000153',group:'Traitement de l’image',label:'Découpage des vues incorrect',explanation:'Consignes de découpage des prises de vues non respectées.'},
+    {code:'CI000010',group:'Traitement de l’image',label:'Travers hors tolérance (>1,3°)',explanation:'Inclinaison de l’image hors tolérance, non justifiée.'},
+    {code:'CI000502',group:'Traitement de l’image',label:'Image en double',explanation:'Prise de vue ou page en double sans information supplémentaire.'},
+    {code:'CI000503',group:'Traitement de l’image',label:'Image superflue',explanation:'Image inutile par rapport aux consignes de numérisation.'},
+    {code:'CI000042',group:'Traitement de l’image',label:'Mauvais sens de présentation de l’image',explanation:'Image mal orientée.'},
+    {code:'CA000052',group:'Tables des matières',label:'Erreur de liens TdM/Index',explanation:'Lien erroné, incohérent, manquant ou non résolu.'},
+    {code:'CA000053',group:'Tables des matières',label:'Erreur de structuration TDM/Index',explanation:'Erreur de balisage ou de structuration de la table ou de l’index.'},
+    {code:'CI000140',group:'Tables des matières',label:'Erreur de transcription TDM/Index',explanation:'Caractère manquant ou erroné dans la transcription.'},
+    {code:'CA999999',group:'Divers',label:'Autre erreur majeure — commentaire libre',explanation:'Erreur majeure non classée dans les autres codes ; décrire le problème.'},
+    {code:'CI999999',group:'Divers',label:'Autre erreur mineure — commentaire libre',explanation:'Erreur mineure non classée dans les autres codes ; décrire le problème.'},
+    {code:'CA000070',group:'OCR',label:'Erreur OCR HQ',explanation:'Qualité OCR HQ sous le taux prévu par la procédure du modèle.'},
+    {code:'CA000071',group:'OCR',label:'Erreur OCR garanti',explanation:'Qualité OCR garanti sous le taux prévu par la procédure du modèle.'},
+    {code:'CI000141',group:'OCR',label:'Erreur de segmentation OCR',explanation:'Bloc OCR manquant ou mal segmenté.'},
+    {code:'CI000144',group:'OCR',label:'Erreur OCR brut',explanation:'Écart entre la qualité OCR annoncée et la qualité constatée.'},
+    {code:'CI000142',group:'OCR',label:'Erreur OCR',explanation:'Code figurant dans la liste OLL sans développement propre dans la feuille d’explication.'},
+    {code:'CI000008',group:'OLR',label:'Ré-océrisation pour amélioration de la qualité OLR',explanation:'Code présent dans la feuille d’explication du modèle OLL.'},
+    {code:'CI000009',group:'OLR',label:'Ré-océrisation pour structuration logique (OLR)',explanation:'Code présent dans la feuille d’explication du modèle OLL.'},
+    {code:'CI000143',group:'EPUB',label:'Erreur Epub',explanation:'Voir la procédure de contrôle visuel des documents Epub (feuille d’explication OLL).'}
   ];
   const ERROR_CODE_BY_ID=new Map(ERROR_CODES.map(item=>[item.code,item]));
-  const ERROR_CODE_GROUPS=['Métadonnées','Images — prises de vues','Traitement de l’image'];
+  const ERROR_CODE_GROUPS=['Métadonnées','Images — prises de vues','Traitement de l’image','Tables des matières','Divers','OCR','OLR','EPUB'];
   function errorCodeMeaning(code){
     if(!code)return 'Aucun code sélectionné. Choisissez un code seulement après vérification sur l’original.';
-    if(code==='AUTRE')return 'Code absent de la liste reproduite dans le guide : saisissez le code exact dans le champ complémentaire et décrivez l’erreur.';
+    if(code==='AUTRE')return 'Code absent du modèle OLL 2024 : saisissez sa référence exacte et décrivez l’erreur.';
     const item=ERROR_CODE_BY_ID.get(code);
     return item?item.code+' — '+item.label+'. '+item.explanation:'Code non référencé dans cette version : confirmer le référentiel auprès de la BnF.';
   }
@@ -1861,7 +1883,7 @@
         '<option value="'+code.code+'"'+(item.errorCode===code.code?' selected':'')+'>'+code.code+' — '+escapeHtml(code.label)+'</option>'
       ).join('')+'</optgroup>'
     ).join('');
-    return '<label>Code d’erreur (liste du guide 2023)<select'+attrs+'>'+
+    return '<label>Code d’erreur (modèle OLL 2024)<select'+attrs+'>'+
       '<option value="">— Aucun code retenu —</option>'+groups+
       '<option value="AUTRE"'+(item.errorCode==='AUTRE'?' selected':'')+'>Autre code BnF (hors liste du guide)</option>'+
       '</select></label>'+
@@ -1893,7 +1915,17 @@
     fields.push(errorCodeSelect(kind,index,item));
     fields.push(reviewSelect(kind,index,'issueOrigin','Origine de la correction',REVIEW_ORIGINS,item.issueOrigin));
     fields.push(reviewText(kind,index,'comment','Commentaire et action à réaliser',item.comment,true));
-    return '<div class="review-fields">'+fields.join('')+'</div>';
+    const repairFields=[
+      reviewSelect(kind,index,'repairType','Type réfection (modèle OLL)',['','Correction BnF','Correction prestataire','À déterminer'],item.repairType||''),
+      reviewSelect(kind,index,'repairService','Prestation réfection',['','709','710','À préciser'],item.repairService||''),
+      reviewText(kind,index,'controlledBy','Contrôlé par',item.controlledBy),
+      reviewText(kind,index,'processedBy','Traité par',item.processedBy),
+      reviewSelect(kind,index,'rejectionNeeded','Rejet à faire O/N',['','O','N'],item.rejectionNeeded||''),
+      reviewText(kind,index,'bcatNumber','Prestation 714 — Rejet réalisé, n° de BCAT',item.bcatNumber)
+    ];
+    return '<div class="review-fields">'+fields.join('')+'</div>'+
+      '<details class="control-details"><summary><strong>Informations complémentaires pour la demande de réfection OLL</strong><span class="small">Cliquer pour déplier : type, prestation, contrôleurs et rejet</span></summary>'+
+      '<div class="review-fields" style="padding:12px 14px">'+repairFields.join('')+'</div></details>';
   }
   // Deux procédures indépendantes : seul un constat libre sur le fascicule est partagé.
   // Les critères et les conclusions restent propres à chaque fiche.
@@ -2579,7 +2611,7 @@
       appState.result.sampleDrawnAt=appState.sampleDrawnAt;
       appState.manualSample=createGuideSample(appState.result,appState.samplePlan,appState.sampleSeed);
       appState.targetedReviews=appState.result.anomalies.map(item=>({
-        ...item,result:'Non vérifié',imageNumbers:'',errorCode:'',errorCodeOther:'',issueOrigin:'À déterminer',comment:''
+        ...item,result:'Non vérifié',imageNumbers:'',errorCode:'',errorCodeOther:'',issueOrigin:'À déterminer',comment:'',repairType:'',repairService:'',controlledBy:'',processedBy:'',rejectionNeeded:'',bcatNumber:''
       }));
       appState.result.targetedReviews=appState.targetedReviews;
       appState.result.reviewOverlap=linkReviewCircuits(appState.manualSample,appState.targetedReviews);
@@ -2590,6 +2622,7 @@
       $('exportGeneral').disabled=false;
       $('exportGeneralBottom').disabled=false;
       $('exportAttentionExcel').disabled=false;
+      $('exportRefectionOll').disabled=false;
       $('regenerateSample').disabled=false;
       setProgress(100,'Contrôle terminé.');
       hideProgress();
@@ -2625,7 +2658,7 @@
     $('sampleProgress').textContent='Avancement : disponible après le tirage.';
     $('anomalyFilter').innerHTML='<option value="">Toutes les natures d’anomalie</option>';$('anomalyFilter').disabled=true;
     $('anomalySearch').value='';$('anomalySearch').disabled=true;
-    $('exportExcel').disabled=true;$('exportReport').disabled=true;$('exportGeneral').disabled=true;$('exportGeneralBottom').disabled=true;$('exportAttentionExcel').disabled=true;$('regenerateSample').disabled=true;
+    $('exportExcel').disabled=true;$('exportReport').disabled=true;$('exportGeneral').disabled=true;$('exportGeneralBottom').disabled=true;$('exportAttentionExcel').disabled=true;$('exportRefectionOll').disabled=true;$('regenerateSample').disabled=true;
     updateAnalyzeAvailability();
   }
 
