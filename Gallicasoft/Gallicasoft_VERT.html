@@ -2423,6 +2423,7 @@
     const sampleProgress=countReviewProgress(sample,'sample');
     const targetedProgress=countReviewProgress(result.targetedReviews||[],'target');
     const consolidated=consolidatedStats(result,sample);
+    const repairs=collectRefectionRequests(result,sample);
     const sortedTomaisonChecks=sortTomaisonChecks(result.tomaisonChecks);
     const summaryRows=[
       ['GALLICASOFT — Synthèse du contrôle','','','','','','','','','','','','','',''],
@@ -2550,13 +2551,17 @@
     ];
     const listRows=[['Non vérifié'],['Conforme'],['À corriger'],['Correction BnF'],['À approfondir']];
     const codeRows=[['Code BnF','Domaine','Libellé','Explication / aide au choix','Source'],
-      ...ERROR_CODES.map(item=>[item.code,item.group,item.label,item.explanation,'Guide OLL contrôle Gallica 2023, p. 3']),
+      ...ERROR_CODES.map(item=>[item.code,item.group,item.label,item.explanation,'Modèle OLL 2024 fourni par l’utilisateur']),
       ['AUTRE','Hors extrait','Autre code BnF','Renseigner le code exact dans la colonne « Code hors liste ».','À vérifier dans la nomenclature BnF actuelle']];
     const codeValidationFormula='"'+ERROR_CODES.map(item=>item.code).concat('AUTRE').join(',')+'"';
     const bilanRows=[
       ['GALLICASOFT — BILAN GÉNÉRAL CONSOLIDÉ'],
       ['Généré le',new Date().toLocaleString('fr-FR')],
       ['État du contrôle',consolidated.label],
+      ['Demandes de réfection prêtes',repairs.requests.length],
+      ['Demandes de réfection à compléter',repairs.pending.length],
+      ['Corrections avec décision de réfection en attente',repairs.unresolved.length],
+      ['Doublons de réfection fusionnés',repairs.duplicates],
       ['Précaution','Aucune décision d’acceptation ou de rejet du lot n’est prise par le logiciel.'],
       [],
       ['CONTRÔLE AUTOMATIQUE','Résultat'],
@@ -2602,7 +2607,71 @@
       item.circuit,item.number,item.reference,item.id,item.finding,item.result,item.code,item.images,item.comment,item.shared
     ])];
     const summaryHeaderRow=summaryRows.findIndex(row=>row[0]==='Titre')+1;
+    const ollHeaders=[
+      'ID DOC NUM','Ark Gallica','N°Image (pas N° de page)','Code Erreur',
+      'Commentaire','Type réfection','Prestation réfection ','Contrôlé par',
+      'Traité par ','Rejet à faire O/N','Prestation 714 Rejet réalisé N°de BCAT'
+    ];
+    const ollRequests=[ollHeaders,...repairs.requests.map(item=>[
+      item.id,item.ark,item.images,item.code,item.comment,item.repairType,
+      item.repairService,item.controlledBy,item.processedBy,item.rejectionNeeded,item.bcatNumber
+    ])];
+    const pendingHeaders=['Circuit','N° de fiche','Référence prestataire','ID DOC NUM',
+      'Raison de l’absence dans la demande de réfection'];
+    const pendingRows=[pendingHeaders,
+      ...repairs.pending.map(item=>[item.circuit,item.number,item.reference,item.id,item.reason]),
+      ...repairs.unresolved.map(item=>[item.circuit,item.number,item.reference,item.id,item.reason])
+    ];
+    // Bilan automatique : ne lire QUE les données du moteur. Aucune conclusion
+    // ou gravité saisie manuellement ne doit apparaître dans cet onglet.
+    const automaticRows=[
+      ['GALLICASOFT — BILAN PUREMENT AUTOMATISÉ'],
+      ['Généré le',new Date().toLocaleString('fr-FR')],
+      ['Portée','Constats du moteur uniquement : une alerte ne vaut pas erreur confirmée.'],
+      ['Contrôle facultatif des tomaisons',summary.tomaisonChecked===false?'NON EFFECTUÉ':'Effectué'],
+      [],
+      ['INDICATEURS AUTOMATIQUES','Valeur'],
+      ['Références attendues',summary.expectedCount],
+      ['Documents Gallica',summary.integratedCount],
+      ['Pages attendues',summary.expectedPages],
+      ['Pages Gallica valides',summary.validPages],
+      ['Écart global de pages',summary.pageDelta],
+      ['Références non rapprochées',summary.missingCount],
+      ['Documents Gallica non rapprochés',summary.unexpectedCount],
+      ['Correspondances probables (non confirmées)',summary.probableMatchCount],
+      ['Écarts de pagination',summary.pageMismatchCount],
+      ['Ruptures du calendrier',summary.regularityBreakCount],
+      ['Tomaisons signalées',summary.tomaisonChecked===false?'Non évalué':summary.tomaisonIssueCount],
+      ['Total des points d’attention',summary.anomalyCount],
+      [],
+      ['DÉTAIL DES CONTRÔLES AUTOMATIQUES'],
+      ['Domaine','Point contrôlé','Statut','Cas','Explication'],
+      ...(result.controls||[]).map(item=>[
+        item.domain,item.name,item.status==='NON_EXECUTE'?'NON EFFECTUÉ':item.status==='VERIFICATION'?'À VÉRIFIER':item.status,
+        item.count,item.detail
+      ]),
+      [],
+      ['TOUS LES SIGNALEMENTS AUTOMATIQUES'],
+      ['N°','Nature','Niveau','Titre','Cote','Date récolement','Date Gallica',
+       'Référence prestataire','ID DOC NUM','Pages attendues','Pages Gallica','Constat automatique'],
+      ...(result.anomalies||[]).map(item=>[
+        item.number,item.nature,item.level==='VERIFICATION'?'À VÉRIFIER':item.level,
+        item.title,item.cote,formatDateKey(item.dateExpected),formatDateKey(item.dateGallica),
+        item.providerRef,item.id,item.pagesExpected,item.pagesGallica,item.finding
+      ])
+    ];
+    const autoHeaderRows=automaticRows.flatMap((row,index)=>
+      ['INDICATEURS AUTOMATIQUES','DÉTAIL DES CONTRÔLES AUTOMATIQUES','TOUS LES SIGNALEMENTS AUTOMATIQUES','Domaine','N°']
+        .includes(String(row[0]||''))?[index+1]:[]);
     const sheets=[
+      {name:'Demande réfection 712',xml:worksheetXml(ollRequests,
+        [21,29,25,18,70,35,23,21,21,20,35],
+        {headerRows:[1],filterRef:`A1:K${Math.max(1,ollRequests.length)}`,freezeRows:1})},
+      {name:'Bilan automatisé',xml:worksheetXml(automaticRows,
+        [38,49,21,42,20,20,20,43,23,20,20,78],
+        {headerRows:autoHeaderRows,titleRows:[1],freezeRows:1})},
+      {name:'Réfections à compléter',xml:worksheetXml(pendingRows,
+        [22,13,39,23,95],{headerRows:[1],filterRef:`A1:E${Math.max(1,pendingRows.length)}`,freezeRows:1})},
       {name:'Points_et_suivi',xml:worksheetXml(unitedRows,
         [8,20,36,43,17,17,17,18,18,43,20,44,17,17,75,18,22,18,18,19,65,23,55,22,55],
         {headerRows:[1],filterRef:`A1:Y${unitedRows.length}`,freezeRows:1,validation:[
