@@ -1682,7 +1682,7 @@
           origin:state?.origin||'',sourceArk:state?.sourceArk||'',
           linkStatus,result:'Non vérifié',titleCheck:'Non vérifié',dateCheck:'Non vérifié',
           tomaisonCheck:result.summary?.tomaisonChecked===false?'Sans objet':'Non vérifié',sourceCheck:'Non vérifié',
-          imageNumbers:'',errorCode:'',errorCodeOther:'',issueOrigin:'À déterminer',comment:'',repairType:'',repairService:'',controlledBy:'',processedBy:'',rejectionNeeded:'',bcatNumber:'',severity:'À qualifier',repairDecision:'À décider'
+          imageNumbers:'',errorCode:'',codeSuggestion:'',codeSuggestionReason:'',codeConfirmation:'Non — à confirmer',errorCodeOther:'',issueOrigin:'À déterminer',comment:'',repairType:'',repairService:'',controlledBy:'',processedBy:'',rejectionNeeded:'',bcatNumber:'',severity:'À qualifier',repairDecision:'À décider'
         });
       }
     }
@@ -1863,6 +1863,35 @@
     {code:'CI000009',group:'OLR',label:'Ré-océrisation pour structuration logique (OLR)',explanation:'Code présent dans la feuille d’explication du modèle OLL.'},
     {code:'CI000143',group:'EPUB',label:'Erreur Epub',explanation:'Voir la procédure de contrôle visuel des documents Epub (feuille d’explication OLL).'}
   ];
+
+  // Propositions documentaires strictement déterministes ; elles ne sont PAS des erreurs confirmées.
+  // Une anomalie de pagination globale ne prouve pas une image manquante :
+  // ne pas la convertir automatiquement en CA000110 ou CA000120.
+  function suggestErrorCode(anomaly){
+    if(!anomaly)return null;
+    if(anomaly.type==='DATE_GALLICA_ABSENTE')return {
+      code:'CA000302',
+      reason:'La date d’édition manque ou ne peut pas être exploitée dans l’état Gallica. Vérifier la date effectivement imprimée avant de confirmer ce code.'
+    };
+    if(anomaly.type==='TOMAISON_ABSENTE')return {
+      code:'CA000302',
+      reason:'La métadonnée de tomaison est absente dans l’état Gallica. Vérifier sur l’original qu’une mention devait bien être renseignée.'
+    };
+    return null;
+  }
+  function initErrorCodeSuggestion(anomaly){
+    const suggested=suggestErrorCode(anomaly);
+    return {
+      errorCode:suggested?.code||'',
+      codeSuggestion:suggested?.code||'',
+      codeSuggestionReason:suggested?.reason||'',
+      codeConfirmation:'Non — à confirmer'
+    };
+  }
+  function shownCodeState(item){
+    return item?.errorCode?item.codeConfirmation==='Oui — code confirmé'?'Code confirmé manuellement':'Code proposé ou choisi — NON CONFIRMÉ':
+      'Aucun code sélectionné';
+  }
   const ERROR_CODE_BY_ID=new Map(ERROR_CODES.map(item=>[item.code,item]));
   const ERROR_CODE_GROUPS=['Métadonnées','Images — prises de vues','Traitement de l’image','Tables des matières','Divers','OCR','OLR','EPUB'];
   function errorCodeMeaning(code){
@@ -1882,13 +1911,16 @@
         '<option value="'+code.code+'"'+(item.errorCode===code.code?' selected':'')+'>'+code.code+' — '+escapeHtml(code.label)+'</option>'
       ).join('')+'</optgroup>'
     ).join('');
-    return '<label>Code d’erreur (modèle OLL 2024)<select'+attrs+'>'+
+    return '<label>Code d’erreur (modèle OLL 2024 ; à confirmer sur l’original)<select'+attrs+'>'+
       '<option value="">— Aucun code retenu —</option>'+groups+
       '<option value="AUTRE"'+(item.errorCode==='AUTRE'?' selected':'')+'>Autre code BnF (hors liste du guide)</option>'+
       '</select></label>'+
-      '<div class="code-explanation" data-code-description="'+kind+'-'+index+'">'+escapeHtml(errorCodeMeaning(item.errorCode))+'</div>'+
+      '<div class="code-explanation" data-code-description="'+kind+'-'+index+'">'+
+      escapeHtml((item.codeSuggestion?'Suggestion automatique : '+item.codeSuggestion+'. '+item.codeSuggestionReason+' ':'')+
+        shownCodeState(item)+'. '+errorCodeMeaning(item.errorCode))+'</div>'+
       (item.errorCode==='AUTRE'?reviewText(kind,index,'errorCodeOther','Autre code exact à préciser',item.errorCodeOther):'');
   }
+  const CODE_CONFIRMATIONS=['Non — à confirmer','Oui — code confirmé'];
   const REPAIR_SEVERITIES=['À qualifier','Mineure','Majeure','Bloquante'];
   const REPAIR_DECISIONS=['À décider','Oui — réfection justifiée','Non — pas de réfection'];
   const REVIEW_STATES=['Non vérifié','Conforme','Écart constaté','Sans objet'];
@@ -1916,6 +1948,7 @@
     fields.push(reviewSelect(kind,index,'repairDecision','Réfection justifiée ? (décision manuelle)',REPAIR_DECISIONS,item.repairDecision||'À décider'));
     fields.push(reviewText(kind,index,'imageNumbers','N° des images concernées',item.imageNumbers));
     fields.push(errorCodeSelect(kind,index,item));
+    fields.push(reviewSelect(kind,index,'codeConfirmation','Code confirmé après contrôle sur l’original ?',CODE_CONFIRMATIONS,item.codeConfirmation||'Non — à confirmer'));
     fields.push(reviewSelect(kind,index,'issueOrigin','Origine de la correction',REVIEW_ORIGINS,item.issueOrigin));
     fields.push(reviewText(kind,index,'comment','Commentaire et action à réaliser',item.comment,true));
     const repairFields=[
@@ -2138,13 +2171,22 @@
     if(item&&Object.prototype.hasOwnProperty.call(item,field)){
       item[field]=control.value;
       if(field==='errorCode'){
+        item.codeConfirmation='Non — à confirmer';
         const fields=control.closest('.review-fields');
+        const confirmation=fields?.querySelector('[data-review-field="codeConfirmation"]');
+        if(confirmation)confirmation.value=item.codeConfirmation;
         const legend=fields?.querySelector('[data-code-description]');
-        if(legend)legend.textContent=errorCodeMeaning(item.errorCode);
+        if(legend)legend.textContent=(item.codeSuggestion?'Suggestion automatique : '+item.codeSuggestion+'. '+item.codeSuggestionReason+' ':'')+shownCodeState(item)+'. '+errorCodeMeaning(item.errorCode);
         const other=fields?.querySelector('[data-review-field="errorCodeOther"]')?.closest('label');
         if(item.errorCode==='AUTRE'&&!other&&legend)
           legend.insertAdjacentHTML('afterend',reviewText(kind,index,'errorCodeOther','Code hors liste : saisissez le code exact',item.errorCodeOther));
         else if(item.errorCode!=='AUTRE'&&other){other.remove();item.errorCodeOther='';}
+      }
+      if(field==='codeConfirmation'){
+        const fields=control.closest('.review-fields');
+        const legend=fields?.querySelector('[data-code-description]');
+        if(legend)legend.textContent=(item.codeSuggestion?'Suggestion automatique : '+item.codeSuggestion+'. '+item.codeSuggestionReason+' ':'')+
+          shownCodeState(item)+'. '+errorCodeMeaning(item.errorCode);
       }
       updateReviewProgress();
     }
@@ -2188,6 +2230,7 @@
       if(!item.severity||item.severity==='À qualifier')
         issues.push('Gravité à qualifier');
       if(!code)issues.push('Code erreur manquant');
+      if(item.codeConfirmation!=='Oui — code confirmé')issues.push('Code d’erreur non confirmé sur l’original');
       if(!String(item.imageNumbers||'').trim())issues.push('N° d’image manquant');
       if(!String(item.id||'').trim()&&!ark)issues.push('Document sans ID ni ARK Gallica');
       const reference=String(item.reference||item.providerRef||'').trim();
@@ -2757,7 +2800,7 @@
       appState.result.sampleDrawnAt=appState.sampleDrawnAt;
       appState.manualSample=createGuideSample(appState.result,appState.samplePlan,appState.sampleSeed);
       appState.targetedReviews=appState.result.anomalies.map(item=>({
-        ...item,result:'Non vérifié',imageNumbers:'',errorCode:'',errorCodeOther:'',issueOrigin:'À déterminer',comment:'',repairType:'',repairService:'',controlledBy:'',processedBy:'',rejectionNeeded:'',bcatNumber:'',severity:'À qualifier',repairDecision:'À décider'
+        ...item,...initErrorCodeSuggestion(item),result:'Non vérifié',imageNumbers:'',errorCodeOther:'',issueOrigin:'À déterminer',comment:'',repairType:'',repairService:'',controlledBy:'',processedBy:'',rejectionNeeded:'',bcatNumber:'',severity:'À qualifier',repairDecision:'À décider'
       }));
       appState.result.targetedReviews=appState.targetedReviews;
       appState.result.reviewOverlap=linkReviewCircuits(appState.manualSample,appState.targetedReviews);
@@ -2809,6 +2852,7 @@
   globalThis.__GallicasoftTest={
     parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,
     gallicaSheetScore,chooseGallicaSheetForReco,wrongSourceDiagnostic,compareData,
+    suggestErrorCode,initErrorCodeSuggestion,shownCodeState,
     linkReviewCircuits,reviewStage,countReviewProgress,collectRefectionRequests,gallicaArk,consolidatedStats,consolidatedReportHtml,ERROR_CODES,errorCodeMeaning,displayErrorCode,
     detectSheetIndex,readWorkbookFile,buildResultsWorkbook,reportHtml,createManualSample,guideSamplingForLot,computeSamplingPlan,createGuideSample,renderAutomaticControls,
     reconcileGallicaPeriods,gallicaDateSpan,
