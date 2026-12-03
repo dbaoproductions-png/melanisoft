@@ -2157,6 +2157,71 @@
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
 
+
+  function gallicaArk(url){
+    const match=String(url||'').match(/ark:\/12148\/[^/?#\s]+/i);
+    return match?match[0]:'';
+  }
+  function collectRefectionRequests(result,sample){
+    // L'algorithme n'assigne aucune gravité et ne décide jamais de la réfection :
+    // ces deux informations sont choisies par le bibliothécaire dans la fiche.
+    const all=[
+      ...(result.targetedReviews||[]).map(item=>({item,circuit:'Anomalie ciblée',number:item.number})),
+      ...sample.map(item=>({item,circuit:'Échantillon',number:item.sampleNumber}))
+    ];
+    const requests=[],pending=[],seen=new Map();
+    let duplicates=0;
+    const decided=all.filter(({item})=>item.repairDecision==='Oui — réfection justifiée');
+    const unresolved=all.filter(({item})=>
+      ['À corriger','Correction BnF'].includes(item.result)&&
+      (!item.repairDecision||item.repairDecision==='À décider')
+    ).map(({item,circuit,number})=>({
+      circuit,number,reference:item.reference||item.providerRef||'',id:item.id||'',
+      reason:'Décision de réfection non renseignée'
+    }));
+    for(const entry of decided){
+      const item=entry.item;
+      const code=displayErrorCode(item).trim(),ark=gallicaArk(item.url);
+      const issues=[];
+      if(!['À corriger','Correction BnF'].includes(item.result))
+        issues.push('Conclusion manuelle non qualifiée comme erreur à corriger');
+      if(!item.severity||item.severity==='À qualifier')
+        issues.push('Gravité à qualifier');
+      if(!code)issues.push('Code erreur manquant');
+      if(!String(item.imageNumbers||'').trim())issues.push('N° d’image manquant');
+      if(!String(item.id||'').trim()&&!ark)issues.push('Document sans ID ni ARK Gallica');
+      const reference=String(item.reference||item.providerRef||'').trim();
+      if(issues.length){
+        pending.push({...entry,reference,id:item.id||'',reason:issues.join(' ; ')});
+        continue;
+      }
+      const identity=String(item.id||ark||reference||entry.circuit+'-'+entry.number).trim().toLowerCase();
+      const key=[identity,code.toLowerCase(),String(item.imageNumbers).trim().toLowerCase()].join('|');
+      const notes=[item.comment,item.sharedObservation?.text,
+        !item.comment?item.finding:''].filter(Boolean).map(v=>String(v).trim()).filter(Boolean);
+      const comment=['Gravité constatée : '+item.severity,...[...new Set(notes)]].join(' — ');
+      const raw={
+        id:String(item.id||'').trim(),ark,images:String(item.imageNumbers).trim(),code,
+        comment,repairType:item.repairType||'',repairService:item.repairService||'',
+        controlledBy:item.controlledBy||'',processedBy:item.processedBy||'',
+        rejectionNeeded:item.rejectionNeeded||'',bcatNumber:item.bcatNumber||'',
+        source:entry.circuit+' n° '+entry.number,
+        reference
+      };
+      if(seen.has(key)){
+        duplicates++;
+        const previous=requests[seen.get(key)];
+        previous.source+=' ; '+raw.source;
+        if(raw.comment&&!previous.comment.includes(raw.comment))
+          previous.comment+=' | '+raw.comment;
+        continue;
+      }
+      seen.set(key,requests.length);
+      requests.push(raw);
+    }
+    return {requests,pending,unresolved,duplicates,decided:decided.length};
+  }
+
   function consolidatedStats(result,sample){
     const target=result.targetedReviews||[];
     const sampling=countReviewProgress(sample,'sample'),targeted=countReviewProgress(target,'target');
