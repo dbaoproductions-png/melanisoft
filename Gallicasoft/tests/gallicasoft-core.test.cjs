@@ -221,6 +221,12 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(resultAbsence.summary.absentDeclaredCount,2);
   assert.equal(resultAbsence.summary.absentPresentCount,1);
   assert.equal(resultAbsence.summary.absentNotFoundCount,1);
+  assert.match(api.explainCoverage(resultAbsence.summary),/Toutes les 2 références livrées ont été rapprochées/);
+  assert.match(api.explainCoverage(resultAbsence.summary),/aucun fascicule livré ne reste sans correspondance/);
+  assert.match(api.explainUncontestedAbsences(resultAbsence.summary),/ne créent pas de dossier de vérification automatique/);
+  assert.match(api.explainCoverage({...resultAbsence.summary,unmatchedReferences:1}),/1 référence\(s\) livrée\(s\)/);
+  assert.equal(api.explainUncontestedAbsences({...resultAbsence.summary,absentNotFoundCount:0}),'');
+
   assert.equal(resultAbsence.summary.unexpectedCount,1);
   assert.equal(resultAbsence.summary.compensationCount,1);
   assert.equal(resultAbsence.summary.multipleFindingGroupCount,1);
