@@ -457,6 +457,39 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
     [{dateKey:'19000105',validPages:4},{dateKey:'19000107',validPages:4}]
   ).length,0);
 
+  // V8 : une référence absente de Gallica doit rester éligible au tirage normalisé.
+  const v8Reco={entries:[
+    {line:2,reference:'P_19000106',dateKey:'19000106',pages:4,cote:'P 1',title:'Titre complet du récolement',collectionKey:'p1'},
+    {line:3,reference:'P_19000113',dateKey:'19000113',pages:4,cote:'P 1',title:'Titre complet du récolement',collectionKey:'p1'}
+  ],diagnostics:{sheetName:'Récolement'}};
+  const v8State={entries:[
+    {line:2,id:'G1',dateKey:'19000105',validPages:4,cote:'P 1',title:'Titre tronqué',
+      origin:'Bibliothèque',tomaison:'Année 1 Numéro 1',collectionKey:'p1',
+      url:'https://gallica.bnf.fr/ark:/12148/test1'}
+  ],excluded:0,diagnostics:{sheetName:'État Gallica'}};
+  const v8Result=api.compareData(v8Reco,v8State);
+  const v8Plan=api.computeSamplingPlan(v8Result);
+  const v8Sample=api.createGuideSample(v8Result,v8Plan,'tirage-stable');
+  assert.equal(v8Sample.length,2);
+  assert.deepEqual(Array.from(v8Sample,item=>item.reference).sort(),['P_19000106','P_19000113']);
+  assert.deepEqual(Array.from(api.createGuideSample(v8Result,v8Plan,'tirage-stable'),item=>item.reference),
+    Array.from(v8Sample,item=>item.reference));
+  assert.equal(v8Sample.find(item=>item.reference==='P_19000106').linkStatus,'Correspondance probable — à confirmer');
+  assert.equal(v8Sample.find(item=>item.reference==='P_19000113').linkStatus,'Aucun document Gallica identifié');
+  assert.equal(v8Sample[0].title,'Titre complet du récolement');
+  assert.equal(v8Sample[0].result,'Non vérifié');
+  assert.ok(['dateCheck','titleCheck','tomaisonCheck','sourceCheck','imageNumbers','errorCode','issueOrigin','comment']
+    .every(field=>Object.prototype.hasOwnProperty.call(v8Sample[0],field)));
+  v8Result.samplePlan=v8Plan;
+  v8Result.sampleSeed='tirage-stable';
+  v8Result.targetedReviews=v8Result.anomalies.map(item=>({...item,result:'À corriger',imageNumbers:'2-3',
+    errorCode:'CODE-EXEMPLE',issueOrigin:'Prestataire / traitement',comment:'À reprendre'}));
+  const htmlReportV8=api.reportHtml(v8Result,v8Sample);
+  assert.ok(htmlReportV8.includes('Suivi manuel des anomalies ciblées'));
+  assert.ok(htmlReportV8.includes('CODE-EXEMPLE'));
+  assert.ok(htmlReportV8.includes('tirage-stable'));
+  assert.match(html,/name:'Suivi_anomalies'/);
+
   const syntheticReco = {
     entries: [
       { line: 2, reference: 'A_19100101', dateKey: '19100101', pages: 6, cote: 'P 015', title: 'Titre test', collectionKey: 'p015' },
