@@ -700,14 +700,35 @@
     const titleColumn=findHeaderIndex(labels,[/^titre du periodique/,/titre du document/]);
     const coteColumn=findHeaderIndex(labels,[/^cote titre/,/cote original/]);
     const establishmentColumn=findHeaderIndex(labels,[/etablissement de conservation/,/origine collection/]);
+    const yearColumn=findHeaderIndex(labels,[/^annee debut/]);
+    const monthColumn=findHeaderIndex(labels,[/^mois debut/]);
+    const dayColumn=findHeaderIndex(labels,[/^jour debut/]);
+    const absentDateForRow=row=>{
+      if([yearColumn,monthColumn,dayColumn].some(column=>column<0))return '';
+      const year=String(row[yearColumn]??'').trim(),month=String(row[monthColumn]??'').trim(),day=String(row[dayColumn]??'').trim();
+      if(!/^\d{4}$/.test(year)||!/^\d{1,2}$/.test(month)||!/^\d{1,2}$/.test(day))return '';
+      return parseGallicaDate(day+'/'+month+'/'+year);
+    };
     let currentTitle='',currentCote='',currentEstablishment='';
-    const entries=[];
+    const entries=[],absentEntries=[];
     rows.forEach((row,index)=>{
       if(titleColumn>=0&&String(row[titleColumn]??'').trim())currentTitle=String(row[titleColumn]).trim();
       if(coteColumn>=0&&String(row[coteColumn]??'').trim())currentCote=String(row[coteColumn]).trim();
       if(establishmentColumn>=0&&String(row[establishmentColumn]??'').trim())currentEstablishment=String(row[establishmentColumn]).trim();
       const parsed=parseProviderRef(row[referenceChoice.index]);
-      if(!parsed)return;
+      if(!parsed){
+        // Les fascicules déclarés « Document absent » n’ont ni chemin de
+        // livraison ni nombre de fichiers, mais portent une date bibliographique.
+        if(row.some(value=>/\bdocument\s+absent\b/i.test(String(value??'')))){
+          const dateKey=absentDateForRow(row);
+          if(dateKey)absentEntries.push({
+            line:index+1,dateKey,reference:'',pages:null,
+            cote:currentCote,title:currentTitle,establishment:currentEstablishment,
+            collectionKey:normalizeCote(currentCote),observation:'Document absent'
+          });
+        }
+        return;
+      }
       const pages=asNumber(row[pagesColumn]);
       entries.push({
         line:index+1,
@@ -723,8 +744,9 @@
       });
     });
     return {
-      entries,
+      entries,absentEntries,
       diagnostics:{
+        absentDeclared:absentEntries.length,
         sheetName:sheet.name,
         referenceColumn:referenceChoice.index,
         pagesColumn,
@@ -906,7 +928,11 @@
       if(labelCount('annee'))issues.push('Mention « Année » présente, mais valeur absente ou illisible.');
       else if(number)information.push('Année non renseignée : une tomaison limitée au numéro du fascicule peut être normale.');
     }
-    if(raw&&!number)issues.push('Numéro de fascicule absent ou illisible.');
+    if(raw&&!number){
+      if(labelCount('numero'))issues.push('Mention « Numéro » présente, mais valeur absente ou illisible.');
+      else if(year)information.push('Numéro non renseigné : une tomaison limitée à l’année peut être normale.');
+      else issues.push('Numéro de fascicule absent ou illisible.');
+    }
     if(labelCount('annee')>1)issues.push('Libellé « Année » répété.');
     if(labelCount('edition')>1)issues.push('Libellé « Édition » répété.');
     if(labelCount('numero')>1)issues.push('Libellé « Numéro » répété.');
@@ -1085,6 +1111,7 @@
   function compareData(recoParsed,gallicaParsed,options={}){
     const checkTomaison=options.checkTomaison!==false;
     const expected=recoParsed.entries;
+    const absentDeclared=recoParsed.absentEntries||[];
     const integrated=gallicaParsed.entries;
     const anomalies=[];
     const stateGroups=groupBy(integrated,item=>safeCollectionKey(item,'gallica-inconnu'));
@@ -1095,10 +1122,16 @@
       return {...item,mappedCollectionKey:key};
     });
     const expectedGroups=groupBy(mappedExpected,item=>item.mappedCollectionKey);
+    const mappedAbsences=absentDeclared.map(item=>{
+      let key=safeCollectionKey(item,'attendu-inconnu');
+      if(!stateGroups.has(key)&&uniqueStateKeys.length===1)key=uniqueStateKeys[0];
+      return {...item,mappedCollectionKey:key};
+    });
+    const absenceGroups=groupBy(mappedAbsences,item=>item.mappedCollectionKey);
     const allKeys=[...new Set([...stateGroups.keys(),...expectedGroups.keys()])];
     const titleSummaries=[];
     const tomaisonChecks=[];
-    const candidates=[];
+    const candidates=[],absenceLinks=[],pageDiscrepancies=[],compensationCases=[];
     let missingCount=0,unexpectedCount=0,pageMismatchCount=0,blankStateDates=0,duplicateDates=0,metadataIssues=0;
     let regularityBreakCount=0,periodicityDeterminedCount=0;
     let matchedExpectedCount=0,matchedStateCount=0,groupedDocuments=0,rangeDateOffsets=0;
@@ -1106,6 +1139,7 @@
 
     for(const key of allKeys){
       const wanted=expectedGroups.get(key)||[];
+      const declaredAbsent=absenceGroups.get(key)||[];
       const found=stateGroups.get(key)||[];
       const representative=found[0]||wanted[0]||{};
       const title=representative.title||wanted.find(item=>item.title)?.title||('Collection '+(representative.cote||wanted[0]?.cote||key));
@@ -1194,10 +1228,15 @@
         const expectedPages=sumNumbers(assigned,'pages');
         if(Number.isFinite(stateItem.validPages)&&expectedPages!==stateItem.validPages){
           groupPageMismatch++;pageMismatchCount++;
-          anomalies.push(makeAnomaly('ECART_PAGES','Nombre de pages différent','ALERTE',{
+          const pageAnomaly=makeAnomaly('ECART_PAGES','Nombre de pages différent','ALERTE',{
             expected:assigned[0],state:stateItem,title,cote,
             finding:expectedPages+' page(s) au récolement, '+stateItem.validPages+' page(s) valides dans Gallica pour la date ou plage considérée.'
-          }));
+          });
+          anomalies.push(pageAnomaly);
+          if(assigned.length===1)pageDiscrepancies.push({
+            expected:assigned[0],state:stateItem,missingPages:expectedPages-stateItem.validPages,
+            anomaly:pageAnomaly,collectionKey:key,title,cote
+          });
         }
         if(assigned.length>1){
           groupedDocuments++;
@@ -1223,6 +1262,50 @@
           }
         }
       }
+      // Les absences déclarées sont recherchées séparément des références livrées.
+      // L’information n’est jamais convertie automatiquement en livraison conforme.
+      const currentAbsences=declaredAbsent.map(item=>{
+        const nearby=foundDated.filter(doc=>intervalsOverlap(item.dateKey,doc.dateKey));
+        const matched=nearby.length===1?nearby[0]:null;
+        const link={expected:item,state:matched,states:nearby,
+          status:matched?'Présent dans Gallica':nearby.length?'Correspondance ambiguë':'Non retrouvé dans Gallica',
+          additional:matched?!matchedState.has(matched):false,title,cote};
+        absenceLinks.push(link);
+        return link;
+      });
+      const absentByUnexpected=new Map();
+      currentAbsences.filter(link=>link.additional).forEach(link=>{
+        if(!absentByUnexpected.has(link.state))absentByUnexpected.set(link.state,[]);
+        absentByUnexpected.get(link.state).push(link);
+      });
+      // Compensation probable : un fascicule à pages déficitaires suivi d'un
+      // fascicule déclaré absent mais doté exactement du même déficit de pages.
+      const possiblePages=pageDiscrepancies.filter(pair=>pair.collectionKey===key&&pair.missingPages>0);
+      const possiblePairs=[];
+      for(const pair of possiblePages){
+        for(const link of currentAbsences){
+          if(!link.additional||!link.state||!Number.isFinite(link.state.validPages)||
+             link.state.validPages!==pair.missingPages)continue;
+          const gap=(dateKeyTimestamp(link.expected.dateKey)-dateKeyTimestamp(pair.expected.dateKey))/DAY_MS;
+          if(gap>0&&gap<=14)possiblePairs.push({pair,link,gap});
+        }
+      }
+      const usedCompensations=new Set();
+      for(const candidate of possiblePairs){
+        if(possiblePairs.filter(p=>p.pair===candidate.pair).length!==1||
+           possiblePairs.filter(p=>p.link===candidate.link).length!==1||
+           usedCompensations.has(candidate.link))continue;
+        usedCompensations.add(candidate.link);
+        const {pair,link,gap}=candidate;
+        const finding='Hypothèse de répartition de pages à vérifier : '+pair.missingPages+
+          ' page(s) manquante(s) le '+formatDateKey(pair.expected.dateKey)+
+          ' et '+link.state.validPages+' page(s) dans le document Gallica du '+
+          formatDateKey(link.state.dateKey)+' (+'+gap+' jours), déclaré absent du récolement. Aucun recalcul automatique.';
+        pair.anomaly.finding+=' '+finding;
+        link.compensation=finding;
+        compensationCases.push({expected:pair.expected,state:pair.state,
+          absent:link.expected,absentState:link.state,pages:pair.missingPages,gap,title,cote});
+      }
       const remainingExpected=wantedDated.filter(item=>!matchedExpected.has(item));
       const remainingState=foundDated.filter(item=>!matchedState.has(item));
       const groupCandidates=suggestNearbyMatches(remainingExpected,remainingState);
@@ -1241,13 +1324,26 @@
       });
       remainingState.forEach(item=>{
         groupUnexpected++;unexpectedCount++;
-        anomalies.push(makeAnomaly('INTEGRE_NON_ATTENDU','Document Gallica non rapproché','ALERTE',{
-          state:item,title,cote,finding:candidateByState.has(item)
-             ?'Aucun rapprochement strict. Candidat : '+(candidateByState.get(item).providerRef||'référence du récolement')+
-               ', date '+formatDateKey(candidateByState.get(item).dateExpected)+
-               ' (décalage de '+candidateByState.get(item).delta+' jour(s), pages concordantes). À confirmer visuellement.'
-             :'Aucune référence du récolement n’a pu être rattachée de façon suffisamment fiable.'
-        }));
+        const absentAtDate=absentByUnexpected.get(item)||[];
+        if(absentAtDate.length===1){
+          const link=absentAtDate[0];
+          anomalies.push(makeAnomaly('DECLARE_ABSENT_PRESENT','Déclaré absent dans le récolement, présent dans Gallica','ALERTE',{
+            expected:link.expected,state:item,title,cote,
+            finding:'Le récolement indique « Document absent » le '+formatDateKey(link.expected.dateKey)+
+              ', mais Gallica contient le document '+(item.id||'sans ID')+' ('+item.validPages+' pages). '+
+              (link.compensation||'Vérifier l’origine de cette divergence avant toute demande de réfection.')
+          }));
+        }else{
+          anomalies.push(makeAnomaly('INTEGRE_NON_ATTENDU','Document Gallica non rapproché','ALERTE',{
+            state:item,title,cote,finding:absentAtDate.length>1
+               ?'Plusieurs mentions « Document absent » peuvent concerner ce document : identification manuelle nécessaire.'
+               :candidateByState.has(item)
+                 ?'Aucun rapprochement strict. Candidat : '+(candidateByState.get(item).providerRef||'référence du récolement')+
+                   ', date '+formatDateKey(candidateByState.get(item).dateExpected)+
+                   ' (décalage de '+candidateByState.get(item).delta+' jour(s), pages concordantes). À confirmer visuellement.'
+                 :'Aucune référence du récolement n’a pu être rattachée de façon suffisamment fiable.'
+          }));
+        }
       });
       const regularity=analyzeRegularity(wanted,found,matchedExpected);
       regularityBreakCount+=regularity.breakCount;
@@ -1289,6 +1385,9 @@
 
     candidates.forEach((pair,index)=>pair.id='C'+String(index+1).padStart(3,'0'));
     const systematicShifts=detectSystematicShifts(candidates);
+    const absentPresentCount=absenceLinks.filter(link=>link.status==='Présent dans Gallica').length;
+    const absentNotFoundCount=absenceLinks.filter(link=>link.status==='Non retrouvé dans Gallica').length;
+    const absentAmbiguousCount=absenceLinks.filter(link=>link.status==='Correspondance ambiguë').length;
     anomalies.forEach((anomaly,index)=>anomaly.number=index+1);
     titleSummaries.sort((a,b)=>a.title.localeCompare(b.title,'fr')||a.cote.localeCompare(b.cote,'fr'));
     const fullCoverage=expected.length>0&&integrated.length>0&&
@@ -1299,6 +1398,8 @@
     const groupingDifference=matchedExpectedCount-matchedStateCount;
     const summary={
       fullCoverage,unmatchedReferences,unmatchedDocuments,groupingDifference,
+      absentDeclaredCount:absenceLinks.length,absentPresentCount,absentNotFoundCount,absentAmbiguousCount,
+      compensationCount:compensationCases.length,
       expectedCount:expected.length,
       integratedCount:integrated.length,
       documentDelta:integrated.length-expected.length,
@@ -1320,6 +1421,10 @@
     const controls=[
       {domain:'Sources',name:'Lecture du récolement prestataire',status:expected.length?'OK':'ERREUR',count:expected.length,detail:`${expected.length} référence(s) exploitable(s), feuille « ${recoParsed.diagnostics.sheetName} ».`},
       {domain:'Sources',name:'Lecture de l’état Gallica',status:integrated.length?'OK':'ERREUR',count:integrated.length,detail:`${integrated.length} ligne(s) comparée(s), feuille « ${gallicaParsed.diagnostics.sheetName} ».`},
+      {domain:'Récolement',name:'Documents déclarés absents dans la livraison',status:absenceLinks.length?'ALERTE':'OK',
+        count:absenceLinks.length,detail:`${absentPresentCount} mention(s) « Document absent » contredite(s) par un document présent dans Gallica ; ${absentNotFoundCount} sans document correspondant, ${absentAmbiguousCount} ambiguë(s). Les absences déclarées ne sont pas ajoutées aux références livrées.`},
+      {domain:'Pages',name:'Compensations possibles entre fascicules consécutifs',status:compensationCases.length?'ALERTE':'OK',
+        count:compensationCases.length,detail:compensationCases.length?`${compensationCases.length} rapprochement(s) entre déficit de pages et document déclaré absent, présent dans Gallica. Hypothèses sans compensation comptable automatique ; vérification sur les originaux indispensable.`:'Aucune compensation probable mise en évidence.'},
       {domain:'Exhaustivité',name:'Concordance des références après prise en compte des regroupements documentaires',
         status:summary.fullCoverage?'OK':'ALERTE',
         count:summary.unmatchedReferences+summary.unmatchedDocuments,
@@ -1343,7 +1448,8 @@
       {domain:'Métadonnées',name:'ID document numérique non dupliqué',status:idDuplicates.length===0?'OK':'ALERTE',count:idDuplicates.length,detail:`${idDuplicates.length} ID dupliqué(s).`},
       {domain:'Métadonnées',name:'URL Gallica non dupliquée',status:urlDuplicates.length===0?'OK':'ALERTE',count:urlDuplicates.length,detail:`${urlDuplicates.length} URL dupliquée(s).`}
     ];
-    return {summary,titleSummaries,controls,anomalies,candidates,systematicShifts,tomaisonChecks,expected,integrated,recoDiagnostics:recoParsed.diagnostics,gallicaDiagnostics:gallicaParsed.diagnostics};
+    return {summary,titleSummaries,controls,anomalies,candidates,systematicShifts,
+      absenceLinks,compensationCases,tomaisonChecks,expected,integrated,recoDiagnostics:recoParsed.diagnostics,gallicaDiagnostics:gallicaParsed.diagnostics};
   }
 
   function fisherYates(items){
@@ -1427,14 +1533,41 @@
     const ambiguity=summary.blankStateDates&&summary.missingCount
       ?` ${summary.blankStateDates} ligne(s) Gallica sans date empêchent un rapprochement direct ; une partie des ${summary.missingCount} dates attendues non retrouvées peut leur correspondre.`
       :'';
+    const noStrict=summary.unmatchedReferences+summary.unmatchedDocuments;
+    const strictDescription=summary.fullCoverage
+      ?'toutes les références et tous les documents ont été rapprochés'+(summary.groupedDocuments?' ; '+summary.groupedDocuments+' regroupement(s) restent à confirmer':'')
+      :summary.unmatchedReferences+' référence(s) et '+summary.unmatchedDocuments+' document(s) sans rapprochement strict';
+    const absentDetails=summary.absentDeclaredCount
+      ?'<p><strong>Contradictions du récolement.</strong> '+formatNumber(summary.absentPresentCount)+
+         ' fascicule(s) déclaré(s) « Document absent » mais présent(s) dans Gallica sur '+
+         formatNumber(summary.absentDeclaredCount)+' déclaration(s) ; '+formatNumber(summary.absentNotFoundCount)+
+         ' absence(s) non contredite(s)'+(summary.absentAmbiguousCount?' ; '+summary.absentAmbiguousCount+' cas ambigu(s)':'')+'.</p>'
+      :'';
     $('summaryNote').className=summary.anomalyCount?'notice':'notice success';
-    $('summaryNote').innerHTML=`<strong>${summary.anomalyCount?formatNumber(summary.anomalyCount)+' point(s) d’attention':'Aucun écart automatique détecté'}.</strong> Différence brute entre références et documents : ${summary.documentDelta>0?'+':''}${summary.documentDelta} ; ${summary.fullCoverage?'rapprochement complet'+(summary.groupedDocuments?' sous réserve de confirmer '+summary.groupedDocuments+' regroupement(s)':''):'rapprochement incomplet'}. ${summary.groupedDocuments} regroupement(s) à confirmer. ${summary.matchedExpectedCount}/${summary.expectedCount} références et ${summary.matchedStateCount}/${summary.integratedCount} documents rapprochés. Écart de pages : ${summary.pageDelta>0?'+':''}${summary.pageDelta}. Le calendrier présente ${summary.regularityBreakCount} rupture(s) de régularité${summary.checkTomaison?` et ${summary.tomaisonIssueCount} tomaison(s) sont à vérifier`:``}.${escapeHtml(ambiguity)}`;
+    $('summaryNote').innerHTML=
+      '<strong>'+formatNumber(summary.anomalyCount)+' point(s) d’attention à examiner</strong>'+
+      '<p><strong>Exhaustivité.</strong> '+formatNumber(summary.matchedExpectedCount)+'/'+formatNumber(summary.expectedCount)+
+      ' références livrées et '+formatNumber(summary.matchedStateCount)+'/'+formatNumber(summary.integratedCount)+
+      ' documents Gallica rapprochés : '+escapeHtml(strictDescription)+'. La différence brute de '+
+      (summary.documentDelta>0?'+':'')+formatNumber(summary.documentDelta)+
+      ' document(s) ne suffit pas à caractériser une erreur.</p>'+
+      '<p><strong>Pagination.</strong> '+formatNumber(summary.expectedPages)+' pages attendues, '+
+      formatNumber(summary.validPages)+' pages valides ('+(summary.pageDelta>0?'+':'')+
+      formatNumber(summary.pageDelta)+') ; '+summary.pageMismatchCount+' écart(s) par fascicule'+
+      (summary.compensationCount?', dont '+summary.compensationCount+' compensation(s) possibles à contrôler':'')+'.</p>'+
+      absentDetails+
+      '<p><strong>Autres contrôles.</strong> '+summary.regularityBreakCount+' rupture(s) de régularité'+
+      (summary.checkTomaison?' ; '+summary.tomaisonIssueCount+' anomalie(s) de tomaison à vérifier'+
+        (summary.tomaisonPartialCount?' ('+summary.tomaisonPartialCount+' mentions partielles non fautives)':'')
+        :' ; contrôle facultatif de tomaison non réalisé')+'.</p>'+escapeHtml(ambiguity);
     $('titleSummary').innerHTML='<h3>Synthèse par titre ou cote</h3><div class="table-wrap"><table><thead><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Attendus</th><th>Gallica</th><th>Pages attendues</th><th>Pages valides</th><th>Dates non retrouvées</th><th>Dates Gallica absentes</th><th>Écarts de pages</th><th>Ruptures du calendrier</th><th>Tomaisons à vérifier</th><th>Statut</th></tr></thead><tbody>'+
       result.titleSummaries.map(item=>`<tr><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(item.periodicity)}<br><span class="small">${item.typicalDays===null?'Intervalle insuffisant':`Intervalle type : ${item.typicalDays} jour(s)`} — confiance ${escapeHtml(item.periodicityConfidence.toLowerCase())}</span></td><td class="num">${item.expectedCount}</td><td class="num">${item.integratedCount}</td><td class="num">${item.expectedPages}</td><td class="num">${item.validPages}</td><td class="num">${item.missing}</td><td class="num">${item.blankDates}</td><td class="num">${item.pageMismatches}</td><td class="num">${item.regularityBreaks}</td><td class="num">${item.tomaisonIssues}</td><td><span class="badge ${item.anomalies?'ALERTE':'OK'}">${item.anomalies?'À vérifier':'Conforme'}</span></td></tr>`).join('')+
       '</tbody></table></div>';
     $('report').className='report';
     $('report').innerHTML=`<p><strong>Périmètre.</strong> ${formatNumber(summary.expectedCount)} fascicule(s) du récolement ont été comparés à ${formatNumber(summary.integratedCount)} ligne(s) de l’état Gallica${summary.excludedByDecision?`, après exclusion de ${formatNumber(summary.excludedByDecision)} ligne(s) dont la décision n’est pas « Admission partielle »`:''}.</p>
       <p><strong>Exhaustivité.</strong> La différence brute est de ${summary.documentDelta>0?'+':''}${summary.documentDelta} entre les références et les documents Gallica. ${summary.fullCoverage?'Toutes les références et tous les documents ont été rapprochés'+(summary.groupedDocuments?', sous réserve de confirmer les regroupements documentaires':''):'Le rapprochement n’est pas complet : '+summary.unmatchedReferences+' référence(s) et '+summary.unmatchedDocuments+' document(s) restent sans correspondance stricte'}. ${summary.groupedDocuments} regroupement(s) documentaire(s) à confirmer et ${summary.rangeDateOffsets} décalage(s) de début de plage. ${summary.matchedExpectedCount} références et ${summary.matchedStateCount} documents sont rapprochés. Le rapprochement par cote et plage de dates identifie ${summary.missingCount} date(s) attendue(s) sans correspondance et ${summary.unexpectedCount} ligne(s) Gallica datée(s) absente(s) du récolement.</p>
+      <p><strong>Absences déclarées au récolement.</strong> ${summary.absentDeclaredCount} déclaration(s), dont ${summary.absentPresentCount} contredite(s) par un document Gallica, ${summary.absentNotFoundCount} non retrouvée(s) et ${summary.absentAmbiguousCount} ambiguë(s). Les absences déclarées ne sont pas assimilées à des références livrées.</p>
+      <p><strong>Compensations de pages possibles.</strong> ${summary.compensationCount} association(s) entre déficit de pages sur un fascicule et document du fascicule suivant déclaré absent. Ce rapprochement ne modifie aucun total ni aucune demande de réfection.</p>
       <p><strong>Correspondances probables.</strong> ${summary.candidateCount} suggestion(s) de proximité, dont ${candidateStats(result).confirmed} confirmée(s) et ${candidateStats(result).rejected} écartée(s) par le contrôleur. ${summary.systematicShiftCount} séquence(s) de décalage identique ; ces propositions ne remplacent pas le contrôle visuel.</p>
       <p><strong>Dates et régularité.</strong> ${summary.blankStateDates} ligne(s) Gallica ne comportent pas de date exploitable et ${summary.duplicateDates} date(s) regroupent plusieurs fascicules. La périodicité probable a été déterminée pour ${summary.periodicityDeterminedCount} titre(s) à partir du récolement ; ${summary.regularityBreakCount} rupture(s) du calendrier Gallica regroupent ${summary.missingCount} fascicule(s) attendu(s) non retrouvé(s). Ces cas nécessitent une revue manuelle du calendrier.</p>
       <p><strong>Tomaison.</strong> ${summary.checkTomaison?`Le contrôle automatique relève ${summary.tomaisonIssueCount} tomaison(s) absente(s), mal structurée(s) ou incohérente(s), dont ${summary.tomaisonStructureCount} avec défaut de structure (${summary.blankTomaisonCount} valeur(s) vide(s)) et ${summary.tomaisonChronologyCount} avec incohérence chronologique. ${summary.tomaisonPartialCount} tomaison(s) limitées à la mention du numéro sont classées comme informations partielles et ne sont pas considérées comme des erreurs en elles-mêmes. L’année, l’édition éventuelle et le numéro sont extraits automatiquement ; leur concordance avec les mentions imprimées reste à confirmer sur l’échantillon.`:`Contrôle optionnel non réalisé.`}</p>
@@ -1457,6 +1590,7 @@
     return '<p><strong>Correspondances probables.</strong> '+result.candidates.length+' couple(s) proposés (dates à ±7 jours, pages concordantes, appariement voisin non ambigu) ; '+stats.pending+' à vérifier, '+stats.confirmed+' confirmé(s), '+stats.rejected+' écarté(s). Ces hypothèses ne changent pas les comptes de rapprochements stricts.</p>'+
       (patterns?'<p><strong>Décalages répétés.</strong> '+escapeHtml(patterns)+'. Une série homogène peut évoquer une pratique de datation différente, à confronter aux originaux.</p>':'')+
       '<p><strong>Pagination.</strong> '+summary.pageMismatchCount+' écart(s) sur documents rapprochés, pour un écart global de '+summary.pageDelta+' page(s). Un total proche ne démontre pas à lui seul la conformité individuelle.</p>'+
+      '<p><strong>Récolement et Gallica.</strong> '+summary.absentPresentCount+' document(s) déclaré(s) absent(s) au récolement sont présents dans Gallica ; '+summary.absentNotFoundCount+' déclaration(s) d’absence ne sont pas contredites. '+summary.compensationCount+' répartition(s) de pages potentiellement compensées doivent être examinées sur les originaux.</p>'+
       '<p><strong>Réfections.</strong> '+repair+' anomalie(s) explicitement sélectionnée(s) par le contrôleur. Aucune suggestion de date ne crée automatiquement une demande de réfection.</p>'+
       '<p><strong>Conclusion générale.</strong> '+(summary.anomalyCount||summary.missingCount||summary.unexpectedCount||summary.pageMismatchCount||summary.metadataIssues||summary.tomaisonIssueCount||summary.groupedDocuments||summary.rangeDateOffsets||result.candidates.length
         ?'Le contrôle appelle des vérifications documentaires avant toute décision définitive de conformité ou de réfection. '
@@ -1552,8 +1686,23 @@
     const tomaisonRows=sortedTomaisonChecks.map(check=>`<tr><td>${escapeHtml(check.item.title)}</td><td>${escapeHtml(check.item.cote)}</td><td>${escapeHtml(formatDateKey(check.item.dateKey))}</td><td>${escapeHtml(check.raw)}</td><td>${escapeHtml(check.year)}</td><td>${escapeHtml(check.edition||'—')}</td><td>${escapeHtml(check.number)}</td><td>${check.issues.length?'À vérifier':check.information.length?'Information partielle':'Conforme'}</td><td>${escapeHtml([...check.issues,...check.information].join(' '))}</td></tr>`).join('');
     const sampleRows=sample.map(item=>`<tr><td>${item.sampleNumber}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateKey))}</td><td>${escapeHtml(item.tomaison)}</td><td>${escapeHtml(item.id)}</td><td>${item.url?`<a href="${escapeHtml(item.url)}">${escapeHtml(item.url)}</a>`:''}</td><td>${escapeHtml(item.result)}</td><td>${escapeHtml(item.comment)}</td></tr>`).join('');
     const candidateRows=result.candidates.map(p=>`<tr><td>${escapeHtml(p.providerRef)}</td><td>${escapeHtml(formatDateKey(p.dateExpected))}</td><td>${escapeHtml(p.idGallica)}</td><td>${escapeHtml(formatDateKey(p.dateGallica))}</td><td>${p.delta}</td><td>${p.pages}</td><td>${escapeHtml(candidateStatus(p))}</td></tr>`).join('');
+    const absenceRows=(result.absenceLinks||[]).map(link=>
+      `<tr><td>${escapeHtml(formatDateKey(link.expected.dateKey))}</td><td>${escapeHtml(link.status)}</td><td>${escapeHtml(link.state?.id||'—')}</td><td>${link.state?.validPages??'—'}</td><td>${escapeHtml(link.compensation||'À confronter au récolement et à l’original.')}</td></tr>`).join('');
+    const compensationRows=(result.compensationCases||[]).map(pair=>
+      `<tr><td>${escapeHtml(formatDateKey(pair.expected.dateKey))}</td><td>${pair.expected.pages} / ${pair.state.validPages}</td><td>${escapeHtml(formatDateKey(pair.absent.dateKey))}</td><td>${escapeHtml(pair.absentState.id)}</td><td>${pair.absentState.validPages}</td><td>${pair.gap}</td></tr>`).join('');
     const conclusion=generalConclusionHtml(result);
-    return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>GALLICASOFT — Rapport</title><style>body{font-family:Arial;margin:24px;color:#183328}h1,h2{color:#064426}table{width:100%;border-collapse:collapse;font-size:11px;margin:14px 0 24px}th{background:#0a6b3b;color:white;text-align:left}th,td{border:1px solid #b8d8c5;padding:6px;vertical-align:top}tr:nth-child(even){background:#f1f8f4}.small{color:#516f61;font-size:12px}</style></head><body><h1>GALLICASOFT</h1><h2>Rapport de contrôle de l’intégration dans Gallica</h2><p class="small">Généré le ${escapeHtml(generated)}.</p><p>${result.summary.expectedCount} fascicules attendus ; ${result.summary.integratedCount} lignes Gallica ; différence brute ${result.summary.documentDelta} ; rapprochement ${result.summary.fullCoverage?'complet':'incomplet'}${result.summary.groupedDocuments?' ('+result.summary.groupedDocuments+' regroupement(s) à confirmer)':''}. ${result.summary.expectedPages} pages attendues ; ${result.summary.validPages} pages valides ; écart ${result.summary.pageDelta}. ${result.summary.regularityBreakCount} rupture(s) de régularité du calendrier ; ${result.summary.checkTomaison?result.summary.tomaisonIssueCount+" tomaison(s) à vérifier.":"Contrôle des tomaisons non demandé."}</p><h2>Régularité des parutions</h2><table><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Intervalle type (jours)</th><th>Confiance</th><th>Fascicules manquants</th><th>Ruptures</th><th>Détail</th></tr>${regularityRows}</table><h2>Tomaisons</h2><p>${result.summary.checkTomaison?"La structure et la cohérence chronologique sont contrôlées automatiquement. La concordance avec les mentions imprimées reste manuelle.":"Contrôle optionnel non demandé."}</p><table><tr><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison Gallica</th><th>Année</th><th>Édition</th><th>Numéro</th><th>Statut</th><th>Constat</th></tr>${tomaisonRows}</table><h2>Points d’attention détaillés</h2><table><tr><th>N°</th><th>Niveau</th><th>Nature</th><th>Titre</th><th>Cote</th><th>Date</th><th>Pages attendu / Gallica</th><th>Référence ou ID</th><th>Constat</th></tr>${rows}</table><h2>Contrôle manuel sur échantillon</h2><table><tr><th>N°</th><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison</th><th>ID DOC NUM</th><th>URL</th><th>Résultat</th><th>Commentaire</th></tr>${sampleRows}</table><h2>Correspondances probables à confirmer</h2><p>Propositions sans correction automatique ; statuts issus du contrôle métier.</p><table><tr><th>Référence prestataire</th><th>Date récolement</th><th>ID Gallica</th><th>Date Gallica</th><th>Écart jours</th><th>Pages concordantes</th><th>Qualification</th></tr>${candidateRows}</table><h2>Conclusion générale et suites à donner</h2>${conclusion}</body></html>`;
+    return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>GALLICASOFT — Rapport</title><style>body{font-family:Arial;margin:24px;color:#183328}h1,h2{color:#064426}table{width:100%;border-collapse:collapse;font-size:11px;margin:14px 0 24px}th{background:#0a6b3b;color:white;text-align:left}th,td{border:1px solid #b8d8c5;padding:6px;vertical-align:top}tr:nth-child(even){background:#f1f8f4}.small{color:#516f61;font-size:12px}</style></head><body><h1>GALLICASOFT</h1><h2>Rapport de contrôle de l’intégration dans Gallica</h2><p class="small">Généré le ${escapeHtml(generated)}.</p><p>${result.summary.expectedCount} fascicules attendus ; ${result.summary.integratedCount} lignes Gallica ; différence brute ${result.summary.documentDelta} ; rapprochement ${result.summary.fullCoverage?'complet':'incomplet'}${result.summary.groupedDocuments?' ('+result.summary.groupedDocuments+' regroupement(s) à confirmer)':''}. ${result.summary.expectedPages} pages attendues ; ${result.summary.validPages} pages valides ; écart ${result.summary.pageDelta}. ${result.summary.regularityBreakCount} rupture(s) de régularité du calendrier ; ${result.summary.checkTomaison?result.summary.tomaisonIssueCount+" tomaison(s) à vérifier.":"Contrôle des tomaisons non demandé."}</p>
+    <h2>Lecture synthétique des résultats</h2>
+    <p><strong>Rapprochement documentaire.</strong> ${result.summary.matchedExpectedCount}/${result.summary.expectedCount} références livrées et ${result.summary.matchedStateCount}/${result.summary.integratedCount} documents Gallica rapprochés. ${result.summary.unmatchedDocuments} document(s) restent sans rapprochement strict, dont ${result.summary.absentPresentCount} font l'objet d'une déclaration « Document absent » au récolement. Le différentiel brut (${result.summary.documentDelta>0?'+':''}${result.summary.documentDelta}) ne prouve pas une intégration défectueuse.</p>
+    <p><strong>Pages.</strong> ${result.summary.expectedPages} attendues et ${result.summary.validPages} valides (${result.summary.pageDelta>0?'+':''}${result.summary.pageDelta}). ${result.summary.pageMismatchCount} écart(s) individuels, dont ${result.summary.compensationCount} compensation(s) possibles, sans compensation automatique.</p>
+    <p><strong>Autres contrôles.</strong> ${result.summary.regularityBreakCount} rupture(s) de calendrier ; ${result.summary.checkTomaison?result.summary.tomaisonIssueCount+' alerte(s) de tomaison et '+result.summary.tomaisonPartialCount+' mention(s) partielles non fautives':'tomaison non contrôlée'}.</p>
+    <h2>Documents déclarés absents au récolement</h2>
+    <p>${result.summary.absentDeclaredCount} déclaration(s) : ${result.summary.absentPresentCount} document(s) trouvé(s) dans Gallica ; ${result.summary.absentNotFoundCount} non retrouvé(s) ; ${result.summary.absentAmbiguousCount} cas ambigu(s). La qualification doit être confirmée sur les originaux.</p>
+    <table><tr><th>Date du récolement</th><th>Constat</th><th>ID Gallica</th><th>Pages Gallica</th><th>Observation</th></tr>${absenceRows}</table>
+    <h2>Compensations de pages possibles</h2>
+    <p>Les rapprochements suivants sont des hypothèses de ventilation des pages et ne modifient aucun bilan.</p>
+    <table><tr><th>Fascicule déficitaire</th><th>Pages attendues / Gallica</th><th>Fascicule déclaré absent</th><th>ID Gallica supplémentaire</th><th>Pages supplémentaires</th><th>Écart jours</th></tr>${compensationRows}</table>
+    <h2>Régularité des parutions</h2><table><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Intervalle type (jours)</th><th>Confiance</th><th>Fascicules manquants</th><th>Ruptures</th><th>Détail</th></tr>${regularityRows}</table><h2>Tomaisons</h2><p>${result.summary.checkTomaison?"La structure et la cohérence chronologique sont contrôlées automatiquement. La concordance avec les mentions imprimées reste manuelle.":"Contrôle optionnel non demandé."}</p><table><tr><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison Gallica</th><th>Année</th><th>Édition</th><th>Numéro</th><th>Statut</th><th>Constat</th></tr>${tomaisonRows}</table><h2>Points d’attention détaillés</h2><table><tr><th>N°</th><th>Niveau</th><th>Nature</th><th>Titre</th><th>Cote</th><th>Date</th><th>Pages attendu / Gallica</th><th>Référence ou ID</th><th>Constat</th></tr>${rows}</table><h2>Contrôle manuel sur échantillon</h2><table><tr><th>N°</th><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison</th><th>ID DOC NUM</th><th>URL</th><th>Résultat</th><th>Commentaire</th></tr>${sampleRows}</table><h2>Correspondances probables à confirmer</h2><p>Propositions sans correction automatique ; statuts issus du contrôle métier.</p><table><tr><th>Référence prestataire</th><th>Date récolement</th><th>ID Gallica</th><th>Date Gallica</th><th>Écart jours</th><th>Pages concordantes</th><th>Qualification</th></tr>${candidateRows}</table><h2>Conclusion générale et suites à donner</h2>${conclusion}</body></html>`;
   }
 
   function xmlEscape(value){
@@ -1639,6 +1788,11 @@
        ['Correspondances écartées par le contrôleur',candidateStats(result).rejected],
       ['Lignes Gallica sans date exploitable',summary.blankStateDates],
       ['Écarts certains de pages',summary.pageMismatchCount],
+      ['Documents déclarés absents au récolement',summary.absentDeclaredCount],
+      ['Déclarés absents mais présents dans Gallica',summary.absentPresentCount],
+      ['Déclarés absents et non retrouvés',summary.absentNotFoundCount],
+      ['Déclarations d’absence ambiguës',summary.absentAmbiguousCount],
+      ['Compensations possibles de pagination',summary.compensationCount],
       ['Ruptures de régularité du calendrier',summary.regularityBreakCount],
       ['Tomaisons à vérifier',summary.tomaisonIssueCount],
        ['Tomaisons partielles non fautives',summary.tomaisonPartialCount],
@@ -1672,13 +1826,27 @@
       p.delta,p.pages,p.pages,p.url,candidateStatus(p),
       result.systematicShifts.some(group=>group.ids.includes(p.id))?'Oui':'Non'
     ])];
+    const absenceHeaders=['Titre','Cote','Ligne récolement','Date déclarée absente','Statut du croisement','ID DOC NUM','Date Gallica','Pages Gallica','URL Gallica','Compensation possible','Vérification métier'];
+    const absenceRows=[absenceHeaders,...(result.absenceLinks||[]).map(link=>[
+      link.title,link.cote,link.expected.line,formatDateKey(link.expected.dateKey),link.status,
+      link.state?.id||'',formatDateKey(link.state?.dateKey),link.state?.validPages??'',link.state?.url||'',
+      link.compensation||'', ''
+    ])];
+    const compensationHeaders=['Titre','Cote','Fascicule déficitaire','Référence prestataire','Pages attendues','Pages Gallica','Fascicule déclaré absent','ID DOC NUM supplémentaire','Pages Gallica supplémentaires','Écart entre dates (jours)','Qualification'];
+    const compensationRows=[compensationHeaders,...(result.compensationCases||[]).map(pair=>[
+      pair.title,pair.cote,formatDateKey(pair.expected.dateKey),pair.expected.reference,
+      pair.expected.pages,pair.state.validPages,formatDateKey(pair.absent.dateKey),
+      pair.absentState.id,pair.absentState.validPages,pair.gap,'Hypothèse à vérifier sur les exemplaires'
+    ])];
     const sampleHeaders=['N°','Titre','Cote','Date','Tomaison','ID DOC NUM','URL Gallica','Origine de la collection','ARK du titre','Résultat manuel','Commentaire'];
     const sampleRows=[sampleHeaders,...sample.map(item=>[
       item.sampleNumber,item.title,item.cote,formatDateKey(item.dateKey),item.tomaison,item.id,item.url,item.origin,item.sourceArk,item.result,item.comment
     ])];
     const instructionRows=[
       ['Point de contrôle','Consigne'],
-      ['Exhaustivité','Comparer le nombre total de fascicules du récolement et de l’état Gallica, puis examiner chaque date attendue non retrouvée.'],
+      ['Exhaustivité','Comparer les rapprochements stricts par date/plage. Le nombre brut de documents peut diverger à cause des regroupements, sans prouver une lacune.'],
+      ['Absences déclarées','Les lignes « Document absent » sont conservées comme déclarations documentaires, sans les ajouter aux références effectivement livrées. Si Gallica contient le fascicule, vérifier pourquoi les sources se contredisent.'],
+      ['Compensations possibles','Un déficit de pages sur un fascicule et un document du suivant déclaré absent peuvent évoquer une mauvaise ventilation de pages ; ne pas corriger les totaux ni les réfections automatiquement.'],
       ['Dates Gallica absentes','Une ligne Gallica sans date ne peut pas être appariée automatiquement. La rechercher par ID, URL, tomaison et consultation du calendrier.'],
       ['Dates multiples','Plusieurs fascicules peuvent être attendus le même jour. Vérifier chaque exemplaire et ne pas conclure à un doublon sans contrôle visuel.'],
       ['Pages','Comparer le nombre de fichiers/pages produits avec le nombre de pages valides dans Gallica.'],
@@ -1705,6 +1873,8 @@
       ...(summary.checkTomaison?[{name:'Tomaisons',xml:worksheetXml(tomaisonRows,[30,16,16,34,16,18,16,16,75,16,42,12],{headerRows:[1],filterRef:`A1:L${tomaisonRows.length}`,freezeRows:1})}]:[]),
       {name:'Anomalies',xml:worksheetXml(anomalyRows,[8,12,34,28,16,16,16,15,18,42,16,42,14,12,70,42],{headerRows:[1],filterRef:`A1:P${anomalyRows.length}`,freezeRows:1})},
       {name:'Correspondances_probables',xml:worksheetXml(candidateRows,[16,38,38,18,19,18,17,17,17,43,29,18],{headerRows:[1],filterRef:'A1:L'+Math.max(1,candidateRows.length),freezeRows:1})},
+      {name:'Absences_declarees',xml:worksheetXml(absenceRows,[36,16,19,22,33,23,22,20,45,95,34],{headerRows:[1],filterRef:'A1:K'+Math.max(1,absenceRows.length),freezeRows:1})},
+      {name:'Compensations_pages',xml:worksheetXml(compensationRows,[36,16,22,45,18,18,23,24,24,22,45],{headerRows:[1],filterRef:'A1:K'+Math.max(1,compensationRows.length),freezeRows:1})},
       {name:'Echantillon_manuel',xml:worksheetXml(sampleRows,[8,30,16,16,28,16,42,32,32,18,45],{headerRows:[1],filterRef:`A1:K${sampleRows.length}`,freezeRows:1,validation:{range:`J2:J${Math.max(2,sampleRows.length)}`,formula:"'Listes'!$A$1:$A$4"}})},
       {name:'Consignes',xml:worksheetXml(instructionRows,[30,100],{headerRows:[1],freezeRows:1})},
       {name:'Listes',xml:worksheetXml(listRows,[22],{headerRows:[],freezeRows:0})}
