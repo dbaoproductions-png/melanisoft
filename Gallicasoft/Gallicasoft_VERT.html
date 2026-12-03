@@ -271,6 +271,9 @@
         <div id="targetedChecks" class="review-list empty">Aucun point à examiner.</div>
       </details>
       <p class="small">Une fiche « Non commencée » n’a pas été vérifiée sur l’original. Les codes proposés proviennent de l’extrait du guide de 2023 ; ils peuvent être complétés par un autre code BnF.</p>
+      <div class="actions">
+        <button id="exportAttentionExcel" class="secondary" disabled>Exporter cette liste et son suivi (Excel .xlsx)</button>
+      </div>
     </section>
 
     <section id="manuel">
@@ -2315,7 +2318,7 @@
     const end=new Uint8Array([...uint32(0x06054b50),...uint16(0),...uint16(0),...uint16(Object.keys(files).length),...uint16(Object.keys(files).length),...uint32(centralSize),...uint32(offset),...uint16(0)]);
     return concatenate([...locals,...centrals,end]);
   }
-  function buildResultsWorkbook(result,sample){
+  function buildResultsWorkbook(result,sample,exportScope='complete'){
     const summary=result.summary;
     const sampleProgress=countReviewProgress(sample,'sample');
     const targetedProgress=countReviewProgress(result.targetedReviews||[],'target');
@@ -2526,6 +2529,12 @@
       {name:'Consignes',xml:worksheetXml(instructionRows,[30,100],{headerRows:[1],freezeRows:1})},
       {name:'Listes',xml:worksheetXml(listRows,[22],{headerRows:[],freezeRows:0})}
     ];
+    if(exportScope==='attention'){
+      const preserved=new Set(['Points_et_suivi','Codes_erreur','Consignes','Listes']);
+      for(let index=sheets.length-1;index>=0;index--){
+        if(!preserved.has(sheets[index].name))sheets.splice(index,1);
+      }
+    }
     const created=new Date().toISOString();
     const files={
       '[Content_Types].xml':`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_,index)=>`<Override PartName="/xl/worksheets/sheet${index+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`,
@@ -2580,6 +2589,7 @@
       $('exportReport').disabled=false;
       $('exportGeneral').disabled=false;
       $('exportGeneralBottom').disabled=false;
+      $('exportAttentionExcel').disabled=false;
       $('regenerateSample').disabled=false;
       setProgress(100,'Contrôle terminé.');
       hideProgress();
@@ -2615,7 +2625,7 @@
     $('sampleProgress').textContent='Avancement : disponible après le tirage.';
     $('anomalyFilter').innerHTML='<option value="">Toutes les natures d’anomalie</option>';$('anomalyFilter').disabled=true;
     $('anomalySearch').value='';$('anomalySearch').disabled=true;
-    $('exportExcel').disabled=true;$('exportReport').disabled=true;$('exportGeneral').disabled=true;$('exportGeneralBottom').disabled=true;$('regenerateSample').disabled=true;
+    $('exportExcel').disabled=true;$('exportReport').disabled=true;$('exportGeneral').disabled=true;$('exportGeneralBottom').disabled=true;$('exportAttentionExcel').disabled=true;$('regenerateSample').disabled=true;
     updateAnalyzeAvailability();
   }
 
@@ -2679,6 +2689,11 @@
   });
   $('exportReport').addEventListener('click',()=>{
     if(appState.result)downloadBlob(reportHtml(appState.result,appState.manualSample),'Gallicasoft_rapport_controle.html','text/html;charset=utf-8');
+  });
+  $('exportAttentionExcel').addEventListener('click',()=>{
+    if(appState.result)downloadBlob(buildResultsWorkbook(appState.result,appState.manualSample,'attention'),
+      'Gallicasoft_points_et_suivi.xlsx',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   });
   $('exportExcel').addEventListener('click',()=>{
     if(appState.result)downloadBlob(buildResultsWorkbook(appState.result,appState.manualSample),'Gallicasoft_resultats_controle.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
