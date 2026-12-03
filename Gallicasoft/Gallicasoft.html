@@ -209,6 +209,7 @@
 
     <section id="attention">
       <h2>Liste consolidée des anomalies et points d’attention</h2>
+      <p class="small">Une anomalie signalée ne justifie pas automatiquement une réfection. Cochez uniquement celles qui ont été vérifiées et que vous souhaitez faire corriger par le prestataire.</p>
       <div class="filters">
         <select id="anomalyFilter" disabled><option value="">Toutes les natures</option></select>
         <input id="anomalySearch" type="search" placeholder="Rechercher une date, une cote, un titre, un ID ou un constat…" disabled>
@@ -255,7 +256,8 @@
     recoWorkbook:null,
     gallicaWorkbook:null,
     result:null,
-    manualSample:[]
+    manualSample:[],
+    repairSelections:new Set()
   };
   const DAY_MS=86400000;
 
@@ -1281,8 +1283,8 @@
       return;
     }
     $('anomalies').className='table-wrap';
-    $('anomalies').innerHTML='<table><thead><tr><th>N°</th><th>Niveau</th><th>Nature du problème</th><th>Titre / cote</th><th>Date</th><th>Pages</th><th>Référence ou ID</th><th>Constat consolidé</th></tr></thead><tbody>'+
-      rows.slice(0,5000).map(item=>`<tr><td>${item.number}</td><td><span class="badge ${item.level}">${item.level}</span></td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}<br><span class="small">${escapeHtml(item.cote)}</span></td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${item.pagesExpected!==''?escapeHtml(item.pagesExpected):'—'} / ${item.pagesGallica!==''?escapeHtml(item.pagesGallica):'—'}</td><td>${escapeHtml(item.providerRef||item.id||'')}${item.url?`<br><a class="url" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Ouvrir dans Gallica</a>`:''}</td><td>${escapeHtml(item.finding)}</td></tr>`).join('')+
+    $('anomalies').innerHTML='<table><thead><tr><th>N°</th><th>Niveau</th><th>Nature du problème</th><th>Titre / cote</th><th>Date</th><th>Pages</th><th>Référence ou ID</th><th>Constat consolidé</th><th>Réfection confirmée</th></tr></thead><tbody>'+
+      rows.slice(0,5000).map(item=>`<tr><td>${item.number}</td><td><span class="badge ${item.level}">${item.level}</span></td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}<br><span class="small">${escapeHtml(item.cote)}</span></td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${item.pagesExpected!==''?escapeHtml(item.pagesExpected):'—'} / ${item.pagesGallica!==''?escapeHtml(item.pagesGallica):'—'}</td><td>${escapeHtml(item.providerRef||item.id||'')}${item.url?`<br><a class="url" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Ouvrir dans Gallica</a>`:''}</td><td>${escapeHtml(item.finding)}</td><td><label class="check"><input class="repair-check" type="checkbox" data-number="${item.number}" ${appState.repairSelections.has(item.number)?'checked':''}> Réfection</label></td></tr>`).join('')+
       '</tbody></table>'+(rows.length>5000?'<p class="small">Affichage limité à 5 000 lignes. L’export Excel contient la liste complète.</p>':'');
   }
   function renderSample(){
@@ -1435,7 +1437,9 @@
       ['Date impossible','Une date impossible, par exemple le 31 février, doit être corrigée pour franchir la chaîne d’entrée.']
     ];
     const bilanRows=[['Domaine','Contrôle automatique','Statut','Nombre','Détail'],...result.controls.map(item=>[item.domain,item.name,item.status,item.count,item.detail])];
-     const repairRows=[['N° anomalie','Niveau','Nature','Titre','Cote','Date','Référence prestataire','ID DOC NUM','URL Gallica','Constat','Code erreur OLL','Observation'],['Aucune anomalie qualifiée automatiquement pour réfection : validation métier indispensable.']];
+     const repairItems=result.anomalies.filter(item=>appState.repairSelections.has(item.number));
+     const repairRows=[['N° anomalie','Niveau','Nature','Titre','Cote','Date','Référence prestataire','ID DOC NUM','URL Gallica','Constat','Code erreur OLL','Observation'],...repairItems.map(item=>[item.number,item.level,item.nature,item.title,item.cote,formatDateKey(item.dateExpected||item.dateGallica),item.providerRef,item.id,item.url,item.finding,'',''])];
+     if(!repairItems.length)repairRows.push(['Aucune anomalie confirmée pour réfection.']);
      const listRows=[['Non vérifié'],['Conforme'],['À corriger'],['Correction BnF']];
     const summaryHeaderRow=summaryRows.findIndex(row=>row[0]==='Titre')+1;
     const sheets=[
@@ -1475,6 +1479,7 @@
       setProgress(65,`${gallica.entries.length} lignes Gallica reconnues…`);
       await new Promise(resolve=>setTimeout(resolve,0));
       appState.result=compareData(reco,gallica,{checkTomaison:$('checkTomaison').checked});
+       appState.repairSelections=new Set();
       const size=Math.max(1,Math.min(100,Number($('sampleSize').value)||10));
       appState.manualSample=createManualSample(appState.result.integrated,size);
       setProgress(90,'Construction du rapport et de l’échantillon…');
@@ -1493,7 +1498,7 @@
     }
   }
   function resetApplication(){
-    appState.recoWorkbook=null;appState.gallicaWorkbook=null;appState.result=null;appState.manualSample=[];
+    appState.recoWorkbook=null;appState.gallicaWorkbook=null;appState.result=null;appState.manualSample=[];appState.repairSelections=new Set();
     ['recoFile','gallicaFile'].forEach(id=>$(id).value='');
     ['recoSheet','gallicaSheet'].forEach(id=>{$(id).innerHTML='<option>Aucun fichier chargé</option>';$(id).disabled=true});
     $('recoStatus').className='status-line';$('recoStatus').textContent='En attente du récolement.';
@@ -1522,7 +1527,13 @@
   $('reset').addEventListener('click',resetApplication);
   $('anomalyFilter').addEventListener('change',renderAnomalies);
   $('anomalySearch').addEventListener('input',renderAnomalies);
-  $('regenerateSample').addEventListener('click',()=>{
+  $('anomalies').addEventListener('change',event=>{
+     if(!event.target.matches('.repair-check'))return;
+     const number=Number(event.target.dataset.number);
+     if(event.target.checked)appState.repairSelections.add(number);
+     else appState.repairSelections.delete(number);
+   });
+   $('regenerateSample').addEventListener('click',()=>{
     if(!appState.result)return;
     const size=Math.max(1,Math.min(100,Number($('sampleSize').value)||10));
     appState.manualSample=createManualSample(appState.result.integrated,size);
