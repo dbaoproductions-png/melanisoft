@@ -1888,6 +1888,11 @@
       codeConfirmation:'Non — à confirmer'
     };
   }
+  function displayQualifiedCode(item){
+    const code=displayErrorCode(item);
+    if(!code)return '';
+    return code+(item.codeConfirmation==='Oui — code confirmé'?' (confirmé manuellement)':' (NON CONFIRMÉ)');
+  }
   function shownCodeState(item){
     return item?.errorCode?item.codeConfirmation==='Oui — code confirmé'?'Code confirmé manuellement':'Code proposé ou choisi — NON CONFIRMÉ':
       'Aucun code sélectionné';
@@ -2282,11 +2287,11 @@
     const actions=[
       ...sample.filter(it=>['À corriger','Correction BnF','À approfondir'].includes(it.result))
         .map(it=>({circuit:'Échantillon',number:it.sampleNumber,reference:it.reference,id:it.id,
-          finding:'Contrôle du fascicule tiré au sort',result:it.result,code:displayErrorCode(it),
+          finding:'Contrôle du fascicule tiré au sort',result:it.result,code:displayQualifiedCode(it),
           images:it.imageNumbers,comment:it.comment,shared:it.sharedObservation?.text||''})),
       ...target.filter(it=>['À corriger','Correction BnF','À approfondir'].includes(it.result))
         .map(it=>({circuit:'Anomalies ciblées',number:it.number,reference:it.providerRef,id:it.id,
-          finding:it.finding||it.nature,result:it.result,code:displayErrorCode(it),
+          finding:it.finding||it.nature,result:it.result,code:displayQualifiedCode(it),
           images:it.imageNumbers,comment:it.comment,shared:it.sharedObservation?.text||''}))
     ];
     const manualCounts=REVIEW_RESULTS.map(label=>({
@@ -2297,8 +2302,8 @@
       .sort((a,b)=>b.count-a.count||a.nature.localeCompare(b.nature,'fr'));
     const codeCounts=[];
     for(const entry of [...ERROR_CODES.map(item=>item.code),'AUTRE']){
-      const inSample=sample.filter(it=>it.errorCode===entry).length;
-      const inTarget=target.filter(it=>it.errorCode===entry).length;
+      const inSample=sample.filter(it=>it.errorCode===entry&&it.codeConfirmation==='Oui — code confirmé').length;
+      const inTarget=target.filter(it=>it.errorCode===entry&&it.codeConfirmation==='Oui — code confirmé').length;
       if(inSample||inTarget)codeCounts.push({code:entry,
         label:entry==='AUTRE'?'Code hors liste':ERROR_CODE_BY_ID.get(entry)?.label||'',
         inSample,inTarget});
@@ -2339,12 +2344,12 @@
     const actions=info.actions.map(t=>tr([t.circuit,t.number,t.reference,t.id,t.finding,t.result,t.code,t.images,t.comment,t.shared])).join('');
     const targets=(result.targetedReviews||[]).map(t=>tr([
       t.number,t.nature,formatDateKey(t.dateExpected||t.dateGallica),t.providerRef,t.id,
-      t.finding,reviewStage(t,'target'),t.result,displayErrorCode(t),errorCodeMeaning(t.errorCode),
+      t.finding,reviewStage(t,'target'),t.result,displayQualifiedCode(t),errorCodeMeaning(t.errorCode),
       t.imageNumbers,t.comment,t.sharedObservation?.text||''
     ])).join('');
     const samples=sample.map(t=>tr([
       t.sampleNumber,t.reference,formatDateKey(t.dateKey),t.linkStatus,t.titleCheck,t.dateCheck,
-      t.tomaisonCheck,t.sourceCheck,reviewStage(t,'sample'),t.result,displayErrorCode(t),
+      t.tomaisonCheck,t.sourceCheck,reviewStage(t,'sample'),t.result,displayQualifiedCode(t),
       errorCodeMeaning(t.errorCode),t.imageNumbers,t.comment,t.sharedObservation?.text||''
     ])).join('');
     const css='<style>body{font-family:Arial,sans-serif;margin:26px auto;max-width:1180px;padding:0 16px;color:#213b2d}h1,h2{color:#064426}h2{border-top:1px solid #b8d8c5;padding-top:16px;margin-top:27px}table{width:100%;border-collapse:collapse;font-size:12px;margin:12px 0 24px}th,td{border:1px solid #b8d8c5;padding:7px;vertical-align:top}th{background:#0a6b3b;color:white;text-align:left}tr:nth-child(even){background:#f1f8f4}.meta{color:#547161;font-size:13px}.notice{border-left:4px solid #0a6b3b;padding:12px;background:#f1f8f4}.warning{border-left:4px solid #a56500;padding:12px;background:#fff8e6}@media print{body{max-width:none}tr{break-inside:avoid}table{font-size:10px}}</style>';
@@ -2402,8 +2407,8 @@
       '<h2>Tomaisons — contrôle non effectué</h2><p>Le contrôle facultatif des tomaisons a été désactivé lors de cette analyse. Aucune anomalie de tomaison n’a été recherchée et aucune conclusion ne peut en être tirée. Pour effectuer ce contrôle, cochez l’option dans les paramètres et relancez la comparaison.</p>':
       `<h2>Tomaisons : uniquement les points à vérifier</h2><p>${tomaisonIssues.length} tomaison(s) présentant au moins une anomalie automatique sur ${sortedTomaisonChecks.length} documents examinés. Les ${sortedTomaisonChecks.length-tomaisonIssues.length} autres ne présentent aucune anomalie détectée par les règles du logiciel : cela <strong>ne signifie pas</strong> que leurs mentions ont été vérifiées sur les originaux. La liste intégrale demeure dans l’onglet « Tomaisons » du tableur Excel.</p><table><tr><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison Gallica</th><th>Année</th><th>Édition</th><th>Numéro</th><th>Statut</th><th>Constat</th></tr>${tomaisonRows}</table>`;
 
-    const sampleRows=sample.map(item=>`<tr><td>${item.sampleNumber}</td><td>${escapeHtml(item.reference)}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateKey))}</td><td>${escapeHtml(item.pagesExpected)}</td><td>${escapeHtml(item.linkStatus)}</td><td>${escapeHtml(item.tomaison)}</td><td>${escapeHtml(item.id)}</td><td>${escapeHtml(item.url)}</td><td>${escapeHtml(item.titleCheck)}</td><td>${escapeHtml(item.dateCheck)}</td><td>${escapeHtml(item.tomaisonCheck)}</td><td>${escapeHtml(item.sourceCheck)}</td><td>${escapeHtml(item.result)}</td><td>${escapeHtml(item.imageNumbers)}</td><td>${escapeHtml(displayErrorCode(item))}</td><td>${escapeHtml(errorCodeMeaning(item.errorCode))}</td><td>${escapeHtml(item.issueOrigin)}</td><td>${escapeHtml(item.comment)}</td><td>${escapeHtml(reviewStage(item,'sample'))}</td><td>${escapeHtml((item.relatedTargetIndexes||[]).map(index=>result.targetedReviews[index].number).join(', '))}</td><td>${escapeHtml(item.sharedObservation?.text||'')}</td></tr>`).join('');
-    const targetRows=(result.targetedReviews||[]).map(item=>`<tr><td>${item.number}</td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${escapeHtml(item.providerRef)}</td><td>${escapeHtml(item.id)}</td><td>${escapeHtml(item.finding)}</td><td>${escapeHtml(item.result)}</td><td>${escapeHtml(item.imageNumbers)}</td><td>${escapeHtml(displayErrorCode(item))}</td><td>${escapeHtml(errorCodeMeaning(item.errorCode))}</td><td>${escapeHtml(item.issueOrigin)}</td><td>${escapeHtml(item.comment)}</td><td>${escapeHtml(reviewStage(item,'target'))}</td><td>${escapeHtml((item.relatedSampleIndexes||[]).map(index=>sample[index].sampleNumber).join(', '))}</td><td>${escapeHtml(item.sharedObservation?.text||'')}</td></tr>`).join('');
+    const sampleRows=sample.map(item=>`<tr><td>${item.sampleNumber}</td><td>${escapeHtml(item.reference)}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateKey))}</td><td>${escapeHtml(item.pagesExpected)}</td><td>${escapeHtml(item.linkStatus)}</td><td>${escapeHtml(item.tomaison)}</td><td>${escapeHtml(item.id)}</td><td>${escapeHtml(item.url)}</td><td>${escapeHtml(item.titleCheck)}</td><td>${escapeHtml(item.dateCheck)}</td><td>${escapeHtml(item.tomaisonCheck)}</td><td>${escapeHtml(item.sourceCheck)}</td><td>${escapeHtml(item.result)}</td><td>${escapeHtml(item.imageNumbers)}</td><td>${escapeHtml(displayQualifiedCode(item))}</td><td>${escapeHtml(errorCodeMeaning(item.errorCode))}</td><td>${escapeHtml(item.issueOrigin)}</td><td>${escapeHtml(item.comment)}</td><td>${escapeHtml(reviewStage(item,'sample'))}</td><td>${escapeHtml((item.relatedTargetIndexes||[]).map(index=>result.targetedReviews[index].number).join(', '))}</td><td>${escapeHtml(item.sharedObservation?.text||'')}</td></tr>`).join('');
+    const targetRows=(result.targetedReviews||[]).map(item=>`<tr><td>${item.number}</td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${escapeHtml(item.providerRef)}</td><td>${escapeHtml(item.id)}</td><td>${escapeHtml(item.finding)}</td><td>${escapeHtml(item.result)}</td><td>${escapeHtml(item.imageNumbers)}</td><td>${escapeHtml(displayQualifiedCode(item))}</td><td>${escapeHtml(errorCodeMeaning(item.errorCode))}</td><td>${escapeHtml(item.issueOrigin)}</td><td>${escapeHtml(item.comment)}</td><td>${escapeHtml(reviewStage(item,'target'))}</td><td>${escapeHtml((item.relatedSampleIndexes||[]).map(index=>sample[index].sampleNumber).join(', '))}</td><td>${escapeHtml(item.sharedObservation?.text||'')}</td></tr>`).join('');
     return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>GALLICASOFT — Rapport</title><style>body{font-family:Arial;margin:24px;color:#183328}h1,h2{color:#064426}table{width:100%;border-collapse:collapse;font-size:11px;margin:14px 0 24px}th{background:#0a6b3b;color:white;text-align:left}th,td{border:1px solid #b8d8c5;padding:6px;vertical-align:top}tr:nth-child(even){background:#f1f8f4}.small{color:#516f61;font-size:12px}</style></head><body><h1>GALLICASOFT</h1><h2>Rapport de contrôle de l’intégration dans Gallica</h2><p class="small">Généré le ${escapeHtml(generated)}.</p>${qualityNarrative(result.summary).report}<h2>Avancement des vérifications visuelles</h2><p><strong>Échantillon aléatoire :</strong> ${sampleProgress.done} fiches terminées, ${sampleProgress.ongoing} en cours et ${sampleProgress.todo} non commencées (sur ${sampleProgress.total}). <strong>Anomalies ciblées :</strong> ${targetedProgress.done} terminées, ${targetedProgress.ongoing} en cours et ${targetedProgress.todo} non commencées (sur ${targetedProgress.total}).</p><p>Les deux circuits restent indépendants. ${result.reviewOverlap?.linkedSamples||0} ${result.reviewOverlap?.linkedSamples===1?'fascicule est également présent':'fascicules sont également présents'} dans les anomalies ciblées. « Terminé » signifie uniquement que les rubriques manuelles prévues ont été renseignées ; cela ne constitue ni une conformité ni une acceptation du lot.</p><h2>Échantillonnage manuel — guide 2023</h2><p>Niveau général II, NQA 1 %. Tirage depuis les références PDF du récolement (y compris les références sans correspondant Gallica). Identifiant reproductible : ${escapeHtml(result.sampleSeed||'—')} ; date du tirage : ${escapeHtml(result.sampleDrawnAt||'—')}. Le NQA ne correspond pas au pourcentage prélevé. Aucune décision automatique d’acceptation ou de rejet.</p><table><tr><th>Titre</th><th>Cote</th><th>Lot</th><th>Lettre-code</th><th>Taille guide</th><th>Taille tirée</th><th>Méthode</th></tr>${samplingRows}</table><h2>Correspondances probables à confirmer</h2><p>Propositions de même pagination, à sept jours maximum, isolées ou appartenant à des séries régulières ; elles ne sont pas considérées comme des rapprochements certains.</p><table><tr><th>Type</th><th>Série</th><th>Référence prestataire</th><th>Date du récolement</th><th>ID Gallica</th><th>Date Gallica</th><th>Décalage (jours)</th><th>Pages</th></tr>${nearbyRows}</table><h2>Régularité des parutions</h2><table><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Intervalle type (jours)</th><th>Confiance</th><th>Fascicules manquants</th><th>Ruptures</th><th>Détail</th></tr>${regularityRows}</table>${tomaisonSection}<h2>Points d’attention détaillés</h2><table><tr><th>N°</th><th>Statut</th><th>Point à examiner</th><th>Titre</th><th>Cote</th><th>Date</th><th>Pages attendu / Gallica</th><th>Référence ou ID</th><th>Constat</th></tr>${rows}</table><h2>Suivi manuel des anomalies ciblées (hors échantillon)</h2><table><tr><th>N°</th><th>Nature</th><th>Titre</th><th>Cote</th><th>Date</th><th>Référence</th><th>ID Gallica</th><th>Constat</th><th>Conclusion</th><th>Images</th><th>Code erreur</th><th>Signification du code</th><th>Origine</th><th>Commentaire</th><th>Avancement manuel</th><th>Fiche(s) d’échantillon liée(s)</th><th>Constat commun</th></tr>${targetRows}</table><h2>Contrôle manuel de l’échantillon aléatoire</h2><table><tr><th>N°</th><th>Référence PDF</th><th>Titre</th><th>Cote</th><th>Date récolement</th><th>Pages</th><th>Correspondance</th><th>Tomaison Gallica</th><th>ID DOC NUM</th><th>URL</th><th>Titre vérifié</th><th>Date vérifiée</th><th>Tomaison vérifiée</th><th>Source vérifiée</th><th>Conclusion</th><th>Images</th><th>Code erreur</th><th>Signification du code</th><th>Origine</th><th>Commentaire</th><th>Avancement manuel</th><th>Anomalies liées</th><th>Constat commun</th></tr>${sampleRows}</table></body></html>`;
   }
 
@@ -2893,7 +2898,7 @@
   globalThis.__GallicasoftTest={
     parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,
     gallicaSheetScore,chooseGallicaSheetForReco,wrongSourceDiagnostic,compareData,
-    suggestErrorCode,initErrorCodeSuggestion,shownCodeState,
+    suggestErrorCode,initErrorCodeSuggestion,shownCodeState,displayQualifiedCode,
     linkReviewCircuits,reviewStage,countReviewProgress,collectRefectionRequests,gallicaArk,consolidatedStats,consolidatedReportHtml,ERROR_CODES,errorCodeMeaning,displayErrorCode,
     detectSheetIndex,readWorkbookFile,buildResultsWorkbook,reportHtml,createManualSample,guideSamplingForLot,computeSamplingPlan,createGuideSample,renderAutomaticControls,
     reconcileGallicaPeriods,gallicaDateSpan,
