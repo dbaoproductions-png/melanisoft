@@ -20,8 +20,9 @@ assert.deepEqual(navigationLabels, [
   'Synthèse du contrôle',
   'Rapport de contrôle qualité',
   'Contrôles effectués automatiquement',
-  'Points d’attention détaillés',
+  'Liste consolidée des anomalies et points d’attention',
   'Contrôle manuel sur échantillon',
+  'Exporter les résultats',
 ]);
 assert.match(html, /\.layout\{display:grid;grid-template-columns:245px minmax\(0,1fr\)/);
 assert.match(html, /@media\(max-width:850px\)\{[\s\S]*?\.sidebar\{position:static\}/);
@@ -162,6 +163,23 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(syntheticResult.summary.unexpectedCount, 0);
   assert.equal(syntheticResult.summary.regularityBreakCount, 0);
   assert.equal(syntheticResult.summary.tomaisonIssueCount, 0);
+  assert.equal(api.OLL_CODES.length, 37, 'Le référentiel OLL comporte 37 codes.');
+  assert.deepEqual([...api.OLL_HEADERS], [
+    'ID DOC NUM', 'Ark Gallica', 'N°Image (pas N° de page)', 'Code Erreur',
+    'Commentaire', 'Type réfection', 'Prestation réfection ', 'Contrôlé par',
+    'Traité par ', 'Rejet à faire O/N', 'Prestation 714 Rejet réalisé N°de BCAT',
+  ]);
+  assert.equal(api.suggestOLLCode({type:'DATE_GALLICA_ABSENTE'}), 'CA000302');
+  assert.equal(api.suggestOLLCode({type:'ECART_PAGES'}), '');
+  const tomaisonSkipped = api.compareData(syntheticReco, syntheticState, {checkTomaison:false});
+  assert.equal(tomaisonSkipped.summary.checkTomaison, false);
+  assert.equal(tomaisonSkipped.summary.tomaisonIssueCount, 0);
+  assert.equal(tomaisonSkipped.controls.find(item=>item.domain==='Tomaison').status, 'NON RÉALISÉ');
+  assert.ok(html.indexOf('id="exports"') > html.indexOf('id="manuel"'));
+  assert.ok(html.indexOf('id="exportExcel"') > html.indexOf('id="manuel"'));
+  assert.ok(html.indexOf('id="exportReport"') > html.indexOf('id="manuel"'));
+  assert.equal((html.match(/id="exportExcel"/g) || []).length, 1);
+  assert.equal((html.match(/id="exportReport"/g) || []).length, 1);
   assert.ok(syntheticResult.anomalies.some(item => item.type === 'ECART_PAGES'));
   assert.ok(syntheticResult.anomalies.some(item => item.type === 'DATE_GALLICA_ABSENTE'));
 
@@ -175,6 +193,12 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   const workbookPath = path.join(tempDir, 'resultats.xlsx');
   fs.writeFileSync(workbookPath, workbookBytes);
   execFileSync('unzip', ['-t', workbookPath], { stdio: 'pipe' });
+  const bookList=execFileSync('unzip',['-p',workbookPath,'xl/workbook.xml'],{encoding:'utf8'});
+  assert.match(bookList,/name="Bilan_automatise"/);
+  assert.match(bookList,/name="Demande réfection 712"/);
+  assert.match(bookList,/name="Codes_OLL"/);
+  assert.match(bookList,/name="Anomalies"/);
+  assert.match(bookList,/name="Tomaisons"/);
 
   const recoPath = process.argv[2];
   const statePath = process.argv[3];
