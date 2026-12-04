@@ -188,7 +188,7 @@ details.review-panel>.review-content{padding:14px}
         <p class="small">Anomalies détectées et vues tirées selon l’ISO 2859-1. Les constats automatiques restent distincts des vérifications visuelles ; une vue échantillonnée appartenant à un fascicule signalé porte les deux informations.</p>
         <div class="actions">
           <button type="button" id="saveReview" disabled>Enregistrer le suivi (JSON)</button>
-          <button type="button" id="exportRefections" disabled>Exporter les demandes de réfection (CSV)</button>
+          <button type="button" id="exportRefections" disabled>Exporter les demandes de réfection (Excel)</button>
           <label class="small">Reprendre un suivi <input id="loadReview" type="file" accept=".json,application/json"></label>
         </div>
         <p id="reviewInfo" class="small">Les décisions peuvent être conservées localement puis exportées pour archivage.</p>
@@ -2089,7 +2089,7 @@ function humanReviewSummary(){
   };
 }
 function refectionDecision(key){
-  return MelReview.refections.get(key)||{decision:'À instruire',reason:''};
+  return MelReview.refections.get(key)||{decision:'À instruire',reason:'',category:'À qualifier'};
 }
 function melRefectionForm(key){
   if(melReviewStatus(key)!=='Contrôlé — anomalie confirmée')return '';
@@ -2098,22 +2098,28 @@ function melRefectionForm(key){
     '<select class="mel-refection-decision" data-key="'+esc(key)+'" aria-label="Décision de réfection">'+
     MEL_REFECTION_OPTIONS.map(x=>'<option value="'+esc(x)+'"'+(x===value.decision?' selected':'')+'>'+esc(x)+'</option>').join('')+
     '</select>'+
+    '<label class="small">Catégorie du défaut confirmé</label>'+
+    '<select class="mel-refection-category" data-key="'+esc(key)+'" aria-label="Catégorie de réfection">'+
+    MEL_REFECTION_CATEGORIES.map(x=>'<option value="'+esc(x)+'"'+(x===(value.category||'À qualifier')?' selected':'')+'>'+esc(x)+'</option>').join('')+
+    '</select>'+
     '<textarea class="mel-refection-reason" data-key="'+esc(key)+'" maxlength="2000" placeholder="Motif de la demande, défaut constaté, reprise attendue…">'+esc(value.reason)+'</textarea>'+
-    '<p class="small">La réfection est exportable uniquement si « Réfection à demander » et un motif sont renseignés.</p></div>';
+    '<p class="small">Pour exporter : décision « Réfection à demander », catégorie qualifiée et motif de reprise renseigné.</p></div>';
 }
 function refectionItems(){
   const v=humanReviewSummary();
   return [...v.confirmedAnomalies.map(x=>({...x,source:'Anomalie automatique'})),
     ...v.confirmedSamples.map(x=>({...x,source:'Contrôle visuel ISO'}))].map(x=>({
       ...x,decision:(x.refection||{}).decision||'À instruire',
-      reason:(x.refection||{}).reason||''
+      reason:(x.refection||{}).reason||'',
+      category:(x.refection||{}).category||'À qualifier'
     }));
 }
 function refectionSummary(){
   const items=refectionItems();
   return {
-    items,requested:items.filter(x=>x.decision==='Réfection à demander'&&x.reason.trim()),
+    items,requested:items.filter(x=>x.decision==='Réfection à demander'&&x.reason.trim()&&x.category!=='À qualifier'),
     missingReason:items.filter(x=>x.decision==='Réfection à demander'&&!x.reason.trim()),
+    missingCategory:items.filter(x=>x.decision==='Réfection à demander'&&x.category==='À qualifier'),
     pending:items.filter(x=>x.decision==='À instruire'),
     noRefection:items.filter(x=>x.decision==='Sans réfection')
   };
@@ -2121,12 +2127,54 @@ function refectionSummary(){
 function refreshRefectionInfo(){
   if(!MelReview.loaded)return;
   const sum=refectionSummary();
-  $('exportRefections').disabled=!sum.requested.length||sum.missingReason.length>0;
+  $('exportRefections').disabled=!sum.requested.length||sum.missingReason.length>0||sum.missingCategory.length>0;
   $('refectionInfo').textContent=sum.requested.length+' réfection(s) motivée(s) prête(s) à exporter ; '+
-    sum.missingReason.length+' demande(s) sans motif ; '+sum.pending.length+' décision(s) à instruire ; '+
+    sum.missingReason.length+' demande(s) sans motif ; '+sum.missingCategory.length+' sans catégorie ; '+sum.pending.length+' décision(s) à instruire ; '+
     sum.noRefection.length+' non-conformité(s) classée(s) sans réfection.'+
-    (sum.missingReason.length?' Complétez les motifs manquants pour activer l’export.':'');
+    (sum.missingReason.length||sum.missingCategory.length?' Complétez les motifs et les catégories pour activer l’export.':'');
 }
+
+function buildRefectionsExcel(){
+  const sum=refectionSummary();
+  if(sum.missingReason.length||sum.missingCategory.length)
+    throw new Error('Complétez la catégorie et le motif de toutes les demandes.');
+  if(!sum.requested.length)throw new Error('Aucune demande de réfection complète.');
+  const headers=['N°','Catégorie du défaut','Origine du constat','Référence (fichier / fascicule)','Statut du contrôle','Constat automatique','Commentaire du contrôleur','Décision métier','Motif et reprise demandée'];
+  const records=sum.requested.map((item,i)=>[i+1,item.category,item.source,item.path,item.status,item.details||'',item.comment||'',item.decision,item.reason]);
+  const widths=[7,29,25,53,30,65,56,24,75];
+  const xmlRows=[headers,...records].map((row,idx)=>{
+    const style=idx===0?1:idx%2?2:3;
+    const h=idx===0?36:Math.min(200,Math.max(28,16*Math.max(...row.map((v,j)=>Math.ceil(String(v??'').length/Math.max(12,widths[j]-2))))));
+    return '<row r="'+(idx+1)+'" ht="'+h+'" customHeight="1">'+row.map((v,j)=>xlsxCell(idx+1,j+1,v,style)).join('')+'</row>';
+  }).join('');
+  const n=records.length+1;
+  const worksheet='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+    '<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'+
+    '<cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols>'+
+    '<sheetData>'+xmlRows+'</sheetData><autoFilter ref="A1:I'+n+'"/>'+
+    '<pageMargins left="0.3" right="0.3" top="0.5" bottom="0.5" header="0.2" footer="0.2"/>'+
+    '</worksheet>';
+  const styles='<?xml version="1.0" encoding="UTF-8"?>'+
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+    '<fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts>'+
+    '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF64162D"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF7F2F4"/></patternFill></fill></fills>'+
+    '<borders count="2"><border/><border><bottom style="thin"><color rgb="FFD6C3CB"/></bottom></border></borders>'+
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
+    '<cellXfs count="4"><xf fontId="0" fillId="0" borderId="0" xfId="0"/>'+
+    '<xf fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf>'+
+    '<xf fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>'+
+    '<xf fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf></cellXfs></styleSheet>';
+  return zipStore({
+    '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+    '_rels/.rels':'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml':'<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Demandes_refection" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels':'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    'xl/styles.xml':styles,
+    'xl/worksheets/sheet1.xml':worksheet
+  });
+}
+
 function buildRefectionsCsv(){
   const sum=refectionSummary();
   if(sum.missingReason.length)throw new Error('Une demande de réfection nécessite un motif : complétez les champs manquants.');
@@ -2147,11 +2195,11 @@ function buildRefectionsHtml(){
   if(!MelReview.loaded)return '';
   const sum=refectionSummary();
   return '<div class="report-section"><h3>Décisions relatives aux réfections</h3>'+
-    '<p>'+sum.requested.length+' demande(s) motivée(s) ; '+sum.missingReason.length+
-    ' demande(s) sans motif ; '+sum.pending.length+' à instruire ; '+sum.noRefection.length+' sans réfection.</p>'+
-    (sum.requested.length?'<table><tr><th>Référence</th><th>Défaut confirmé</th><th>Reprise demandée</th></tr>'+
-      sum.requested.map(x=>'<tr><td>'+esc(x.path)+'</td><td>'+esc(x.comment||x.details||x.source)+'</td><td>'+esc(x.reason)+'</td></tr>').join('')+'</table>':'<p>Aucune demande de réfection motivée à ce stade.</p>')+
-    (sum.missingReason.length?'<p class="warn">Certaines demandes n’ont pas de motif et ne sont pas prêtes à exporter.</p>':'')+
+    '<p>'+sum.requested.length+' demande(s) complètes ; '+sum.missingReason.length+
+    ' demande(s) sans motif ; '+sum.missingCategory.length+' sans catégorie ; '+sum.pending.length+' à instruire ; '+sum.noRefection.length+' sans réfection.</p>'+
+    (sum.requested.length?'<table><tr><th>Référence</th><th>Catégorie</th><th>Défaut confirmé</th><th>Reprise demandée</th></tr>'+
+      sum.requested.map(x=>'<tr><td>'+esc(x.path)+'</td><td>'+esc(x.category)+'</td><td>'+esc(x.comment||x.details||x.source)+'</td><td>'+esc(x.reason)+'</td></tr>').join('')+'</table>':'<p>Aucune demande de réfection motivée à ce stade.</p>')+
+    (sum.missingReason.length||sum.missingCategory.length?'<p class="warn">Certaines demandes restent à qualifier et ne sont pas prêtes à exporter.</p>':'')+
     '<p class="small">Les demandes ne sont jamais créées à partir des seules alertes automatiques.</p></div>';
 }
 function buildHumanReviewHtml(){
@@ -2199,9 +2247,9 @@ function buildGeneralReportTxt(){
   }
   const refections=refectionSummary();
   lines.push('DÉCISIONS DE RÉFECTION');
-  lines.push('Demandes motivées : '+refections.requested.length+' ; sans motif : '+refections.missingReason.length+' ; à instruire : '+refections.pending.length);
+  lines.push('Demandes complètes : '+refections.requested.length+' ; sans motif : '+refections.missingReason.length+' ; sans catégorie : '+refections.missingCategory.length+' ; à instruire : '+refections.pending.length);
   for(const item of refections.requested){
-    lines.push('- '+item.path+' | '+item.source);
+    lines.push('- '+item.path+' | '+item.source+' | '+item.category);
     lines.push('  Reprise demandée : '+item.reason);
   }
   lines.push('Conclusion : bilan descriptif provisoire. Seule une décision humaine explicite peut valider la réception ou prescrire une réfection.');
@@ -2214,6 +2262,7 @@ const MEL_VISUAL_CHECKS=['Page entière / double page','Cadrage et marges','Sens
   'Redressement','Lisibilité','Date et numéro de fascicule','Colorimétrie et rendu',
   'Taille conforme à l’original (100 %)'];
 const MEL_REFECTION_OPTIONS=['À instruire','Réfection à demander','Sans réfection'];
+const MEL_REFECTION_CATEGORIES=['À qualifier','Défaut de numérisation','Métadonnées','Exhaustivité / vues manquantes','Nommage / arborescence','Autre défaut'];
 const MelReview={anomalies:new Map(),samples:new Map(),comments:new Map(),checks:new Map(),refections:new Map(),scope:'',loaded:false};
 const MEL_REVIEW_PREFIX='melanisoft-suivi-v1:';
 function melPath(value){return String(value||'').replace(/\\/g,'/').toLowerCase().trim();}
@@ -2244,7 +2293,7 @@ function melReviewFormat(){
     samples:[...MelReview.samples].map(([key,status])=>({key,status})),
     comments:[...MelReview.comments].map(([key,comment])=>({key,comment})),
     checks:[...MelReview.checks].map(([key,values])=>({key,values:[...values].sort((a,b)=>a-b)})),
-    refections:[...MelReview.refections].map(([key,item])=>({key,decision:item.decision,reason:item.reason||''}))};
+    refections:[...MelReview.refections].map(([key,item])=>({key,decision:item.decision,reason:item.reason||'',category:item.category||'À qualifier'}))};
 }
 function melRestoreReview(data){
   if(!data||data.format!=='melanisoft-suivi-v1'||data.scope!==melCorpusScope())
@@ -2319,7 +2368,8 @@ function melRestoreReview(data){
     if(!item||!validKeys.has(item.key)||!MEL_REFECTION_OPTIONS.includes(item.decision))continue;
     if(melReviewStatus(item.key)!=='Contrôlé — anomalie confirmée')continue;
     MelReview.refections.set(item.key,{
-      decision:item.decision,reason:typeof item.reason==='string'?item.reason.slice(0,2000):''
+      decision:item.decision,reason:typeof item.reason==='string'?item.reason.slice(0,2000):'',
+      category:MEL_REFECTION_CATEGORIES.includes(item.category)?item.category:'À qualifier'
     });
   }
   return MelReview.anomalies.size+MelReview.samples.size;
@@ -2950,7 +3000,15 @@ $('reviewTable').addEventListener('change',event=>{
   const key=event.target.dataset.key,decision=event.target.value;
   if(melReviewStatus(key)!=='Contrôlé — anomalie confirmée'||!MEL_REFECTION_OPTIONS.includes(decision))return;
   const prior=refectionDecision(key);
-  MelReview.refections.set(key,{decision,reason:prior.reason});
+  MelReview.refections.set(key,{decision,reason:prior.reason,category:prior.category});
+  melSaveLocal();refreshHumanReport();refreshRefectionInfo();
+});
+$('reviewTable').addEventListener('change',event=>{
+  if(!event.target.matches('.mel-refection-category')||!MelReview.loaded)return;
+  const key=event.target.dataset.key,category=event.target.value;
+  if(melReviewStatus(key)!=='Contrôlé — anomalie confirmée'||!MEL_REFECTION_CATEGORIES.includes(category))return;
+  const prior=refectionDecision(key);
+  MelReview.refections.set(key,{decision:prior.decision,reason:prior.reason,category});
   melSaveLocal();refreshHumanReport();refreshRefectionInfo();
 });
 $('reviewTable').addEventListener('input',event=>{
@@ -2958,7 +3016,7 @@ $('reviewTable').addEventListener('input',event=>{
   const key=event.target.dataset.key;
   if(melReviewStatus(key)!=='Contrôlé — anomalie confirmée')return;
   const prior=refectionDecision(key);
-  MelReview.refections.set(key,{decision:prior.decision,reason:event.target.value.slice(0,2000)});
+  MelReview.refections.set(key,{decision:prior.decision,reason:event.target.value.slice(0,2000),category:prior.category});
   melSaveLocal();refreshHumanReport();refreshRefectionInfo();
 });
 $('exportRefections').addEventListener('click',()=>{
@@ -2966,8 +3024,8 @@ $('exportRefections').addEventListener('click',()=>{
     if(!MelReview.loaded)return;
     const sum=refectionSummary();
     if(!sum.requested.length)throw new Error('Aucune demande motivée à exporter.');
-    download('Melanisoft_demandes_refection.csv',buildRefectionsCsv(),'text/csv;charset=utf-8');
-    $('refectionInfo').textContent=sum.requested.length+' demande(s) de réfection exportée(s) au format CSV.';
+    download('Melanisoft_demandes_refection.xlsx',buildRefectionsExcel(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    $('refectionInfo').textContent=sum.requested.length+' demande(s) de réfection exportée(s) au format Excel.';
   }catch(e){$('refectionInfo').textContent=String(e.message||e);}
 });
 $('saveReview').addEventListener('click',()=>{
