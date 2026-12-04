@@ -1803,9 +1803,13 @@ if(!technicalSample.length)[30.5,43,44,47,51,52,53].forEach(id=>setC(id,'NON APP
 if(!technicalJpegCount)[41,42].forEach(id=>setC(id,'NON APPLICABLE',0));
 if(!technicalTiffCount)[45,46].forEach(id=>setC(id,'NON APPLICABLE',0));
 }else{
-  [30.5,41,42,43,44,45,46,47,48,51,52,53].forEach(id=>setC(id,'NON EFFECTUÉ',0));
+  [30.5,41,42,43,44,45,46,47,51,52,53].forEach(id=>setC(id,'NON EFFECTUÉ',0));
   $('technicalNotice').textContent='Analyse technique non effectuée : métadonnées, DPI, dimensions et histogrammes non vérifiés. Relancer avec l’option cochée pour les contrôler.';
 }
+// La détection des fichiers très petits repose sur la taille de l'inventaire :
+ // elle reste exécutée même lorsque l'analyse technique approfondie est désactivée.
+const sizeIssues=anomalies.filter(a=>a.control===48&&a.type!=='INFO');
+setC(48,sizeIssues.length?'ALERTE':'OK',sizeIssues.length);
 setC(50,'OK');
 render(rows, sample); $('exportAttentionExcel').disabled=false; $('exportHtml').disabled=false;  $('exportAleaExcel').disabled=false; $('prog').style.display='none'; $('status').textContent=lastTechnicalExecuted?'Contrôle terminé, analyse technique incluse.':'Contrôle rapide terminé, analyse technique non effectuée.';}catch(e){$('prog').style.display='none'; $('status').innerHTML='<span class=err>Erreur pendant le contrôle : '+esc(e && (e.message||e))+'</span>'; console.error(e);}}
 
@@ -1813,9 +1817,9 @@ function controlChapter(id){
   const n=Number(id);
   if([1,2,3,36,37,38,39].includes(n))return '1. Sources, livraison et récolement';
   if([7,8,9,10,21,22,22.5,23,24,25,34,35].includes(n))return '2. Arborescence, dates et cohérence métier';
-  if([11,12,13,14,15,16,17,18,19,20,26,27,28,29,30,31,32,33].includes(n))
+  if([11,12,13,14,15,16,17,18,19,20,26,27,28,29,30,31,32,33,48].includes(n))
     return '3. Inventaire, nommage et correspondance JPEG / TIFF';
-  if([30.5,41,42,43,44,45,46,47,48,51,52,53].includes(n))
+  if([30.5,41,42,43,44,45,46,47,51,52,53].includes(n))
     return '4. Qualité technique et métadonnées des images';
   if([49,50].includes(n))return '5. Échantillonnage ISO et restitution';
   return '6. Autres contrôles';
@@ -1929,7 +1933,9 @@ function buildReportMetierHtml(rows){
   const qualityRows=qualityIds.map(id=>controls.find(x=>String(x.id)===String(id))).filter(Boolean);
   return `<h2>Rapport de contrôle qualité</h2>
     <div class="decision-box"><h3 class="${cls}">${esc(decision.title)}</h3><p>${esc(decision.text)}</p></div>
-    <div class="report-section"><h3>Résumé</h3><p>${esc(reportIntroText(stats))}</p><p>${esc(reportStatusSentence(stats))}</p></div>
+    <div class="report-section"><h3>Résumé</h3><p>${esc(reportIntroText(stats))}</p><p>${esc(reportStatusSentence(stats))}</p>
+      <p><strong>Analyse technique des images :</strong> ${lastTechnicalExecuted?'effectuée':'non effectuée (option désactivée)'}.
+      ${lastTechnicalExecuted?'':'Les métadonnées EXIF/IPTC/ICC, la résolution, les dimensions et les histogrammes n’ont pas été vérifiés.'}</p></div>
     <div class="report-kpis">
       <div class="report-kpi"><span>Fichiers analysés</span><b>${stats.totalFiles}</b></div>
       <div class="report-kpi"><span>Images JPEG</span><b>${stats.jpegCount}</b></div>
@@ -2167,6 +2173,11 @@ $('summary').innerHTML=`<h2>Synthèse du contrôle</h2><div class="summary-grid"
     <div class="metric"><span>Contrôles en alerte</span><strong class="status-warn">${al}</strong></div>
     <div class="metric"><span>Contrôles en erreur</span><strong class="status-err">${er}</strong></div>
     <div class="metric"><span>Fascicules avec anomalie</span><strong>${consolidatedAnomalies().length}</strong></div>
+  </div></div>
+  <div class="summary-card"><h3>Périmètre du contrôle</h3><div class="metric-list">
+    <div class="metric"><span>Inventaire, récolement, dates et noms</span><strong>Effectués</strong></div>
+    <div class="metric"><span>Analyse technique de l’échantillon</span><strong class="${lastTechnicalExecuted?'status-ok':'status-warn'}">${lastTechnicalExecuted?'Effectuée':'Non effectuée'}</strong></div>
+    <div class="metric"><span>Contrôle visuel humain</span><strong>À compléter</strong></div>
   </div></div>
   <div class="summary-card"><h3>Échantillonnage ISO 2859-1</h3><div class="metric-list">
     <div class="metric"><span>Lot de référence</span><strong>${iso.lotSize} vues</strong></div>
