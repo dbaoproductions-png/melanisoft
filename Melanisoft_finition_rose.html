@@ -24,6 +24,69 @@
 #controls{overflow-x:hidden}
 #controls table{min-width:0;width:100%}
 .app-footer{margin:24px 0 6px;text-align:center;color:#7b5368;font-size:12px}
+
+/* Mélanisoft — ergonomie éditoriale blanc pur / bordeaux, sans modifier les contrôles métier. */
+:root{--bg:#fff;--panel:#fff;--panel-soft:#fff;--ink:#242126;--muted:#625c61;--line:#e4dfe2;--primary:#64162d;--primary-2:#64162d;--shadow:none;--radius:6px}
+body{background:#fff;font-family:Arial,Helvetica,sans-serif}
+.app-shell{max-width:1530px;padding:24px}
+.topbar{background:#64162d;color:#fff;margin:-24px -24px 26px;padding:30px 32px;border-bottom:1px solid #480d21}
+.brand h1{color:#fff;font-family:Georgia,'Times New Roman',serif;font-size:36px;font-weight:400;letter-spacing:.11em}
+.brand .subtitle{color:rgba(255,255,255,.88)}
+.logo{background:#fff;color:#64162d;border-radius:4px;box-shadow:none}
+.layout{grid-template-columns:235px minmax(0,1fr);gap:24px}
+.sidebar,.card,.field,.summary-card,.decision-box,.report-kpi,.recommendation{background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:none}
+.sidebar{backdrop-filter:none;padding:17px}
+.sidebar h2,.card h2,.card h3{color:#64162d}
+.card h2{font-family:Georgia,'Times New Roman',serif;font-size:25px;font-weight:400}
+.navlink{color:var(--ink);border-radius:3px;border-left:2px solid transparent}
+.navlink:hover,.navlink:focus-visible{background:#faf6f8;border-left-color:#64162d}
+.hero{background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:none;color:var(--ink);padding:24px}
+.hero h2{color:#64162d;font-family:Georgia,'Times New Roman',serif;font-weight:400}
+.hero p{color:var(--muted)}
+.field span{color:var(--muted)}
+button{background:#64162d;border-radius:4px;box-shadow:none}
+button:disabled{background:#b4a9af}
+input[type=text],input[type=number],select,input[type=file],textarea{background:#fff;border:1px solid #d5cbd0;border-radius:4px;color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:2px solid rgba(100,22,45,.18);outline-offset:1px}
+input[type=checkbox]{accent-color:#64162d}
+table{border-collapse:collapse;table-layout:auto;background:#fff;border-radius:4px}
+th{background:#64162d;color:#fff;font-weight:600}
+td,th{border-bottom:1px solid #eae5e8;padding:11px 9px}
+tr:nth-child(even){background:#fff}
+tbody tr:hover{background:#fcf9fa}
+.summary-card{background:#fff;border-top:3px solid #64162d}
+.summary-card h3{color:#64162d}
+.metric{border-bottom:1px solid var(--line)}
+.metric span:first-child{color:var(--muted)}
+.notice,.decision-box,.report-kpi{background:#fff}
+.pill{background:#fff;color:#64162d;border-color:#d6c3cb;border-radius:4px}
+.stage{background:#fff;border-color:var(--line)}
+.stage span{color:var(--muted)}
+.iso-preview{color:var(--ink)}
+#anomalies{overflow-x:auto}
+#anomalies table{table-layout:auto;min-width:880px}
+#anomalies th:nth-child(n),#anomalies td:nth-child(n){width:auto}
+#controls{overflow-x:visible}
+#controls table{width:100%}
+details.review-panel{background:#fff;border:1px solid var(--line);border-radius:5px;margin:12px 0}
+details.review-panel>summary{cursor:pointer;list-style:none;padding:14px 17px;font-weight:600;color:#64162d}
+details.review-panel>summary::-webkit-details-marker{display:none}
+details.review-panel>summary::after{content:'+';float:right;font-size:20px;font-weight:400}
+details.review-panel[open]>summary::after{content:'−'}
+details.review-panel[open]>summary{border-bottom:1px solid var(--line)}
+details.review-panel>.review-content{padding:14px}
+.review-toolbar{display:grid;grid-template-columns:170px 185px minmax(220px,1fr);gap:10px;margin:14px 0}
+.review-progress{padding:12px 0;color:var(--muted)}
+.review-table select{min-width:170px;max-width:250px}
+.review-table textarea{min-width:160px;width:100%;min-height:53px;resize:vertical}
+.review-table th{position:sticky;top:0;z-index:1}
+.review-table tr[hidden]{display:none}
+.review-origin{font-weight:600;color:#64162d}
+.review-file{max-width:330px;overflow-wrap:anywhere}
+.report-wrap{padding:8px 0}
+#recoBox{background:#fff!important}
+@media(max-width:920px){.topbar{margin:-24px -24px 22px}.layout{grid-template-columns:1fr}.review-toolbar{grid-template-columns:1fr}.sidebar{position:static}}
+@media print{body{background:#fff}.topbar{margin:0}.sidebar{display:none}.layout{display:block}}
 </style>
 </head>
 <body>
@@ -44,8 +107,7 @@
       <a class="navlink" href="#controle"><strong>Contrôle et exports</strong><span>02</span></a>
       <a class="navlink" href="#summary"><strong>Synthèse du contrôle</strong><span>03</span></a>
       <a class="navlink" href="#controls"><strong>Contrôles effectués automatiquement</strong><span>04</span></a>
-      <a class="navlink" href="#anomalies"><strong>Points d’attention détaillés</strong><span>05</span></a>
-      <a class="navlink" href="#rapportMetier"><strong>Rapport de contrôle qualité</strong><span>06</span></a>
+      <a class="navlink" href="#anomalies"><strong>Tableau unifié de vérification</strong><span>05</span></a>
     </aside>
     <main class="main">
       <section class="hero">
@@ -83,9 +145,28 @@
         <p id="status" class="small"></p><progress id="prog" value="0" max="100" style="display:none"></progress>
       </section>
       <div id="summary" class="card" style="display:none"></div>
-      <div id="controls" class="card" style="display:none"></div>
-      <div id="anomalies" class="card" style="display:none"></div>
-      <div id="rapportMetier" class="card" style="display:none"></div>
+      <div id="controls" class="card" style="display:none">
+        <details id="automaticChecks" class="review-panel"><summary>Contrôles effectués automatiquement</summary><div id="controlContents" class="review-content"></div></details>
+      </div>
+      <section id="anomalies" class="card" style="display:none">
+        <h2>Tableau unifié de vérification</h2>
+        <p class="small">Anomalies détectées et vues tirées selon l’ISO 2859-1. Les constats automatiques restent distincts des vérifications visuelles ; une vue échantillonnée appartenant à un fascicule signalé porte les deux informations.</p>
+        <div class="actions">
+          <button type="button" id="saveReview" disabled>Enregistrer le suivi (JSON)</button>
+          <label class="small">Reprendre un suivi <input id="loadReview" type="file" accept=".json,application/json"></label>
+        </div>
+        <p id="reviewInfo" class="small">Les décisions peuvent être conservées localement puis exportées pour archivage.</p>
+        <div id="reviewProgress" class="review-progress"></div>
+        <div class="review-toolbar">
+          <select id="reviewOrigin"><option value="">Tous les éléments</option><option value="anomaly">Anomalies automatiques</option><option value="sample">Échantillon ISO</option></select>
+          <select id="reviewStatus"><option value="">Tous les statuts</option></select>
+          <input id="reviewSearch" type="search" placeholder="Rechercher un fascicule, fichier ou contrôle…">
+        </div>
+        <div id="reviewTable"></div>
+      </section>
+      <section id="rapportMetier" class="card" style="display:none">
+        <details id="qualityReport" class="review-panel"><summary>Rapport de contrôle qualité</summary><div id="reportContents" class="review-content"></div></details>
+      </section>
     </main>
   </div>
 </div>
@@ -1855,12 +1936,13 @@ $('summary').innerHTML=`<h2>Synthèse du contrôle</h2><div class="summary-grid"
     <div class="metric"><span>Périodicité des fascicules</span><strong>${lastRecurrenceSummary?esc(lastRecurrenceSummary.label):'Contrôle automatique non lancé'}</strong></div>
   </div></div>
 </div>`;
-$('controls').innerHTML='<h2>Contrôles effectués automatiquement</h2>'+groupedControlsHtml();
+$('controlContents').innerHTML=groupedControlsHtml();$('automaticChecks').open=false;
 const consolidatedRows=consolidatedAnomalies();
-$('anomalies').innerHTML='<h2>Points d’attention détaillés</h2><p class="small">Une seule ligne est affichée par fascicule. Les natures et les détails concatènent toutes les anomalies détectées pour ce fascicule.</p><table class="attention-table"><tr><th>Niveau</th><th>Ligne du récolement</th><th>Nature métier</th><th>Fichier ou fascicule concerné</th><th>Constat consolidé</th></tr>'+consolidatedRows.slice(0,5000).map(a=>`<tr><td>${esc(a.types||a.type)}</td><td>${esc(a.line||'')}</td><td>${esc(a.nature)}</td><td>${esc(a.path)}</td><td>${esc(a.details)}</td></tr>`).join('')+'</table>'+(consolidatedRows.length>5000?'<p>Affichage limité à 5000 lignes. L’export Excel contient la liste complète consolidée.</p>':'');
-$('rapportMetier').innerHTML=exhaustivitySummaryHtml()+buildReportMetierHtml(rows);
-reportHtml='<!doctype html><meta charset=utf-8><title>MÉLANISOFT — Rapport de contrôle qualité</title><h1>MÉLANISOFT</h1><h2>Rapport de contrôle qualité</h2>'+$('summary').innerHTML+$('rapportMetier').innerHTML+$('controls').innerHTML+$('anomalies').innerHTML;
-GallicaQCState.report.metierHtml=$('rapportMetier').innerHTML;
+$('reportContents').innerHTML=exhaustivitySummaryHtml()+buildReportMetierHtml(rows);
+$('qualityReport').open=false;
+renderReviewTable();
+reportHtml='<!doctype html><meta charset=utf-8><title>MÉLANISOFT — Rapport de contrôle qualité</title><h1>MÉLANISOFT</h1><h2>Rapport de contrôle qualité</h2>'+$('summary').innerHTML+$('rapportMetier').innerHTML+$('controlContents').innerHTML+$('reviewTable').innerHTML;
+GallicaQCState.report.metierHtml=$('reportContents').innerHTML;
 aleaHtml=buildAleaHtml(rows, sample);
 }
 function buildRecoObservationsHtml(){
