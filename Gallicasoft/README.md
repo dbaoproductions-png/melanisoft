@@ -1,3 +1,9 @@
+## Identité visuelle Bordeaux & blanc pur (4 décembre 2026)
+
+Le thème de **Gallicasoft** a été intégralement revisité en s'inspirant de la sobriété graphique des interfaces de collections muséales : **blanc pur (#FFFFFF)** pour le fond, les panneaux, les cartes et les tableaux, **bordeaux profond (#64162D)** pour la typographie structurante, les boutons, les filtres sélectionnés et les en-têtes de tableaux. Les états métier OK / alerte / erreur gardent des couleurs sémantiques discrètes et lisibles, sans colorer le fond des cartes.
+
+La présentation utilise des séparateurs gris clairs, une typographie éditoriale pour les titres, des angles discrets, des contrastes renforcés et des interactions de focus accessibles. Le CSS conserve toutes les classes et identifiants utilisés par le moteur de contrôle. Le thème s'applique également à la **version HTML imprimable du rapport**. Les deux fichiers `Gallicasoft.html` et `Gallicasoft_VERT.html` sont synchronisés ; ce dernier conserve son **ancien nom de fichier** pour ne pas casser les habitudes ou les liens précédents, bien que l'interface soit désormais bordeaux. Aucun calcul, filtre, suivi humain ou export métier n'a été modifié par cette refonte.
+
 ## Interface unifiée de vérification — décembre 2026
 
 Le **Rapport de contrôle qualité** est désormais intégré sous la **Synthèse du contrôle**, dans un volet HTML `details` **fermé par défaut**. Il peut être consulté à la demande ; l'export du rapport HTML reste disponible.
