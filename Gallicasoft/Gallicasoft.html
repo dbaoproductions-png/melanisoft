@@ -132,11 +132,9 @@
           <a class="navlink" href="#sources"><strong>Fichiers à comparer</strong><span>01</span></a>
           <a class="navlink" href="#parametres"><strong>Paramètres du contrôle</strong><span>02</span></a>
           <a class="navlink" href="#synthese"><strong>Synthèse du contrôle</strong><span>03</span></a>
-          <a class="navlink" href="#rapport"><strong>Rapport de contrôle qualité</strong><span>04</span></a>
-          <a class="navlink" href="#automatiques"><strong>Contrôles effectués automatiquement</strong><span>05</span></a>
-          <a class="navlink" href="#attention"><strong>Liste consolidée des anomalies et points d’attention</strong><span>06</span></a>
-          <a class="navlink" href="#manuel"><strong>Contrôle manuel sur échantillon</strong><span>07</span></a>
-          <a class="navlink" href="#exports"><strong>Exporter les résultats</strong><span>08</span></a>
+          <a class="navlink" href="#automatiques"><strong>Contrôles effectués automatiquement</strong><span>04</span></a>
+          <a class="navlink" href="#attention"><strong>Tableau unifié de vérification</strong><span>05</span></a>
+          <a class="navlink" href="#exports"><strong>Exporter les résultats</strong><span>06</span></a>
         </nav>
       </aside>
       <main class="main">
@@ -195,11 +193,10 @@
       </div>
       <div id="summaryNote" class="empty">Chargez les deux fichiers puis lancez la comparaison.</div>
       <div id="titleSummary"></div>
-    </section>
-
-    <section id="rapport">
-      <h2>Rapport de contrôle qualité</h2>
-      <div id="report" class="report empty">Le rapport sera généré après l’analyse.</div>
+      <details id="qualityReport">
+        <summary><strong>Rapport de contrôle qualité</strong> <span class="small">— consulter l'analyse détaillée</span></summary>
+        <div id="report" class="report empty">Le rapport sera généré après l’analyse.</div>
+      </details>
     </section>
 
     <section id="automatiques">
@@ -211,8 +208,12 @@
     </section>
 
     <section id="attention">
-      <h2>Liste consolidée des anomalies et points d’attention</h2>
-      <p class="small">Une alerte ne justifie pas automatiquement une réfection. Indiquez l'état du contrôle humain sur chaque ligne ; cela ne confirme pas automatiquement une réfection OLL.</p>
+      <h2>Tableau unifié de vérification</h2>
+      <p class="small">Une seule liste pour les anomalies détectées et les fascicules de l’échantillon : même recherche, même état de contrôle humain, même sauvegarde. Un fascicule présent dans les deux n’est affiché qu’une fois et porte les deux mentions. Les réfections OLL concernent uniquement les constats automatiques.</p>
+      <div class="actions">
+        <button id="regenerateSample" class="secondary" disabled>Regénérer l’échantillon</button>
+        <span class="small" id="sampleSummary">Échantillon non généré.</span>
+      </div>
       <div class="actions">
         <button id="exportFollowup" class="secondary" disabled>Enregistrer le suivi (.json)</button>
         <label class="secondary" style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;padding:9px 13px;border:1px solid var(--line);border-radius:8px">Réimporter un suivi (.json)<input id="importFollowup" type="file" accept=".json,application/json" style="max-width:170px"></label>
@@ -220,19 +221,14 @@
       <p class="small" id="followupInfo">Les statuts peuvent être conservés dans le navigateur, et exportés dans un fichier de suivi pour reprise ou archivage.</p>
       <div id="followupSummary" class="small"></div>
       <div class="filters">
+        <select id="rowOriginFilter" disabled><option value="">Tous les contrôles</option><option value="anomaly">Anomalies automatiques</option><option value="sample">Échantillon manuel</option></select>
         <select id="reviewFilter" disabled><option value="">Tous les états de contrôle</option></select>
         <select id="anomalyFilter" disabled><option value="">Toutes les natures</option></select>
         <input id="anomalySearch" type="search" placeholder="Rechercher une date, une cote, un titre, un ID ou un constat…" disabled>
       </div>
       <div id="anomalies" class="empty">Aucun résultat à afficher.</div>
-      <h3>Correspondances probables à confirmer</h3>
-      <p class="small">Suggestions entre références de même collection à 7 jours ou moins et à pagination identique. Ce ne sont pas des rapprochements certains ; vérifiez le fascicule numérisé avant de confirmer.</p>
-      <div id="candidateMatches" class="empty">Correspondances disponibles après analyse.</div>
-    </section>
-
-    <section id="manuel">
-      <h2>Contrôle manuel sur échantillon</h2>
-      <ul class="manual-list">
+      <details><summary><strong>Consignes du contrôle visuel sur échantillon</strong></summary>
+        <ul class="manual-list">
         <li><strong>Calendrier et dates</strong><br>Repérer visuellement les oublis, dates incohérentes et erreurs d’appariement. La périodicité reste une indication, pas une preuve d’erreur.</li>
         <li><strong>Titre et fascicule</strong><br>Comparer le titre et la date du pavé notice avec l’exemplaire numérisé.</li>
         <li><strong>Description</strong><br>Le contrôle automatique vérifie la structure et la chronologie de la tomaison. Confirmer visuellement l’année, l’édition éventuelle et le numéro sur le fascicule.</li>
@@ -240,11 +236,13 @@
         <li><strong>Erreur du journal</strong><br>Si l’original porte une date manifestement erronée mais fidèlement reproduite, indiquer « Correction BnF » plutôt qu’une erreur prestataire.</li>
         <li><strong>Date impossible</strong><br>Une date matériellement impossible, par exemple le 31 février, doit être corrigée pour franchir la chaîne d’entrée.</li>
       </ul>
-      <div class="actions">
-        <button id="regenerateSample" class="secondary" disabled>Regénérer l’échantillon</button>
-      </div>
-      <div id="sample" class="empty">L’échantillon sera créé après l’analyse.</div>
+      </details>
+      <h3>Correspondances probables à confirmer</h3>
+      <p class="small">Suggestions entre références de même collection à 7 jours ou moins et à pagination identique. Ce ne sont pas des rapprochements certains ; vérifiez le fascicule numérisé avant de confirmer.</p>
+      <div id="candidateMatches" class="empty">Correspondances disponibles après analyse.</div>
     </section>
+
+    <section id="manuel" style="display:none" aria-hidden="true"></section>
       <section id="exports">
         <h2>Exporter les résultats</h2>
         <p class="small">Tous les téléchargements sont regroupés ici, après examen des résultats.</p>
@@ -277,11 +275,16 @@
     repairCodes:new Map(),
     candidateDecisions:new Map(),
     reviewStatuses:new Map(),
+    sampleReviews:new Map(),
+    sampleComments:new Map(),
     followupScope:'',
     ollTemplate:null
   };
   const REVIEW_STATES=['Non vérifié','À contrôler','Contrôlé — conforme','Contrôlé — anomalie confirmée','Contrôlé — sans suite'];
   const REVIEW_STORAGE_PREFIX='gallicasoft-suivi-v1:';
+  function sampleIdentity(item){
+    return JSON.stringify([normalizeCote(item.cote),item.id||'',item.dateKey||'',item.url||'']);
+  }
   function anomalyIdentity(item){
     return JSON.stringify([normalizeCote(item.cote),item.type,item.providerRef||'',item.id||'',
       item.dateExpected||'',item.dateGallica||'',item.recoLine||'',item.stateLine||'']);
