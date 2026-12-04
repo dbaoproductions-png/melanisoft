@@ -1,3 +1,11 @@
+## Correction des faux positifs — essai BEP_TOULOUSE_DEMOCRATIE (4 décembre 2026)
+
+Le rapport du test (3 904 images/fichiers, 1 952 JPEG et 1 952 TIFF) présentait **613 anomalies brutes**, dont **592 affirmations injustifiées de fascicules « absents du récolement »** alors qu'aucun récolement n'était validé. Ce cas révélait un défaut du diagnostic d'exhaustivité, qui interprétait l'absence de source comme une absence documentaire. La comparaison au récolement n'est désormais exécutée qu'avec un récolement exploitable ; sans celui-ci, le contrôle n° 34 affiche **NON EFFECTUÉ**. Les contrôles internes des images restent actifs.
+
+Le rapport annonçait également **1 184 fascicules** en comptant deux fois les mêmes dossiers de consultation et de conservation, pour **592 fascicules logiques**. La synthèse et le rapport dédupliquent désormais les identifiants de fascicules JPEG/TIFF. Les alertes de périodicité ne sont plus classées sous « vues en trop » ; l'étiquette indique désormais **irrégularité de périodicité**. Ces corrections ne masquent aucun défaut réellement observé.
+
+Des tests vérifient explicitement l'absence de faux positif sans récolement, son activation avec un récolement validé et le comptage d'un seul fascicule logique pour ses images JPEG et TIFF.
+
 # Mélanisoft — évolution du 4 décembre 2026
 
 ## Ajustements ergonomiques et mode rapide — 4 décembre 2026
