@@ -243,6 +243,13 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(api.followupScope(resultAbsence),api.followupScope(resultAbsence));
   assert.equal(typeof api.makeFollowupData(resultAbsence).scope,'string');
   assert.throws(()=>api.restoreFollowup({format:'gallicasoft-suivi-v1',scope:'autre-corpus',reviews:[]},resultAbsence),/ne correspond pas/);
+  const restoredReview=api.restoreFollowup({
+    format:'gallicasoft-suivi-v1',scope:api.followupScope(resultAbsence),
+    reviews:[{key:api.anomalyIdentity(resultAbsence.anomalies[0]),status:'Contrôlé — conforme'}]
+  },resultAbsence);
+  assert.equal(restoredReview,1);
+  assert.ok(api.makeFollowupData(resultAbsence).reviews.some(row=>row.status==='Contrôlé — conforme'));
+  assert.ok(api.buildResultsWorkbook(resultAbsence,[]).length>0);
   assert.equal(resultAbsence.summary.expectedCount,2,'Les lignes « absent » ne sont pas des références livrées');
   assert.equal(resultAbsence.summary.integratedCount,3);
   assert.equal(resultAbsence.summary.absentDeclaredCount,2);
