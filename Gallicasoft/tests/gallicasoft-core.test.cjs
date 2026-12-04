@@ -260,6 +260,23 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(mergedRows.filter(row=>row.sample).length,1);
   assert.equal(api.sampleIdentity(sourceSample),api.sampleIdentity({...sourceSample,sampleNumber:99}),
     'Les clés de suivi ne doivent pas dépendre du tirage ou du numéro d’affichage');
+  // Réimport JSON : retrouver le tirage de l'échantillon et ses décisions.
+  context.__sampleRowForTest={...resultAbsence.integrated[0],sampleNumber:1,
+    result:'Non vérifié',comment:''};
+  vm.runInContext('appState.manualSample=[__sampleRowForTest]; appState.sampleReviews=new Map(); appState.sampleComments=new Map();',context);
+  const sampleKey=api.sampleIdentity(context.__sampleRowForTest);
+  const followupWithSample={
+    format:'gallicasoft-suivi-v1',scope:api.followupScope(resultAbsence),
+    reviews:[],sampleSelection:[sampleKey],
+    samples:[{key:sampleKey,status:'Contrôlé — conforme',comment:'Contrôle visuel effectué'}]
+  };
+  const importedCount=api.restoreFollowup(followupWithSample,resultAbsence);
+  assert.equal(importedCount,1);
+  const exportedFollowup=api.makeFollowupData(resultAbsence);
+  assert.equal(exportedFollowup.sampleSelection[0],sampleKey);
+  assert.equal(exportedFollowup.samples[0].status,'Contrôlé — conforme');
+  assert.equal(exportedFollowup.samples[0].comment,'Contrôle visuel effectué');
+  vm.runInContext('appState.manualSample=[]; appState.sampleReviews=new Map(); appState.sampleComments=new Map();',context);
   assert.equal(resultAbsence.summary.expectedCount,2,'Les lignes « absent » ne sont pas des références livrées');
   assert.equal(resultAbsence.summary.integratedCount,3);
   assert.equal(resultAbsence.summary.absentDeclaredCount,2);
