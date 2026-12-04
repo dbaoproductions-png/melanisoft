@@ -2071,7 +2071,10 @@ function renderReviewTable(){
     }).join('')+'</tbody></table></div>'+
     (visible.length>5000?'<p class="small">Affichage limité à 5 000 groupes ; les constats d’origine sont conservés.</p>':'');
 }
-function render(rows,sample){syncGallicaQCState(); let ok=controls.filter(c=>c.status==='OK').length, al=controls.filter(c=>c.status==='ALERTE').length, er=controls.filter(c=>c.status==='ERREUR').length; $('summary').style.display='block'; $('controls').style.display='block'; $('anomalies').style.display='block'; $('rapportMetier').style.display='block';
+function render(rows,sample){
+melStartReview();
+sample=aleaRows;
+syncGallicaQCState(); let ok=controls.filter(c=>c.status==='OK').length, al=controls.filter(c=>c.status==='ALERTE').length, er=controls.filter(c=>c.status==='ERREUR').length; $('summary').style.display='block'; $('controls').style.display='block'; $('anomalies').style.display='block'; $('rapportMetier').style.display='block';
 const imageCount=rows.filter(r=>['.jpg','.jpeg','.tif','.tiff'].includes(r.ext)).length;
 const fascCount=new Set(rows.filter(r=>['.jpg','.jpeg','.tif','.tiff'].includes(r.ext)).map(r=>r.parts.slice(0,-1).join('/')).filter(Boolean)).size;
 const recoLabel=validatedReco?esc(validatedReco):'<span class="warn">Aucun fichier validé</span>';
@@ -2400,7 +2403,7 @@ function buildAttentionExcel(sourceRows){
   });
 }
 
-function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function download(name,content,type){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
 
 function buildReportTxt(){
@@ -2550,6 +2553,57 @@ const GallicaQC = {
   syncState: syncGallicaQCState
 };
 window.GallicaQC = GallicaQC;
+
+
+/* Le suivi de vérification reste un état métier séparé des résultats ISO. */
+$('reviewOrigin').addEventListener('change',renderReviewTable);
+$('reviewStatus').innerHTML='<option value="">Tous les statuts</option>'+
+  MEL_REVIEW_OPTIONS.map(status=>'<option value="'+esc(status)+'">'+esc(status)+'</option>').join('');
+$('reviewStatus').addEventListener('change',renderReviewTable);
+$('reviewSearch').addEventListener('input',renderReviewTable);
+$('reviewTable').addEventListener('change',event=>{
+  if(!event.target.matches('.mel-review-status')||!MelReview.loaded)return;
+  const key=event.target.dataset.key,value=event.target.value;
+  if(!MEL_REVIEW_OPTIONS.includes(value))return;
+  const target=key.startsWith('A|')?MelReview.anomalies:MelReview.samples;
+  if(value==='Non vérifié')target.delete(key);else target.set(key,value);
+  melSaveLocal();
+  if($('reviewStatus').value)renderReviewTable();
+  else{
+    const rows=melReviewRows();
+    $('reviewProgress').textContent=rows.filter(row=>row.kind==='anomaly'&&melReviewStatus(row.key).startsWith('Contrôlé')).length+
+      ' / '+rows.filter(row=>row.kind==='anomaly').length+' anomalies vérifiées ; '+
+      aleaRows.filter(row=>melReviewStatus(melSampleKey(row)).startsWith('Contrôlé')).length+
+      ' / '+aleaRows.length+' vues ISO vérifiées.';
+  }
+});
+$('reviewTable').addEventListener('input',event=>{
+  if(!event.target.matches('.mel-review-comment')||!MelReview.loaded)return;
+  const key=event.target.dataset.key;
+  if(!key.startsWith('S|'))return;
+  const value=event.target.value.slice(0,2000);
+  if(value)MelReview.comments.set(key,value);else MelReview.comments.delete(key);
+  melSaveLocal();
+});
+$('saveReview').addEventListener('click',()=>{
+  if(!MelReview.loaded)return;
+  download('Melanisoft_suivi_controle.json',JSON.stringify(melReviewFormat(),null,2),'application/json;charset=utf-8');
+  $('reviewInfo').textContent='Sauvegarde JSON exportée : conservez-la avec les fichiers de livraison.';
+});
+$('loadReview').addEventListener('change',async event=>{
+  const file=event.target.files?.[0];
+  if(!file||!MelReview.loaded)return;
+  try{
+    const count=melRestoreReview(JSON.parse(await file.text()));
+    melSaveLocal();renderReviewTable();
+    $('reviewInfo').textContent=count+' état(s) restauré(s) pour cette livraison ; tirage ISO repris si compatible.';
+  }catch(error){
+    $('reviewInfo').textContent='Import refusé : '+String(error.message||error);
+  }finally{event.target.value='';}
+});
+window.MelanisoftReview={options:MEL_REVIEW_OPTIONS,scope:melCorpusScope,save:melReviewFormat,
+  restore:melRestoreReview,rows:melReviewRows,keyForAnomaly:melAnomalyKey,keyForSample:melSampleKey,
+  isLoaded:()=>MelReview.loaded};
 
 $('exportAttentionExcel').onclick=()=>{syncGallicaQCState();download('Melanisoft_points_attention_detailles.xlsx',buildAttentionExcel(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');};
 $('exportHtml').onclick=()=>{syncGallicaQCState();download('Melanisoft_rapport_controle_qualite.txt',buildReportTxt(),'text/plain');};
