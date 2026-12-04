@@ -80,6 +80,16 @@ assert.deepEqual([...review.save().selection],[key]);
 assert.equal(review.save().samples[0].status,'Contrôlé — conforme');
 assert.equal(review.save().comments[0].comment,'Cadrage vérifié');
 assert.deepEqual([...review.save().checks[0].values],[0,1,7]);
+// Restaurer un tirage précédent différent du nouveau tirage aléatoire.
+const otherKey=review.keyForSample({path:tiffB.webkitRelativePath,size:tiffB.size});
+assert.equal(review.restore({...saved,selection:[otherKey],
+  samples:[{key:otherKey,status:'À contrôler'}],
+  comments:[{key:otherKey,comment:'Vue initialement tirée'}],
+  checks:[{key:otherKey,values:[0,3]}]}),1);
+assert.deepEqual([...review.save().selection],[otherKey],'Le même tirage doit être repris.');
+assert.equal(review.save().samples[0].status,'À contrôler');
+assert.equal(review.save().comments[0].comment,'Vue initialement tirée');
+assert.deepEqual([...review.save().checks[0].values],[0,3]);
 assert.throws(()=>review.restore({...saved,scope:'AUTRE LIVRAISON'}),/ne correspond pas/);
 assert.equal(review.scope(),scope,'Le contrôle ne doit pas changer le périmètre.');
 assert.equal(ctx.GallicaQC.iso2859.plan(120).sampleSize,20,'Le tirage ISO demeure identique.');
