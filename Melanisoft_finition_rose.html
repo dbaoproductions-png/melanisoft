@@ -563,7 +563,8 @@ function invalidatePreviousAnalysis(){
   for(const id of ['summary','controls','anomalies','rapportMetier']){
     const el=$(id);if(el){el.style.display='none';el.innerHTML='';}
   }
-  for(const id of ['exportAttentionExcel','exportHtml','exportAleaExcel'])if($(id))$(id).disabled=true;
+  for(const id of ['exportAttentionExcel','exportHtml','exportAleaExcel','exportRefections'])if($(id))$(id).disabled=true;
+  const refInfo=$('refectionInfo');if(refInfo)refInfo.textContent='Sources modifiées : relancez le contrôle pour reprendre les décisions de réfection.';
   const status=$('status');if(status)status.textContent='Sources modifiées : relancez « Analyser la livraison » pour obtenir un rapport à jour.';
   if(typeof MelReview!=='undefined')MelReview.loaded=false;
   updateSourceDiagnostic();
@@ -2130,7 +2131,12 @@ function buildRefectionsCsv(){
   const sum=refectionSummary();
   if(sum.missingReason.length)throw new Error('Une demande de réfection nécessite un motif : complétez les champs manquants.');
   const fields=['Origine','Référence','Statut du contrôle','Constat automatique','Observation du contrôleur','Décision','Motif de réfection'];
-  const quoted=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
+  const quoted=value=>{
+    const raw=String(value??'');
+    // Neutraliser les formules lorsqu'un CSV est ouvert dans un tableur.
+    const safe=/^[\s]*[=+@-]/.test(raw)?"'"+raw:raw;
+    return '"'+safe.replace(/"/g,'""')+'"';
+  };
   const lines=[fields.map(quoted).join(';')];
   for(const item of sum.requested){
     lines.push([item.source,item.path,item.status,item.details||'',item.comment||'',item.decision,item.reason].map(quoted).join(';'));
@@ -2920,14 +2926,7 @@ $('reviewTable').addEventListener('change',event=>{
   if(value==='Non vérifié')target.delete(key);else target.set(key,value);
   if(value!=='Contrôlé — anomalie confirmée')MelReview.refections.delete(key);
   melSaveLocal();refreshHumanReport();refreshRefectionInfo();renderReviewTable();
-  if(false)renderReviewTable();
-  else{
-    const rows=melReviewRows();
-    $('reviewProgress').textContent=rows.filter(row=>row.kind==='anomaly'&&melReviewStatus(row.key).startsWith('Contrôlé')).length+
-      ' / '+rows.filter(row=>row.kind==='anomaly').length+' anomalies vérifiées ; '+
-      aleaRows.filter(row=>melReviewStatus(melSampleKey(row)).startsWith('Contrôlé')).length+
-      ' / '+aleaRows.length+' vues ISO vérifiées.';
-  }
+
 });
 $('reviewTable').addEventListener('input',event=>{
   if(!event.target.matches('.mel-review-comment')||!MelReview.loaded)return;
