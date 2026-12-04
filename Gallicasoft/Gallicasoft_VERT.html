@@ -1860,13 +1860,13 @@
   function renderAnomalies(){
     if(!appState.result)return;
     const rows=filteredAnomalies();
+    updateReviewSummary();
     if(!rows.length){
       $('anomalies').className='empty';
       $('anomalies').textContent='Aucun point d’attention correspondant au filtre.';
       return;
     }
     $('anomalies').className='table-wrap';
-    updateReviewSummary();
     $('anomalies').innerHTML='<table><thead><tr><th>N°</th><th>Dossier</th><th>Niveau</th><th>Nature du problème</th><th>Titre / cote</th><th>Date</th><th>Pages</th><th>Référence ou ID</th><th>Constat consolidé</th><th>Contrôle humain</th><th>Réfection confirmée</th></tr></thead><tbody>'+
       rows.slice(0,5000).map(item=>`<tr><td>${item.number}</td><td>${escapeHtml(item.verificationGroup||'—')}</td><td><span class="badge ${item.level}">${item.level}</span></td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}<br><span class="small">${escapeHtml(item.cote)}</span></td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${item.pagesExpected!==''?escapeHtml(item.pagesExpected):'—'} / ${item.pagesGallica!==''?escapeHtml(item.pagesGallica):'—'}</td><td>${escapeHtml(item.providerRef||item.id||'')}${item.url?`<br><a class="url" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Ouvrir dans Gallica</a>`:''}</td><td>${escapeHtml(item.finding)}</td><td><select class="review-status" data-number="${item.number}" aria-label="État du contrôle humain">
        ${REVIEW_STATES.map(status=>`<option value="${escapeHtml(status)}" ${(appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié')===status?'selected':''}>${escapeHtml(status)}</option>`).join('')}
@@ -2047,6 +2047,8 @@
       ['Plages de dates Gallica incohérentes',summary.invalidStateRanges],
       ['Écarts certains de pages',summary.pageMismatchCount],
       ['Constats automatiques (non supprimés)',summary.anomalyCount],
+      ['Constats contrôlés par un agent',result.anomalies.filter(item=>
+        (appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié').startsWith('Contrôlé')).length],
       ['Dossiers de vérification',summary.verificationGroupCount],
       ['Dossiers réunissant plusieurs constats',summary.multipleFindingGroupCount],
       ['Documents déclarés absents au récolement',summary.absentDeclaredCount],
