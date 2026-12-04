@@ -81,6 +81,14 @@ details.review-panel>.review-content{padding:14px}
 .review-table textarea{min-width:160px;width:100%;min-height:53px;resize:vertical}
 .review-table th{position:sticky;top:0;z-index:1}
 .review-table tr[hidden]{display:none}
+.review-subchecks{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.review-sample{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.review-sample:first-child{border-top:0}
+.mel-visual-check{display:flex;align-items:flex-start;gap:8px;font-size:12px;margin:6px 0;font-weight:400}
+.mel-visual-check input{flex:0 0 auto;margin-top:3px}
+.review-table .review-panel{margin:8px 0}
+.review-table .review-panel>summary{font-size:12px;padding:8px 10px}
+.review-table .review-panel>.review-content{padding:10px}
 .review-origin{font-weight:600;color:#64162d}
 .review-file{max-width:330px;overflow-wrap:anywhere}
 .report-wrap{padding:8px 0}
@@ -1913,7 +1921,10 @@ function buildReportMetierHtml(rows){
 
 /* Suivi humain distinct des constats techniques et de la décision ISO. */
 const MEL_REVIEW_OPTIONS=['Non vérifié','À contrôler','Contrôlé — conforme','Contrôlé — anomalie confirmée','Contrôlé — sans suite'];
-const MelReview={anomalies:new Map(),samples:new Map(),comments:new Map(),scope:'',loaded:false};
+const MEL_VISUAL_CHECKS=['Page entière / double page','Cadrage et marges','Sens de lecture',
+  'Redressement','Lisibilité','Date et numéro de fascicule','Colorimétrie et rendu',
+  'Taille conforme à l’original (100 %)'];
+const MelReview={anomalies:new Map(),samples:new Map(),comments:new Map(),checks:new Map(),scope:'',loaded:false};
 const MEL_REVIEW_PREFIX='melanisoft-suivi-v1:';
 function melPath(value){return String(value||'').replace(/\\/g,'/').toLowerCase().trim();}
 function melAnomalyKey(item){return 'A|'+melPath(item.path);}
@@ -1941,7 +1952,8 @@ function melReviewFormat(){
     selection:aleaRows.map(melSampleKey),
     anomalies:[...MelReview.anomalies].map(([key,status])=>({key,status})),
     samples:[...MelReview.samples].map(([key,status])=>({key,status})),
-    comments:[...MelReview.comments].map(([key,comment])=>({key,comment}))};
+    comments:[...MelReview.comments].map(([key,comment])=>({key,comment})),
+    checks:[...MelReview.checks].map(([key,values])=>({key,values:[...values].sort((a,b)=>a-b)}))};
 }
 function melRestoreReview(data){
   if(!data||data.format!=='melanisoft-suivi-v1'||data.scope!==melCorpusScope())
@@ -2000,9 +2012,16 @@ function melRestoreReview(data){
   MelReview.anomalies=new Map([...statuses(data.anomalies)].filter(([k])=>anomalyKeys.has(k)));
   MelReview.samples=new Map([...statuses(data.samples)].filter(([k])=>sampleKeys.has(k)));
   MelReview.comments=new Map();
+  const validKeys=new Set([...sampleKeys,...anomalyKeys]);
   if(Array.isArray(data.comments))for(const item of data.comments){
-    if(item&&sampleKeys.has(item.key)&&typeof item.comment==='string')
+    if(item&&validKeys.has(item.key)&&typeof item.comment==='string')
       MelReview.comments.set(item.key,item.comment.slice(0,2000));
+  }
+  MelReview.checks=new Map();
+  if(Array.isArray(data.checks))for(const item of data.checks){
+    if(!item||!sampleKeys.has(item.key)||!Array.isArray(item.values))continue;
+    const indexes=new Set(item.values.filter(v=>Number.isInteger(v)&&v>=0&&v<MEL_VISUAL_CHECKS.length));
+    if(indexes.size)MelReview.checks.set(item.key,indexes);
   }
   return MelReview.anomalies.size+MelReview.samples.size;
 }
@@ -2016,7 +2035,7 @@ function melSaveLocal(){
 }
 function melStartReview(){
   MelReview.scope=melCorpusScope();MelReview.loaded=true;
-  MelReview.anomalies=new Map();MelReview.samples=new Map();MelReview.comments=new Map();
+  MelReview.anomalies=new Map();MelReview.samples=new Map();MelReview.comments=new Map();MelReview.checks=new Map();
   try{
     const saved=localStorage.getItem(MEL_REVIEW_PREFIX+MelReview.scope);
     if(saved){const count=melRestoreReview(JSON.parse(saved));
@@ -2070,7 +2089,11 @@ function renderReviewTable(){
     ' · TIFF prioritaire, JPEG si absent</div>'+
     melReviewSelect(key,melReviewStatus(key))+
     '<textarea class="mel-review-comment" data-key="'+esc(key)+'" placeholder="Contrôle visuel : cadrage, marges, lisibilité, couleur…">'+
-    esc(MelReview.comments.get(key)||'')+'</textarea></div>';
+    esc(MelReview.comments.get(key)||'')+'</textarea>'+
+    '<details class="review-panel"><summary>Huit points du contrôle visuel</summary><div class="review-content">'+
+    MEL_VISUAL_CHECKS.map((label,i)=>'<label class="mel-visual-check"><input type="checkbox" class="mel-check" data-key="'+
+      esc(key)+'" data-point="'+i+'"'+(MelReview.checks.get(key)?.has(i)?' checked':'')+'>'+
+      esc(label)+'</label>').join('')+'</div></details></div>';
   $('reviewTable').innerHTML='<div class="table-wrap"><table class="review-table"><thead><tr>'+
     '<th>Origine</th><th>Élément concerné</th><th>Constat ou contrôle visuel</th><th>État / commentaire</th></tr></thead><tbody>'+
     visible.slice(0,5000).map(row=>{
@@ -2085,6 +2108,8 @@ function renderReviewTable(){
         ' · '+g.count+' constat(s)</div></td><td><strong>'+esc(g.nature)+'</strong>'+
         '<div class="small">'+esc(g.details)+'</div></td><td>'+
         melReviewSelect(row.key,melReviewStatus(row.key))+
+        '<textarea class="mel-review-comment" data-key="'+esc(row.key)+'" placeholder="Justification métier, réfection éventuelle, contrôle sur les originaux…">'+
+        esc(MelReview.comments.get(row.key)||'')+'</textarea>'+
         (row.samples.length?'<div class="review-subchecks">'+row.samples.map(({sample,key})=>
           sampleBox(sample,key)).join('')+'</div>':'')+'</td></tr>';
     }).join('')+'</tbody></table></div>'+
@@ -2599,9 +2624,18 @@ $('reviewTable').addEventListener('change',event=>{
 $('reviewTable').addEventListener('input',event=>{
   if(!event.target.matches('.mel-review-comment')||!MelReview.loaded)return;
   const key=event.target.dataset.key;
-  if(!key.startsWith('S|'))return;
+  if(!key.startsWith('S|')&&!key.startsWith('A|'))return;
   const value=event.target.value.slice(0,2000);
   if(value)MelReview.comments.set(key,value);else MelReview.comments.delete(key);
+  melSaveLocal();
+});
+$('reviewTable').addEventListener('change',event=>{
+  if(!event.target.matches('.mel-check')||!MelReview.loaded)return;
+  const key=event.target.dataset.key,index=Number(event.target.dataset.point);
+  if(!key.startsWith('S|')||!Number.isInteger(index)||index<0||index>=MEL_VISUAL_CHECKS.length)return;
+  const values=MelReview.checks.get(key)||new Set();
+  if(event.target.checked)values.add(index);else values.delete(index);
+  if(values.size)MelReview.checks.set(key,values);else MelReview.checks.delete(key);
   melSaveLocal();
 });
 $('saveReview').addEventListener('click',()=>{
@@ -2620,7 +2654,8 @@ $('loadReview').addEventListener('change',async event=>{
     $('reviewInfo').textContent='Import refusé : '+String(error.message||error);
   }finally{event.target.value='';}
 });
-window.MelanisoftReview={options:MEL_REVIEW_OPTIONS,scope:melCorpusScope,save:melReviewFormat,
+window.MelanisoftReview={options:MEL_REVIEW_OPTIONS,visualChecks:MEL_VISUAL_CHECKS,
+  scope:melCorpusScope,save:melReviewFormat,
   restore:melRestoreReview,rows:melReviewRows,keyForAnomaly:melAnomalyKey,keyForSample:melSampleKey,
   isLoaded:()=>MelReview.loaded};
 
