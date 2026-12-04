@@ -1890,32 +1890,94 @@
     $('anomalyFilter').disabled=false;
     $('anomalySearch').disabled=false;
   }
-  function filteredAnomalies(){
-    const nature=$('anomalyFilter').value;
-    const review=$('reviewFilter').value;
-    const search=normalizeText($('anomalySearch').value);
-    return appState.result.anomalies.filter(item=>{
-      if(nature&&item.nature!==nature)return false;
-      if(review&&(appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié')!==review)return false;
-      if(!search)return true;
-      return normalizeText(Object.values(item).join(' ')).includes(search);
+  function unifiedReviewRows(result,sample){
+    const anomalyById=new Map();
+    const rows=result.anomalies.map(item=>{
+      if(item.id){
+        const id=normalizeCote(item.cote)+'|'+item.id;
+        if(!anomalyById.has(id))anomalyById.set(id,[]);
+        anomalyById.get(id).push(item);
+      }
+      return {kind:'anomaly',item,sample:null};
     });
+    for(const entry of sample){
+      const matches=entry.id?anomalyById.get(normalizeCote(entry.cote)+'|'+entry.id):null;
+      if(matches?.length){
+        const row=rows.find(row=>row.kind==='anomaly'&&row.item===matches[0]);
+        if(row)row.sample=entry;
+      }else rows.push({kind:'sample',item:entry,sample:entry});
+    }
+    return rows;
+  }
+  function filteredReviewRows(){
+    const nature=$('anomalyFilter').value,review=$('reviewFilter').value;
+    const origin=$('rowOriginFilter').value,search=normalizeText($('anomalySearch').value);
+    return unifiedReviewRows(appState.result,appState.manualSample).filter(row=>{
+      if(origin==='anomaly'&&row.kind!=='anomaly')return false;
+      if(origin==='sample'&&!row.sample)return false;
+      if(nature&&(row.kind!=='anomaly'||row.item.nature!==nature))return false;
+      const status=row.kind==='anomaly'?
+        (appState.reviewStatuses.get(anomalyIdentity(row.item))||'Non vérifié'):sampleStatus(row.item);
+      if(review&&status!==review)return false;
+      if(!search)return true;
+      return normalizeText(Object.values(row.item).join(' ')+(row.sample?' échantillon '+(row.sample.comment||''):'' )).includes(search);
+    });
+  }
+  function reviewSelect(status,cls,number){
+    return '<select class="'+cls+'" data-number="'+number+'" aria-label="État du contrôle humain">'+
+      REVIEW_STATES.map(option=>'<option value="'+escapeHtml(option)+'"'+
+        (status===option?' selected':'')+'>'+escapeHtml(option)+'</option>').join('')+'</select>';
   }
   function renderAnomalies(){
     if(!appState.result)return;
-    const rows=filteredAnomalies();
+    const rows=filteredReviewRows();
     updateReviewSummary();
+    const all=unifiedReviewRows(appState.result,appState.manualSample);
+    const shared=all.filter(row=>row.kind==='anomaly'&&row.sample).length;
+    $('sampleSummary').textContent=appState.manualSample.length+' fascicule(s) sélectionné(s), dont '+
+      shared+' également signalé(s) comme anomalie(s) ; pas de doublon pour ces lignes.';
     if(!rows.length){
       $('anomalies').className='empty';
-      $('anomalies').textContent='Aucun point d’attention correspondant au filtre.';
+      $('anomalies').textContent='Aucune ligne correspondant aux filtres.';
       return;
     }
     $('anomalies').className='table-wrap';
-    $('anomalies').innerHTML='<table><thead><tr><th>N°</th><th>Dossier</th><th>Niveau</th><th>Nature du problème</th><th>Titre / cote</th><th>Date</th><th>Pages</th><th>Référence ou ID</th><th>Constat consolidé</th><th>Contrôle humain</th><th>Réfection confirmée</th></tr></thead><tbody>'+
-      rows.slice(0,5000).map(item=>`<tr><td>${item.number}</td><td>${escapeHtml(item.verificationGroup||'—')}</td><td><span class="badge ${item.level}">${item.level}</span></td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}<br><span class="small">${escapeHtml(item.cote)}</span></td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${item.pagesExpected!==''?escapeHtml(item.pagesExpected):'—'} / ${item.pagesGallica!==''?escapeHtml(item.pagesGallica):'—'}</td><td>${escapeHtml(item.providerRef||item.id||'')}${item.url?`<br><a class="url" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Ouvrir dans Gallica</a>`:''}</td><td>${escapeHtml(item.finding)}</td><td><select class="review-status" data-number="${item.number}" aria-label="État du contrôle humain">
-       ${REVIEW_STATES.map(status=>`<option value="${escapeHtml(status)}" ${(appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié')===status?'selected':''}>${escapeHtml(status)}</option>`).join('')}
-       </select></td><td><label class="check"><input class="repair-check" type="checkbox" data-number="${item.number}" ${appState.repairSelections.has(item.number)?'checked':''}> Réfection</label><select class="oll-code" data-number="${item.number}" aria-label="Code erreur OLL"><option value="">Code à déterminer</option>${OLL_CODES.map(([code,label])=>`<option value="${code}" ${ollCodeFor(item)===code?'selected':''}>${code} — ${escapeHtml(label)}</option>`).join('')}</select></td></tr>`).join('')+
-      '</tbody></table>'+(rows.length>5000?'<p class="small">Affichage limité à 5 000 lignes. L’export Excel contient la liste complète.</p>':'');
+    const headers='<table><thead><tr><th>Origine</th><th>N° / dossier</th><th>Nature</th>'+
+      '<th>Titre / cote</th><th>Date</th><th>Pages</th><th>Référence ou ID</th>'+
+      '<th>Constat / point à vérifier</th><th>Contrôle humain</th><th>Commentaire de contrôle</th>'+
+      '<th>Réfection OLL</th></tr></thead><tbody>';
+    const body=rows.slice(0,5000).map(row=>{
+      const item=row.item,anomaly=row.kind==='anomaly';
+      const status=anomaly?(appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié'):sampleStatus(item);
+      const sample=row.sample,number=item.number||'';
+      const source='<strong>'+(anomaly?'Anomalie':'Échantillon')+'</strong>'+
+        (sample&&anomaly?'<br><span class="small">Échantillon n°'+sample.sampleNumber+'</span>':'');
+      const detail=anomaly?escapeHtml(item.finding):
+        'Contrôle visuel : titre, date, tomaison, source et conformité du fascicule.';
+      const remark=sample?'<textarea class="sample-review-comment" data-sample-key="'+
+        escapeHtml(sampleIdentity(sample))+'" aria-label="Commentaire du contrôle visuel">'+
+        escapeHtml(appState.sampleComments.get(sampleIdentity(sample))||'')+'</textarea>':
+        '<span class="small">—</span>';
+      const repair=anomaly?'<label class="check"><input class="repair-check" type="checkbox" data-number="'+number+'"'+
+        (appState.repairSelections.has(number)?' checked':'')+'> Réfection</label>'+
+        '<select class="oll-code" data-number="'+number+'" aria-label="Code erreur OLL">'+
+        '<option value="">Code à déterminer</option>'+
+        OLL_CODES.map(([code,label])=>'<option value="'+code+'"'+
+          (ollCodeFor(item)===code?' selected':'')+'>'+code+' — '+escapeHtml(label)+'</option>').join('')+
+        '</select>':'<span class="small">Sans objet</span>';
+      return '<tr><td>'+source+'</td><td>'+(anomaly?number+' / '+escapeHtml(item.verificationGroup||'—'):'Éch. '+item.sampleNumber)+
+        '</td><td>'+escapeHtml(anomaly?item.nature:'Contrôle visuel aléatoire')+'</td>'+
+        '<td>'+escapeHtml(item.title)+'<div class="small">'+escapeHtml(item.cote)+'</div></td>'+
+        '<td>'+escapeHtml(formatDateKey(anomaly?(item.dateExpected||item.dateGallica):item.dateKey))+'</td>'+
+        '<td>'+(anomaly?escapeHtml(item.pagesExpected)+' / '+escapeHtml(item.pagesGallica):escapeHtml(item.validPages??'—'))+'</td>'+
+        '<td>'+escapeHtml(anomaly?(item.providerRef||item.id||''):(item.id||''))+
+        (item.url?'<div><a class="url" href="'+escapeHtml(item.url)+'" target="_blank" rel="noopener">Gallica</a></div>':'')+'</td>'+
+        '<td>'+detail+(sample?'<div class="small">Tomaison échantillonnée : '+escapeHtml(sample.tomaison||'—')+'</div>':'')+'</td>'+
+        '<td>'+reviewSelect(status,anomaly?'review-status':'sample-review-status',anomaly?number:item.sampleNumber)+'</td>'+
+        '<td>'+remark+'</td><td>'+repair+'</td></tr>';
+    }).join('');
+    $('anomalies').innerHTML=headers+body+'</tbody></table>'+
+      (rows.length>5000?'<p class="small">Affichage limité à 5 000 lignes ; les exports conservent les résultats complets.</p>':'');
   }
 
   function renderCandidates(){
@@ -1939,22 +2001,10 @@
         '</select></td></tr>').join('')+'</tbody></table></div>';
   }
   function renderSample(){
-    const sample=appState.manualSample;
-    if(!sample.length){
-      $('sample').className='empty';
-      $('sample').textContent='Aucun fascicule disponible pour l’échantillon.';
-      return;
-    }
-    $('sample').className='table-wrap';
-    $('sample').innerHTML='<table class="sample-table"><thead><tr><th>N°</th><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison</th><th>ID DOC NUM</th><th>URL Gallica</th><th>Résultat manuel</th><th>Commentaire</th></tr></thead><tbody>'+
-      sample.map((item,index)=>`<tr><td>${index+1}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateKey))}</td><td>${escapeHtml(item.tomaison)}</td><td>${escapeHtml(item.id)}</td><td>${item.url?`<a class="url" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Ouvrir</a>`:'—'}</td><td><select data-sample-result="${index}"><option${item.result==='Non vérifié'?' selected':''}>Non vérifié</option><option${item.result==='Conforme'?' selected':''}>Conforme</option><option${item.result==='À corriger'?' selected':''}>À corriger</option><option${item.result==='Correction BnF'?' selected':''}>Correction BnF</option></select></td><td><textarea data-sample-comment="${index}">${escapeHtml(item.comment)}</textarea></td></tr>`).join('')+
-      '</tbody></table>';
-    document.querySelectorAll('[data-sample-result]').forEach(element=>element.addEventListener('change',event=>{
-      appState.manualSample[Number(event.target.dataset.sampleResult)].result=event.target.value;
-    }));
-    document.querySelectorAll('[data-sample-comment]').forEach(element=>element.addEventListener('input',event=>{
-      appState.manualSample[Number(event.target.dataset.sampleComment)].comment=event.target.value;
-    }));
+    // Les fascicules de l'échantillon sont désormais affichés dans le tableau
+    // unifié, avec un statut et un commentaire partageables.
+    syncSampleResults();
+    renderAnomalies();
   }
 
   function downloadBlob(content,name,type){
