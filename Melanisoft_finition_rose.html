@@ -1768,29 +1768,32 @@ setC(50,'OK');
 render(rows, sample); $('exportAttentionExcel').disabled=false; $('exportHtml').disabled=false;  $('exportAleaExcel').disabled=false; $('prog').style.display='none'; $('status').textContent='Contrôle terminé.';}catch(e){$('prog').style.display='none'; $('status').innerHTML='<span class=err>Erreur pendant le contrôle : '+esc(e && (e.message||e))+'</span>'; console.error(e);}}
 
 function controlChapter(id){
-  // Les chapitres sont désormais calculés à partir du numéro affiché,
-  // et non plus à partir des anciens identifiants techniques hérités de la V2.
-  // Cela garantit un affichage réellement continu : 1, 2, 3, 4, 5… de haut en bas.
-  const n=Number(displayControlNumber(id));
-  if(n>=1 && n<=7)return 'Contrôle de la livraison';
-  if(n>=8 && n<=43)return 'Contrôle des fichiers';
-  if(n>=44 && n<=47)return 'Qualité des images';
-  if(n>=48 && n<=49)return 'Contrôle de cohérence';
-  if(n>=50)return 'Restitution';
-  return 'Autres contrôles';
+  const n=Number(id);
+  if([1,2,3,36,37,38,39].includes(n))return '1. Sources, livraison et récolement';
+  if([7,8,9,10,21,22,22.5,23,24,25,34,35].includes(n))return '2. Arborescence, dates et cohérence métier';
+  if([11,12,13,14,15,16,17,18,19,20,26,27,28,29,30,31,32,33].includes(n))
+    return '3. Inventaire, nommage et correspondance JPEG / TIFF';
+  if([30.5,41,42,43,44,45,46,47,48,51,52,53].includes(n))
+    return '4. Qualité technique et métadonnées des images';
+  if([49,50].includes(n))return '5. Échantillonnage ISO et restitution';
+  return '6. Autres contrôles';
 }
 function groupedControlsHtml(){
-  const chapterOrder=['Contrôle de la livraison','Contrôle des fichiers','Qualité des images','Contrôle de cohérence','Restitution','Autres contrôles'];
-  const chapters=chapterOrder.map(name=>({name,items:[]}));
-  orderedControls().forEach(c=>{
-    const name=controlChapter(c.id);
-    let chapter=chapters.find(x=>x.name===name);
-    if(!chapter){chapter={name,items:[]};chapters.push(chapter);}
-    chapter.items.push(c);
+  const groups=new Map();
+  orderedControls().forEach(control=>{
+    const chapter=controlChapter(control.id);
+    if(!groups.has(chapter))groups.set(chapter,[]);
+    groups.get(chapter).push(control);
   });
-  return chapters.filter(ch=>ch.items.length).map(ch=>'<h3>'+esc(ch.name)+'</h3><table><tr><th>N°</th><th>Contrôle</th><th>Statut</th><th>Nb</th></tr>'+ch.items.map(c=>`<tr><td>${displayControlNumber(c.id)}</td><td>${c.name}</td><td class="${c.status==='OK'?'ok':c.status==='ERREUR'?'err':c.status==='NON APPLICABLE'?'small':'warn'}">${c.status}</td><td>${countDisplay(c)}</td></tr>`).join('')+'</table>').join('');
+  return [...groups].sort(([a],[b])=>a.localeCompare(b,'fr')).map(([chapter,items])=>
+    '<details class="review-panel"><summary>'+esc(chapter)+' — '+items.length+
+    ' contrôles, '+items.filter(c=>c.status==='ALERTE'||c.status==='ERREUR').length+
+    ' alertes</summary><div class="review-content"><table><thead><tr><th>N°</th><th>Contrôle</th><th>Statut</th><th>Nombre</th></tr></thead><tbody>'+
+    items.map(c=>'<tr><td>'+displayControlNumber(c.id)+'</td><td>'+esc(c.name)+'</td><td class="'+
+      (c.status==='OK'?'ok':c.status==='ERREUR'?'err':c.status==='NON APPLICABLE'?'small':'warn')+
+      '">'+esc(c.status)+'</td><td>'+countDisplay(c)+'</td></tr>').join('')+
+    '</tbody></table></div></details>').join('');
 }
-
 
 function getReportStats(rows){
   const imageExts=['.jpg','.jpeg','.tif','.tiff'];
@@ -1901,6 +1904,173 @@ function buildReportMetierHtml(rows){
     <div class="report-section"><h3>Conclusion</h3><p>Les contrôles automatiques ont été réalisés sur la livraison sélectionnée. Les points signalés doivent être examinés par le contrôleur avant validation définitive. Le fichier ALÉA complète ce rapport par un contrôle visuel de l’échantillon.</p></div>`;
 }
 
+/* Suivi humain distinct des constats techniques et de la décision ISO. */
+const MEL_REVIEW_OPTIONS=['Non vérifié','À contrôler','Contrôlé — conforme','Contrôlé — anomalie confirmée','Contrôlé — sans suite'];
+const MelReview={anomalies:new Map(),samples:new Map(),comments:new Map(),scope:'',loaded:false};
+const MEL_REVIEW_PREFIX='melanisoft-suivi-v1:';
+function melPath(value){return String(value||'').replace(/\\/g,'/').toLowerCase().trim();}
+function melAnomalyKey(item){return 'A|'+melPath(item.path);}
+function melSampleKey(item){return 'S|'+melPath(item.path)+'|'+String(item.size||'');}
+function melCorpusScope(){
+  // Empreinte déterministe : nom et taille de tous les fichiers, configuration et récolement.
+  // Destinée à prévenir les imports accidentels entre livraisons, non à certifier les fichiers.
+  let a=2166136261,b=2166136261;
+  const paths=files.map(f=>melPath(f.webkitRelativePath||f.name)+'|'+(f.size||0))
+    .sort();
+  const values=[...paths,'JPEG='+cfg().consultNorm,'TIFF='+cfg().conservNorm,
+    'RECO='+melPath(validatedReco)];
+  for(const entry of values){
+    for(let i=0;i<entry.length;i++){
+      a=Math.imul(a^entry.charCodeAt(i),16777619)>>>0;
+      b=Math.imul(b^entry.charCodeAt(i),2246822519)>>>0;
+    }
+    a=Math.imul(a^10,16777619)>>>0;b=Math.imul(b^10,2246822519)>>>0;
+  }
+  return files.length+':'+a.toString(16)+':'+b.toString(16);
+}
+function melReviewStatus(key){return (key.startsWith('A|')?MelReview.anomalies:MelReview.samples).get(key)||'Non vérifié';}
+function melReviewFormat(){
+  return {format:'melanisoft-suivi-v1',scope:MelReview.scope,exportedAt:new Date().toISOString(),
+    selection:aleaRows.map(melSampleKey),
+    anomalies:[...MelReview.anomalies].map(([key,status])=>({key,status})),
+    samples:[...MelReview.samples].map(([key,status])=>({key,status})),
+    comments:[...MelReview.comments].map(([key,comment])=>({key,comment}))};
+}
+function melRestoreReview(data){
+  if(!data||data.format!=='melanisoft-suivi-v1'||data.scope!==melCorpusScope())
+    throw new Error('Ce suivi ne correspond pas à la livraison sélectionnée.');
+  const available=new Map((files||[]).map(f=>[melPath(f.webkitRelativePath||f.name)+'|'+(f.size||0),f]));
+  const validSamples=new Set((aleaRows||[]).map(melSampleKey));
+  const allImages=files.map(f=>({path:f.webkitRelativePath||f.name,size:f.size}));
+  const knownImageKeys=new Set(allImages.map(melSampleKey));
+  const anomalyKeys=new Set(consolidatedAnomalies().map(melAnomalyKey));
+  // Le tirage historique est repris uniquement s'il contient le même nombre de vues
+  // et la même répartition par titre que celui déterminé pour la livraison.
+  if(Array.isArray(data.selection)&&data.selection.length===aleaRows.length&&
+    new Set(data.selection).size===data.selection.length &&
+    data.selection.every(key=>knownImageKeys.has(key))){
+    const byKey=new Map(aleaRows.map(row=>[melSampleKey(row),row]));
+    const allRows=files.map(f=>({file:f,path:f.webkitRelativePath||f.name,
+      name:f.name,parts:(f.webkitRelativePath||f.name).split('/'),size:f.size,
+      ext:ext(f.name),parsed:parseName(f.name)}));
+    for(const row of allRows)if(!byKey.has(melSampleKey(row)))byKey.set(melSampleKey(row),row);
+    const proposed=data.selection.map(key=>byKey.get(key));
+    const profile=items=>{
+      const counts=new Map();
+      for(const row of items){const name=titlePathForRow(row);counts.set(name,(counts.get(name)||0)+1);}
+      return JSON.stringify([...counts].sort(([a],[b])=>a.localeCompare(b,'fr')));
+    };
+    if(proposed.every(Boolean)&&profile(proposed)===profile(aleaRows)){
+      aleaRows=proposed.map((row,index)=>{
+        const title=titlePathForRow(row);
+        const plan=(lastIsoPlan?.plans||[]).find(p=>p.titlePath===title);
+        return {...row,isoTitle:plan?.title||titleLabelForRow(row),
+          isoLotSize:plan?.lotSize||'',isoCode:plan?.code||'',
+          isoAccept:plan?.accept,isoReject:plan?.reject};
+      });
+    }
+  }
+  const sampleKeys=new Set(aleaRows.map(melSampleKey));
+  const statuses=source=>{
+    const map=new Map();
+    if(Array.isArray(source))for(const item of source)
+      if(item&&MEL_REVIEW_OPTIONS.includes(item.status)&&item.status!=='Non vérifié')
+        map.set(item.key,item.status);
+    return map;
+  };
+  MelReview.anomalies=new Map([...statuses(data.anomalies)].filter(([k])=>anomalyKeys.has(k)));
+  MelReview.samples=new Map([...statuses(data.samples)].filter(([k])=>sampleKeys.has(k)));
+  MelReview.comments=new Map();
+  if(Array.isArray(data.comments))for(const item of data.comments){
+    if(item&&sampleKeys.has(item.key)&&typeof item.comment==='string')
+      MelReview.comments.set(item.key,item.comment.slice(0,2000));
+  }
+  return MelReview.anomalies.size+MelReview.samples.size;
+}
+function melSaveLocal(){
+  try{
+    localStorage.setItem(MEL_REVIEW_PREFIX+MelReview.scope,JSON.stringify(melReviewFormat()));
+    $('reviewInfo').textContent='Suivi conservé dans ce navigateur. Exportez le JSON pour une sauvegarde indépendante.';
+  }catch(e){
+    $('reviewInfo').textContent='Stockage local indisponible : exportez le fichier JSON pour conserver le suivi.';
+  }
+}
+function melStartReview(){
+  MelReview.scope=melCorpusScope();MelReview.loaded=true;
+  MelReview.anomalies=new Map();MelReview.samples=new Map();MelReview.comments=new Map();
+  try{
+    const saved=localStorage.getItem(MEL_REVIEW_PREFIX+MelReview.scope);
+    if(saved){const count=melRestoreReview(JSON.parse(saved));
+      $('reviewInfo').textContent=count+' statut(s) restauré(s) pour cette livraison.';}
+    else $('reviewInfo').textContent='Nouveau contrôle : sauvegardez régulièrement le suivi JSON.';
+  }catch(e){$('reviewInfo').textContent='Aucune sauvegarde compatible retrouvée : utilisez un export JSON.';}
+  $('saveReview').disabled=false;
+}
+function melReviewRows(){
+  const groups=consolidatedAnomalies();
+  const rows=groups.map(group=>({kind:'anomaly',group,key:melAnomalyKey(group),samples:[]}));
+  const byFascicule=new Map(rows.map(row=>[melPath(row.group.path),row]));
+  for(const sample of aleaRows){
+    const key=melSampleKey(sample);
+    const fascicule=melPath(anomalyFasciculeKey({path:sample.path}));
+    const parent=byFascicule.get(fascicule);
+    if(parent)parent.samples.push({sample,key});
+    else rows.push({kind:'sample',sample,key,samples:[]});
+  }
+  return rows;
+}
+function melReviewSelect(key,status){
+  return '<select class="mel-review-status" data-key="'+esc(key)+'" aria-label="État du contrôle métier">'+
+    MEL_REVIEW_OPTIONS.map(choice=>'<option value="'+esc(choice)+'"'+(choice===status?' selected':'')+'>'+
+    esc(choice)+'</option>').join('')+'</select>';
+}
+function renderReviewTable(){
+  const rows=melReviewRows();
+  const origin=$('reviewOrigin').value,status=$('reviewStatus').value;
+  const search=($('reviewSearch').value||'').toLowerCase().trim();
+  const visible=rows.filter(row=>{
+    if(origin==='anomaly'&&row.kind!=='anomaly')return false;
+    if(origin==='sample'&&row.kind!=='sample'&&!row.samples.length)return false;
+    const allKeys=row.kind==='anomaly'?[row.key,...row.samples.map(e=>e.key)]:[row.key];
+    if(status&&!allKeys.some(key=>melReviewStatus(key)===status))return false;
+    if(!search)return true;
+    const data=row.kind==='anomaly'?row.group:row.sample;
+    return [data.path,data.nature,data.details,data.name,data.isoTitle,...(row.samples||[]).map(e=>e.sample.path)]
+      .join(' ').toLowerCase().includes(search);
+  });
+  const a=rows.filter(row=>row.kind==='anomaly').length;
+  const n=aleaRows.length;
+  const doneA=rows.filter(row=>row.kind==='anomaly'&&melReviewStatus(row.key).startsWith('Contrôlé')).length;
+  const doneS=aleaRows.filter(row=>melReviewStatus(melSampleKey(row)).startsWith('Contrôlé')).length;
+  $('reviewProgress').textContent=doneA+' / '+a+' fascicules avec anomalie contrôlés ; '+
+    doneS+' / '+n+' vues de l’échantillon ISO contrôlées. Les décisions restent indépendantes.';
+  const sampleBox=(sample,key)=>'<div class="review-sample"><span class="review-origin">Vue ISO · '+
+    esc(sample.isoTitle||titleLabelForRow(sample))+'</span> — '+esc(sample.path)+
+    '<div class="small">Lettre '+esc(sample.isoCode||'—')+
+    ' · Ac '+esc(sample.isoAccept??'—')+' / Re '+esc(sample.isoReject??'—')+
+    ' · TIFF prioritaire, JPEG si absent</div>'+
+    melReviewSelect(key,melReviewStatus(key))+
+    '<textarea class="mel-review-comment" data-key="'+esc(key)+'" placeholder="Contrôle visuel : cadrage, marges, lisibilité, couleur…">'+
+    esc(MelReview.comments.get(key)||'')+'</textarea></div>';
+  $('reviewTable').innerHTML='<div class="table-wrap"><table class="review-table"><thead><tr>'+
+    '<th>Origine</th><th>Élément concerné</th><th>Constat ou contrôle visuel</th><th>État / commentaire</th></tr></thead><tbody>'+
+    visible.slice(0,5000).map(row=>{
+      if(row.kind==='sample'){
+        const s=row.sample;return '<tr><td class="review-origin">Échantillon ISO</td><td class="review-file">'+
+          esc(s.path)+'</td><td>Contrôle visuel d’une vue. '+esc(s.isoTitle||'')+
+          '</td><td>'+sampleBox(s,row.key)+'</td></tr>';
+      }
+      const g=row.group;
+      return '<tr><td class="review-origin">Anomalie'+(row.samples.length?' + ISO':'')+'</td>'+
+        '<td class="review-file">'+esc(g.path)+'<div class="small">Récolement : '+esc(g.line||'—')+
+        ' · '+g.count+' constat(s)</div></td><td><strong>'+esc(g.nature)+'</strong>'+
+        '<div class="small">'+esc(g.details)+'</div></td><td>'+
+        melReviewSelect(row.key,melReviewStatus(row.key))+
+        (row.samples.length?'<div class="review-subchecks">'+row.samples.map(({sample,key})=>
+          sampleBox(sample,key)).join('')+'</div>':'')+'</td></tr>';
+    }).join('')+'</tbody></table></div>'+
+    (visible.length>5000?'<p class="small">Affichage limité à 5 000 groupes ; les constats d’origine sont conservés.</p>':'');
+}
 function render(rows,sample){syncGallicaQCState(); let ok=controls.filter(c=>c.status==='OK').length, al=controls.filter(c=>c.status==='ALERTE').length, er=controls.filter(c=>c.status==='ERREUR').length; $('summary').style.display='block'; $('controls').style.display='block'; $('anomalies').style.display='block'; $('rapportMetier').style.display='block';
 const imageCount=rows.filter(r=>['.jpg','.jpeg','.tif','.tiff'].includes(r.ext)).length;
 const fascCount=new Set(rows.filter(r=>['.jpg','.jpeg','.tif','.tiff'].includes(r.ext)).map(r=>r.parts.slice(0,-1).join('/')).filter(Boolean)).size;
