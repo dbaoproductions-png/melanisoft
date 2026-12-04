@@ -24,6 +24,90 @@
 #controls{overflow-x:hidden}
 #controls table{min-width:0;width:100%}
 .app-footer{margin:24px 0 6px;text-align:center;color:#7b5368;font-size:12px}
+
+/* Mélanisoft — ergonomie éditoriale blanc pur / bordeaux, sans modifier les contrôles métier. */
+:root{--bg:#fff;--panel:#fff;--panel-soft:#fff;--ink:#242126;--muted:#625c61;--line:#e4dfe2;--primary:#64162d;--primary-2:#64162d;--shadow:none;--radius:6px}
+body{background:#fff;font-family:Arial,Helvetica,sans-serif}
+.app-shell{max-width:1530px;padding:24px}
+.topbar{background:#64162d;color:#fff;margin:-24px -24px 26px;padding:30px 32px;border-bottom:1px solid #480d21}
+.brand h1{color:#fff;font-family:Georgia,'Times New Roman',serif;font-size:36px;font-weight:400;letter-spacing:.11em}
+.brand .subtitle{color:rgba(255,255,255,.88)}
+.logo{background:#fff;color:#64162d;border-radius:4px;box-shadow:none}
+.layout{grid-template-columns:235px minmax(0,1fr);gap:24px}
+.sidebar,.card,.field,.summary-card,.decision-box,.report-kpi,.recommendation{background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:none}
+.sidebar{backdrop-filter:none;padding:17px}
+.sidebar h2,.card h2,.card h3{color:#64162d}
+.card h2{font-family:Georgia,'Times New Roman',serif;font-size:25px;font-weight:400}
+.navlink{color:var(--ink);border-radius:3px;border-left:2px solid transparent}
+.navlink:hover,.navlink:focus-visible{background:#faf6f8;border-left-color:#64162d}
+.hero{background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:none;color:var(--ink);padding:24px}
+.hero h2{color:#64162d;font-family:Georgia,'Times New Roman',serif;font-weight:400}
+.hero p{color:var(--muted)}
+.field span{color:var(--muted)}
+button{background:#64162d;border-radius:4px;box-shadow:none}
+button:disabled{background:#b4a9af}
+input[type=text],input[type=number],select,input[type=file],textarea{background:#fff;border:1px solid #d5cbd0;border-radius:4px;color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:2px solid rgba(100,22,45,.18);outline-offset:1px}
+input[type=checkbox]{accent-color:#64162d}
+table{border-collapse:collapse;table-layout:auto;background:#fff;border-radius:4px}
+th{background:#64162d;color:#fff;font-weight:600}
+td,th{border-bottom:1px solid #eae5e8;padding:11px 9px}
+tr:nth-child(even){background:#fff}
+tbody tr:hover{background:#fcf9fa}
+.summary-card{background:#fff;border-top:3px solid #64162d}
+.summary-card h3{color:#64162d}
+.metric{border-bottom:1px solid var(--line)}
+.metric span:first-child{color:var(--muted)}
+.notice,.decision-box,.report-kpi{background:#fff}
+.pill{background:#fff;color:#64162d;border-color:#d6c3cb;border-radius:4px}
+.stage{background:#fff;border-color:var(--line)}
+.stage span{color:var(--muted)}
+.iso-preview{color:var(--ink)}
+#anomalies{overflow-x:auto}
+#anomalies table.review-table{table-layout:fixed;width:100%;min-width:1150px}
+#anomalies .review-table th,#anomalies .review-table td{width:auto;overflow-wrap:break-word;word-break:normal;hyphens:none;vertical-align:top}
+#anomalies .review-table th{white-space:normal;line-height:1.35}
+#anomalies .review-table td{padding:14px 12px}
+#anomalies .review-table .review-file{max-width:none;overflow-wrap:anywhere;word-break:normal}
+#anomalies .review-table .review-origin{white-space:normal;overflow-wrap:normal}
+#anomalies .review-table .mel-review-status{width:100%;max-width:none;min-width:0}
+#anomalies .review-table .mel-review-comment{width:100%;min-width:0;font:inherit;line-height:1.4}
+#reviewTable{max-width:100%;overflow-x:auto}
+#reviewTable>.table-wrap{overflow-x:auto;max-width:100%}
+.technical-option{display:flex;align-items:flex-start;gap:12px;padding:15px 16px;border:1px solid var(--line);border-left:3px solid #64162d;border-radius:4px;background:#fff;margin-top:16px;cursor:pointer}
+.technical-option input{width:18px;height:18px;flex-shrink:0;margin:3px 0 0;accent-color:#64162d}
+.technical-option strong{display:block;color:#64162d}
+.technical-option .small{display:block;margin-top:4px}
+.technical-notice{margin:12px 0 0;color:#6b535e;font-size:13px}
+#controls{overflow-x:visible}
+#controls table{width:100%}
+details.review-panel{background:#fff;border:1px solid var(--line);border-radius:5px;margin:12px 0}
+details.review-panel>summary{cursor:pointer;list-style:none;padding:14px 17px;font-weight:600;color:#64162d}
+details.review-panel>summary::-webkit-details-marker{display:none}
+details.review-panel>summary::after{content:'+';float:right;font-size:20px;font-weight:400}
+details.review-panel[open]>summary::after{content:'−'}
+details.review-panel[open]>summary{border-bottom:1px solid var(--line)}
+details.review-panel>.review-content{padding:14px}
+.review-toolbar{display:grid;grid-template-columns:170px 185px minmax(220px,1fr);gap:10px;margin:14px 0}
+.review-progress{padding:12px 0;color:var(--muted)}
+.review-table select{min-width:170px;max-width:250px}
+.review-table textarea{min-width:160px;width:100%;min-height:53px;resize:vertical}
+.review-table th{position:sticky;top:0;z-index:1}
+.review-table tr[hidden]{display:none}
+.review-subchecks{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.review-sample{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.review-sample:first-child{border-top:0}
+.mel-visual-check{display:flex;align-items:flex-start;gap:8px;font-size:12px;margin:6px 0;font-weight:400}
+.mel-visual-check input{flex:0 0 auto;margin-top:3px}
+.review-table .review-panel{margin:8px 0}
+.review-table .review-panel>summary{font-size:12px;padding:8px 10px}
+.review-table .review-panel>.review-content{padding:10px}
+.review-origin{font-weight:600;color:#64162d}
+.review-file{max-width:330px;overflow-wrap:anywhere}
+.report-wrap{padding:8px 0}
+#recoBox{background:#fff!important}
+@media(max-width:920px){.topbar{margin:-24px -24px 22px}.layout{grid-template-columns:1fr}.review-toolbar{grid-template-columns:1fr}.sidebar{position:static}}
+@media print{body{background:#fff}.topbar{margin:0}.sidebar{display:none}.layout{display:block}}
 </style>
 </head>
 <body>
@@ -44,8 +128,7 @@
       <a class="navlink" href="#controle"><strong>Contrôle et exports</strong><span>02</span></a>
       <a class="navlink" href="#summary"><strong>Synthèse du contrôle</strong><span>03</span></a>
       <a class="navlink" href="#controls"><strong>Contrôles effectués automatiquement</strong><span>04</span></a>
-      <a class="navlink" href="#anomalies"><strong>Points d’attention détaillés</strong><span>05</span></a>
-      <a class="navlink" href="#rapportMetier"><strong>Rapport de contrôle qualité</strong><span>06</span></a>
+      <a class="navlink" href="#anomalies"><strong>Tableau unifié de vérification</strong><span>05</span></a>
     </aside>
     <main class="main">
       <section class="hero">
@@ -60,12 +143,18 @@
           <label class="field"><span>Dossier de conservation</span><input id="conservName" type="text" value="TIFF"></label>
         </div>
         <div class="field" style="margin-top:14px"><span>Dossier de livraison</span><input id="folder" type="file" webkitdirectory multiple></div>
-        <div id="recoBox" class="card" style="display:none;background:#fff7fb;margin-top:14px;box-shadow:none">
+        <div id="recoBox" class="card" style="background:#fff;margin-top:14px;box-shadow:none">
           <h3>Fichier de récolement</h3>
-          <p class="small">Sélectionnez le fichier de récolement détecté dans la livraison, puis validez-le.</p>
-          <select id="recoSelect"></select>
-          <button id="validateReco" type="button">Valider ce fichier de récolement</button>
-          <span id="recoStatus" class="small"></span>
+          <p class="small">Choisissez votre fichier de récolement Excel (ou CSV), même s’il se trouve hors du dossier de livraison.</p>
+          <div class="field"><span>Sélectionner un fichier de récolement</span>
+            <input id="recoFile" type="file" accept=".xlsx,.xls,.csv">
+          </div>
+          <div id="recoDetected" style="display:none;margin-top:12px">
+            <p class="small">Ou choisir un récolement détecté dans le dossier de livraison :</p>
+            <select id="recoSelect" aria-label="Récolement détecté dans la livraison"></select>
+            <button id="validateReco" type="button">Valider ce fichier de récolement</button>
+          </div>
+          <p id="recoStatus" class="small" role="status">Aucun récolement sélectionné.</p>
         </div>
       </section>
       <section id="controle" class="card">
@@ -74,6 +163,13 @@
           <div class="field"><span>Échantillonnage ISO 2859-1</span><div id="isoPreview" class="iso-preview">Le nombre de vues sera calculé automatiquement après sélection de la livraison.</div></div>
         </div>
         <p class="small">Un échantillon ALÉA distinct est calculé automatiquement pour chaque titre, selon le niveau de contrôle général II et un NQA de 1 %. Chaque vue ne compte qu’une fois : son TIFF est utilisé en priorité pour le contrôle visuel, et son JPEG sert de repli si le TIFF correspondant manque.</p>
+        <label class="technical-option" for="checkTechnicalImages">
+          <input type="checkbox" id="checkTechnicalImages">
+          <span><strong>Effectuer l’analyse technique des images (optionnel)</strong>
+            <span class="small">Lecture des métadonnées EXIF, IPTC et ICC, DPI, dimensions et histogrammes de l’échantillon TIFF/JPEG. Peut allonger sensiblement l’analyse. Désactivée par défaut ; le contrôle des fichiers, du récolement, de la périodicité et le tirage ISO sont toujours effectués.</span>
+          </span>
+        </label>
+        <p class="technical-notice" id="technicalNotice">Mode rapide par défaut : qualité technique des images non examinée. Les vérifications visuelles restent à faire.</p>
         <div class="actions">
           <button id="run">Analyser la livraison</button>
           <button id="exportAttentionExcel" disabled>Exporter les points d’attention détaillés (Excel)</button>
@@ -83,9 +179,28 @@
         <p id="status" class="small"></p><progress id="prog" value="0" max="100" style="display:none"></progress>
       </section>
       <div id="summary" class="card" style="display:none"></div>
-      <div id="controls" class="card" style="display:none"></div>
-      <div id="anomalies" class="card" style="display:none"></div>
-      <div id="rapportMetier" class="card" style="display:none"></div>
+      <div id="controls" class="card" style="display:none">
+        <details id="automaticChecks" class="review-panel"><summary>Contrôles effectués automatiquement</summary><div id="controlContents" class="review-content"></div></details>
+      </div>
+      <section id="anomalies" class="card" style="display:none">
+        <h2>Tableau unifié de vérification</h2>
+        <p class="small">Anomalies détectées et vues tirées selon l’ISO 2859-1. Les constats automatiques restent distincts des vérifications visuelles ; une vue échantillonnée appartenant à un fascicule signalé porte les deux informations.</p>
+        <div class="actions">
+          <button type="button" id="saveReview" disabled>Enregistrer le suivi (JSON)</button>
+          <label class="small">Reprendre un suivi <input id="loadReview" type="file" accept=".json,application/json"></label>
+        </div>
+        <p id="reviewInfo" class="small">Les décisions peuvent être conservées localement puis exportées pour archivage.</p>
+        <div id="reviewProgress" class="review-progress"></div>
+        <div class="review-toolbar">
+          <select id="reviewOrigin"><option value="">Tous les éléments</option><option value="anomaly">Anomalies automatiques</option><option value="sample">Échantillon ISO</option></select>
+          <select id="reviewStatus"><option value="">Tous les statuts</option></select>
+          <input id="reviewSearch" type="search" placeholder="Rechercher un fascicule, fichier ou contrôle…">
+        </div>
+        <div id="reviewTable"></div>
+      </section>
+      <section id="rapportMetier" class="card" style="display:none">
+        <details id="qualityReport" class="review-panel"><summary>Rapport de contrôle qualité</summary><div id="reportContents" class="review-content"></div></details>
+      </section>
     </main>
   </div>
 </div>
@@ -133,7 +248,7 @@ const GallicaQCState = {
   report: { html: '', aleaHtml: '' }
 };
 
-let anomalies=[], files=[], reportHtml='', aleaHtml='', aleaRows=[], recoCandidates=[], validatedReco='', lastIsoPlan=null, lastRecoRead=null, lastRecurrenceSummary=null;
+let anomalies=[], files=[], reportHtml='', aleaHtml='', aleaRows=[], recoCandidates=[], validatedReco='', externalRecoFile=null, lastIsoPlan=null, lastRecoRead=null, lastRecurrenceSummary=null, lastTechnicalExecuted=false;
 const MelanisoftPerformance = {
   heartbeatEvery: 200,
   async yieldToBrowser(message){
@@ -224,7 +339,9 @@ function anomalyBusinessLabel(a){
   const msg=String((a&&a.msg)||'');
   const id=Number(a&&a.control);
   if(id===26 || /Vue\(s\) manquante|vues? manqu/i.test(msg))return 'vues manquantes';
-  if(id===35 || /atypique|en trop|trop de vues|nombre de vues/i.test(msg))return 'vues en trop';
+  if(id===22.5 || /périodicité (quotidienne|hebdomadaire|bimensuelle|mensuelle) atypique/i.test(msg))
+    return 'irrégularité de périodicité';
+  if(id===35 || /nombre de vues atypique|en trop|trop de vues/i.test(msg))return 'nombre de vues atypique';
   if(id===28 || id===29 || /doublon|présent .* fois/i.test(msg))return 'doublon de fichier';
   if(id===32 || /JPEG sans TIFF/i.test(msg))return 'TIFF manquant';
   if(id===33 || /TIFF sans JPEG/i.test(msg))return 'JPEG manquant';
@@ -417,18 +534,41 @@ function compareJpegTiffRows(jpegRows,tiffRows){
     tiffWithoutJpeg:[...tiffByKey].filter(([key])=>!jpegByKey.has(key)).map(([,row])=>row)
   };
 }
-function populateReco(){
-  files=[...$('folder').files]; validatedReco=''; $('recoStatus').textContent=''; lastIsoPlan=null; updateIsoPreview(null);
-  recoCandidates=files.filter(f=>['.xls','.xlsx','.csv'].includes(ext(f.name))).map(f=>f.webkitRelativePath);
-  const box=$('recoBox'), sel=$('recoSelect'); sel.innerHTML='';
-  if(recoCandidates.length){
-    recoCandidates.forEach(p=>{let o=document.createElement('option');o.value=p;o.textContent=p;sel.appendChild(o);});
-    box.style.display='block';
-  } else { box.style.display='none'; }
+function externalRecoPath(file){return file?'__recolement_externe__/'+file.name:'';}
+function externalRecoRow(){
+  if(!externalRecoFile)return null;
+  const f=externalRecoFile, path=externalRecoPath(f);
+  return {file:f,path,name:f.name,parts:[f.name],ext:ext(f.name),size:f.size,parsed:parseName(f.name)};
 }
-$('folder').addEventListener('change', populateReco);
-$('validateReco').onclick=()=>{validatedReco=$('recoSelect').value||''; $('recoStatus').innerHTML=validatedReco?'<span class="ok">Fichier validé : '+esc(validatedReco)+'</span>':'<span class="warn">Aucun fichier sélectionné</span>';};
-
+function populateReco(){
+  files=[...$('folder').files];
+  lastIsoPlan=null; updateIsoPreview(null);
+  recoCandidates=files.filter(f=>['.xls','.xlsx','.csv'].includes(ext(f.name))).map(f=>f.webkitRelativePath);
+  const detected=$('recoDetected'), sel=$('recoSelect');
+  sel.innerHTML='';
+  recoCandidates.forEach(p=>{const o=document.createElement('option');o.value=p;o.textContent=p;sel.appendChild(o);});
+  detected.style.display=recoCandidates.length?'block':'none';
+  if(externalRecoFile){
+    validatedReco=externalRecoPath(externalRecoFile);
+    $('recoStatus').innerHTML='<span class="ok">Fichier sélectionné : '+esc(externalRecoFile.name)+'</span>';
+  }else{
+    validatedReco='';
+    $('recoStatus').textContent=recoCandidates.length?'Récolement détecté : choisissez-le et validez-le, ou importez un autre fichier.':'Aucun récolement sélectionné. Choisissez un fichier ci-dessus.';
+  }
+}
+$('folder').addEventListener('change',populateReco);
+$('recoFile').addEventListener('change',()=>{
+  const f=$('recoFile').files[0]||null;
+  externalRecoFile=f;
+  validatedReco=externalRecoPath(f);
+  $('recoStatus').innerHTML=f?'<span class="ok">Fichier sélectionné : '+esc(f.name)+'</span>':'Aucun récolement sélectionné.';
+  lastRecoRead=null;
+});
+$('validateReco').onclick=()=>{
+  validatedReco=$('recoSelect').value||'';
+  if(validatedReco){externalRecoFile=null;$('recoFile').value='';}
+  $('recoStatus').innerHTML=validatedReco?'<span class="ok">Fichier validé : '+esc(validatedReco)+'</span>':'<span class="warn">Aucun fichier sélectionné</span>';
+};
 
 // La colonne Nombre doit rester lisible :
 // - pour les contrôles de comptage, elle affiche le total utile ;
@@ -1386,7 +1526,10 @@ function buildExhaustivityAudit(imageRows,recoResult){
     if(entry)expectedFascicules++;
     if(diskViews.size)foundFascicules++;
     if(entry&&!diskViews.size){missingFascicules++;rec.problems.push('fascicule attendu mais absent du disque');}
-    if(!entry&&diskViews.size){extraFascicules++;rec.problems.push('fascicule présent sur le disque mais absent du récolement');}
+    if(recoResult&&recoResult.status==='ok'&&!entry&&diskViews.size){
+      extraFascicules++;
+      rec.problems.push('fascicule présent sur le disque mais absent du récolement');
+    }
     if(manual!==null&&prest!==null&&manual!==prest)rec.problems.push(`récolement initial ${manual} vues ≠ prestataire ${prest} vues`);
     if(expected!==null){
       expectedViews+=expected;
@@ -1421,7 +1564,10 @@ function recordExhaustivityAudit(audit){
 function exhaustivitySummaryHtml(){
   const s=lastExhaustivitySummary;
   if(!s)return '';
-  return `<div class="report-section"><h3>Bilan d’exhaustivité</h3><table><tr><th>Indicateur</th><th>Résultat</th></tr>`+
+  const preco=(lastRecoRead&&lastRecoRead.status==='ok')?
+    '<p>Comparaison entre les fichiers et le récolement validé.</p>':
+    '<p><strong>Comparaison au récolement : NON EFFECTUÉE.</strong> Aucun récolement exploitable n’a été validé. Les quantités attendues ou supplémentaires ne doivent pas être interprétées comme un défaut de livraison. Seuls les contrôles de cohérence interne des fichiers restent exploitables.</p>';
+  return `<div class="report-section"><h3>Bilan d’exhaustivité</h3>${preco}<table><tr><th>Indicateur</th><th>Résultat</th></tr>`+
     `<tr><td>Fascicules attendus</td><td>${s.expectedFascicules}</td></tr>`+
     `<tr><td>Fascicules retrouvés</td><td>${s.foundFascicules}</td></tr>`+
     `<tr><td>Fascicules manquants</td><td>${s.missingFascicules}</td></tr>`+
@@ -1436,7 +1582,7 @@ function exhaustivitySummaryHtml(){
 }
 
 
-$('run').onclick=async()=>{try{files=[...$('folder').files]; updateControl1Label(); const C=cfg(); const c3=controls.find(c=>c.id===3); if(c3)c3.name='Arborescence des dossiers conforme ('+C.consult+' / '+C.conserv+')'; anomalies=[]; lastRecurrenceSummary=null; updateRecurrencePreview(null); controls.forEach(c=>{c.status='OK';c.count=0}); lastExhaustivitySummary=null; updateControl1Label(); $('prog').style.display='block'; $('status').textContent='Analyse en cours...';
+$('run').onclick=async()=>{try{lastTechnicalExecuted=false;files=[...$('folder').files]; updateControl1Label(); const C=cfg(); const c3=controls.find(c=>c.id===3); if(c3)c3.name='Arborescence des dossiers conforme ('+C.consult+' / '+C.conserv+')'; anomalies=[]; lastRecurrenceSummary=null; updateRecurrencePreview(null); controls.forEach(c=>{c.status='OK';c.count=0}); lastExhaustivitySummary=null; updateControl1Label(); $('prog').style.display='block'; $('status').textContent='Analyse en cours...';
 setC(1,files.length?'OK':'ERREUR'); setC(2,files.length?'OK':'ERREUR',files.length); if(!files.length)return;
 const rows=files.map(f=>{let parts=f.webkitRelativePath.split('/');return {file:f,path:f.webkitRelativePath,name:f.name,parts,ext:ext(f.name),size:f.size,parsed:parseName(f.name)}});
 await MelanisoftPerformance.yieldToBrowser('Inventaire des fichiers terminé. Classement en cours...');
@@ -1447,7 +1593,7 @@ const calibrationRows=allImageRows.filter(isCalibrationImageRow);
 const imageRows=allImageRows.filter(r=>!isCalibrationImageRow(r));
 const jpeg=imageRows.filter(r=>['.jpg','.jpeg'].includes(r.ext));
 const tiff=imageRows.filter(r=>['.tif','.tiff'].includes(r.ext));
-const recoRows=rows.filter(r=>recoExts.includes(r.ext));
+const recoRows=rows.filter(r=>recoExts.includes(r.ext)).concat(externalRecoFile?[externalRecoRow()]:[]);
 const annexRows=rows.filter(r=>!imageExts.includes(r.ext) && !recoExts.includes(r.ext));
 setC(11,jpeg.length?'OK':'ERREUR',jpeg.length); setC(12,tiff.length?'OK':'ALERTE',tiff.length);
 if(calibrationRows.length)add('INFO',37,'',calibrationRows.length+' mire(s) ou charte(s) colorimétrique(s) détectée(s). Ces fichiers sont attendus et exclus des contrôles de nommage, de vues et de correspondance JPEG/TIFF.');
@@ -1504,7 +1650,7 @@ let byFascTiff={}; tiff.filter(r=>r.parsed.ok).forEach(r=>{let key=r.parts.slice
 let allImageNameBases=new Set(imageRows.map(r=>normKey(baseNoExt(r.name))));
 const diskLookup=buildDiskLookup(imageRows);
 await MelanisoftPerformance.yieldToBrowser('Nommage contrôlé. Lecture du récolement...');
-let recoViewCounts=await loadRecoViewCounts(rows, validatedReco); lastRecoRead=recoViewCounts;
+let recoViewCounts=await loadRecoViewCounts(externalRecoFile?[...rows,externalRecoRow()]:rows, validatedReco); lastRecoRead=recoViewCounts;
 if(recoViewCounts.status==='ok'){
   for(let recoIndex=0;recoIndex<recoViewCounts.entries.length;recoIndex++){
     const e=recoViewCounts.entries[recoIndex];
@@ -1599,10 +1745,17 @@ if(recoViewCounts.status==='ok'){
     }
   }
 }
-const exhaustivityAudit=buildExhaustivityAudit(imageRows,recoViewCounts); recordExhaustivityAudit(exhaustivityAudit);
+const exhaustivityAudit=buildExhaustivityAudit(imageRows,recoViewCounts);
+recordExhaustivityAudit(exhaustivityAudit);
 if(recoViewCounts.status==='ok' && recoCompared>0 && recoDiff===0 && !exhaustivityAudit.diagnostics.length)add('INFO',34,'','Récolement cohérent pour '+recoOk+' ligne(s) exploitée(s).');
-if(recoViewCounts.status!=='ok')add('INFO',34,'',recoViewCounts.message+' La détection statistique des valeurs atypiques reste utilisée comme aide au contrôle.');
-setC(26,anomalies.some(a=>a.control===26)?'ALERTE':'OK',anomalies.filter(a=>a.control===26).length); setC(27,anomalies.some(a=>a.control===27)?'ALERTE':'OK',anomalies.filter(a=>a.control===27).length); setC(34,anomalies.some(a=>a.control===34&&a.type==='ALERTE')?'ALERTE':'OK',new Set(anomalies.filter(a=>a.control===34&&a.type==='ALERTE').map(a=>a.path+'#'+(a.line||''))).size); setC(35,anomalies.some(a=>a.control===35&&a.type==='ALERTE')?'ALERTE':'OK',anomalies.filter(a=>a.control===35&&a.type==='ALERTE').length);
+if(recoViewCounts.status!=='ok')add('INFO',34,'',
+  'Comparaison avec le récolement NON EFFECTUÉE : '+recoViewCounts.message+
+  '. Les contrôles du disque et les statistiques de vues restent disponibles.');
+setC(26,anomalies.some(a=>a.control===26)?'ALERTE':'OK',anomalies.filter(a=>a.control===26).length); setC(27,anomalies.some(a=>a.control===27)?'ALERTE':'OK',anomalies.filter(a=>a.control===27).length); setC(34,recoViewCounts.status==='ok'?
+  (anomalies.some(a=>a.control===34&&a.type==='ALERTE')?'ALERTE':'OK'):
+  'NON EFFECTUÉ',
+  recoViewCounts.status==='ok'?
+    new Set(anomalies.filter(a=>a.control===34&&a.type==='ALERTE').map(a=>a.path+'#'+(a.line||''))).size:0); setC(35,anomalies.some(a=>a.control===35&&a.type==='ALERTE')?'ALERTE':'OK',anomalies.filter(a=>a.control===35&&a.type==='ALERTE').length);
 const pairComparison=compareJpegTiffRows(jpeg,tiff);
 pairComparison.jpegWithoutTiff.forEach(r=>add('ALERTE',32,r.path,'JPEG sans TIFF correspondant dans le même titre'));
 pairComparison.tiffWithoutJpeg.forEach(r=>add('ALERTE',33,r.path,'TIFF sans JPEG correspondant dans le même titre'));
@@ -1610,12 +1763,22 @@ setC(32,pairComparison.jpegWithoutTiff.length?'ALERTE':'OK',pairComparison.jpegW
 setC(33,pairComparison.tiffWithoutJpeg.length?'ALERTE':'OK',pairComparison.tiffWithoutJpeg.length);
 setC(31,pairComparison.jpegWithoutTiff.length||pairComparison.tiffWithoutJpeg.length?'ALERTE':'OK',pairComparison.jpegWithoutTiff.length+pairComparison.tiffWithoutJpeg.length);
 let rec=recoRows; if(validatedReco){setC(36,anomalies.some(a=>a.control===36)?'ALERTE':'OK',rec.length);} else {setC(36,rec.length?'ALERTE':'ALERTE',rec.length); if(rec.length)add('ALERTE',36,rec.map(r=>r.path).join(' | '),'Fichier(s) de récolement candidat(s) détecté(s), mais aucun n’a été validé dans l’interface'); else add('ALERTE',36,'','Aucun fichier de récolement XLS/XLSX/CSV détecté');} let non=annexRows; setC(37,non.length?'ALERTE':'OK',non.length);
-const isoSelection=buildIsoSampleByTitle(jpeg,tiff); lastIsoPlan=isoSelection.summary; updateIsoPreview(lastIsoPlan); aleaRows=isoSelection.sample; let sample=aleaRows;
+const isoSelection=buildIsoSampleByTitle(jpeg,tiff); lastIsoPlan=isoSelection.summary; updateIsoPreview(lastIsoPlan); aleaRows=isoSelection.sample;
+try{
+  // Reprendre le tirage AVANT les contrôles techniques, pour vérifier à nouveau
+  // les mêmes fichiers et non un nouvel échantillon aléatoire.
+  const stored=localStorage.getItem(MEL_REVIEW_PREFIX+melCorpusScope());
+  if(stored)melRestoreReview(JSON.parse(stored));
+}catch(error){ /* Le contrôle fonctionne également sans stockage local. */ }
+let sample=aleaRows;
 if(sample.length)setC(49,'OK',sample.length);
 else {add('ALERTE',49,'','Aucun fichier image exploitable pour constituer l’échantillon ISO par titre.');setC(49,'ALERTE',0);}
-if(recoViewCounts.status!=='ok'){
+const performTechnicalImages=$('checkTechnicalImages').checked;
+lastTechnicalExecuted=performTechnicalImages;
+if(performTechnicalImages&&recoViewCounts.status!=='ok'){
   add('ALERTE',52,'','Conformité du contenu IPTC non vérifiable : le récolement n’a pas pu être exploité. '+recoViewCounts.message);
 }
+if(performTechnicalImages){
 await MelanisoftPerformance.yieldToBrowser('Contrôles métier terminés. Analyse technique des images...');
 const technicalSample=buildTechnicalSampleRows(sample);
 let max=technicalSample.length,done=0,histogramSuccess=0;
@@ -1683,33 +1846,44 @@ const technicalTiffCount=technicalSample.filter(r=>['.tif','.tiff'].includes(r.e
 if(!technicalSample.length)[30.5,43,44,47,51,52,53].forEach(id=>setC(id,'NON APPLICABLE',0));
 if(!technicalJpegCount)[41,42].forEach(id=>setC(id,'NON APPLICABLE',0));
 if(!technicalTiffCount)[45,46].forEach(id=>setC(id,'NON APPLICABLE',0));
+}else{
+  [30.5,41,42,43,44,45,46,47,51,52,53].forEach(id=>setC(id,'NON EFFECTUÉ',0));
+  $('technicalNotice').textContent='Analyse technique non effectuée : métadonnées, DPI, dimensions et histogrammes non vérifiés. Relancer avec l’option cochée pour les contrôler.';
+}
+// La détection des fichiers très petits repose sur la taille de l'inventaire :
+ // elle reste exécutée même lorsque l'analyse technique approfondie est désactivée.
+const sizeIssues=anomalies.filter(a=>a.control===48&&a.type!=='INFO');
+setC(48,sizeIssues.length?'ALERTE':'OK',sizeIssues.length);
 setC(50,'OK');
-render(rows, sample); $('exportAttentionExcel').disabled=false; $('exportHtml').disabled=false;  $('exportAleaExcel').disabled=false; $('prog').style.display='none'; $('status').textContent='Contrôle terminé.';}catch(e){$('prog').style.display='none'; $('status').innerHTML='<span class=err>Erreur pendant le contrôle : '+esc(e && (e.message||e))+'</span>'; console.error(e);}}
+render(rows, sample); $('exportAttentionExcel').disabled=false; $('exportHtml').disabled=false;  $('exportAleaExcel').disabled=false; $('prog').style.display='none'; $('status').textContent=lastTechnicalExecuted?'Contrôle terminé, analyse technique incluse.':'Contrôle rapide terminé, analyse technique non effectuée.';}catch(e){$('prog').style.display='none'; $('status').innerHTML='<span class=err>Erreur pendant le contrôle : '+esc(e && (e.message||e))+'</span>'; console.error(e);}}
 
 function controlChapter(id){
-  // Les chapitres sont désormais calculés à partir du numéro affiché,
-  // et non plus à partir des anciens identifiants techniques hérités de la V2.
-  // Cela garantit un affichage réellement continu : 1, 2, 3, 4, 5… de haut en bas.
-  const n=Number(displayControlNumber(id));
-  if(n>=1 && n<=7)return 'Contrôle de la livraison';
-  if(n>=8 && n<=43)return 'Contrôle des fichiers';
-  if(n>=44 && n<=47)return 'Qualité des images';
-  if(n>=48 && n<=49)return 'Contrôle de cohérence';
-  if(n>=50)return 'Restitution';
-  return 'Autres contrôles';
+  const n=Number(id);
+  if([1,2,3,36,37,38,39].includes(n))return '1. Sources, livraison et récolement';
+  if([7,8,9,10,21,22,22.5,23,24,25,34,35].includes(n))return '2. Arborescence, dates et cohérence métier';
+  if([11,12,13,14,15,16,17,18,19,20,26,27,28,29,30,31,32,33,48].includes(n))
+    return '3. Inventaire, nommage et correspondance JPEG / TIFF';
+  if([30.5,41,42,43,44,45,46,47,51,52,53].includes(n))
+    return '4. Qualité technique et métadonnées des images';
+  if([49,50].includes(n))return '5. Échantillonnage ISO et restitution';
+  return '6. Autres contrôles';
 }
 function groupedControlsHtml(){
-  const chapterOrder=['Contrôle de la livraison','Contrôle des fichiers','Qualité des images','Contrôle de cohérence','Restitution','Autres contrôles'];
-  const chapters=chapterOrder.map(name=>({name,items:[]}));
-  orderedControls().forEach(c=>{
-    const name=controlChapter(c.id);
-    let chapter=chapters.find(x=>x.name===name);
-    if(!chapter){chapter={name,items:[]};chapters.push(chapter);}
-    chapter.items.push(c);
+  const groups=new Map();
+  orderedControls().forEach(control=>{
+    const chapter=controlChapter(control.id);
+    if(!groups.has(chapter))groups.set(chapter,[]);
+    groups.get(chapter).push(control);
   });
-  return chapters.filter(ch=>ch.items.length).map(ch=>'<h3>'+esc(ch.name)+'</h3><table><tr><th>N°</th><th>Contrôle</th><th>Statut</th><th>Nb</th></tr>'+ch.items.map(c=>`<tr><td>${displayControlNumber(c.id)}</td><td>${c.name}</td><td class="${c.status==='OK'?'ok':c.status==='ERREUR'?'err':c.status==='NON APPLICABLE'?'small':'warn'}">${c.status}</td><td>${countDisplay(c)}</td></tr>`).join('')+'</table>').join('');
+  return [...groups].sort(([a],[b])=>a.localeCompare(b,'fr')).map(([chapter,items])=>
+    '<details class="review-panel"><summary>'+esc(chapter)+' — '+items.length+
+    ' contrôles, '+items.filter(c=>c.status==='ALERTE'||c.status==='ERREUR').length+
+    ' alertes</summary><div class="review-content"><table><thead><tr><th>N°</th><th>Contrôle</th><th>Statut</th><th>Nombre</th></tr></thead><tbody>'+
+    items.map(c=>'<tr><td>'+displayControlNumber(c.id)+'</td><td>'+esc(c.name)+'</td><td class="'+
+      (c.status==='OK'?'ok':c.status==='ERREUR'?'err':c.status==='NON APPLICABLE'?'small':'warn')+
+      '">'+esc(c.status)+'</td><td>'+countDisplay(c)+'</td></tr>').join('')+
+    '</tbody></table></div></details>').join('');
 }
-
 
 function getReportStats(rows){
   const imageExts=['.jpg','.jpeg','.tif','.tiff'];
@@ -1717,7 +1891,8 @@ function getReportStats(rows){
   const imageRows=allImageRows.filter(r=>!isCalibrationImageRow(r));
   const jpegRows=imageRows.filter(r=>['.jpg','.jpeg'].includes(r.ext));
   const tiffRows=imageRows.filter(r=>['.tif','.tiff'].includes(r.ext));
-  const fascicules=new Set(imageRows.map(r=>r.parts.slice(0,-1).join('/')).filter(Boolean));
+  const fascicules=new Set(imageRows.map(r=>
+    exhaustivityIdentityFromRow(r)||anomalyFasciculeKey({path:r.path})).filter(Boolean));
   const nonInfo=anomalies.filter(a=>a.type!=='INFO');
   const errorCount=nonInfo.filter(a=>a.type==='ERREUR').length;
   const alertCount=nonInfo.filter(a=>a.type==='ALERTE').length;
@@ -1733,6 +1908,8 @@ function buildDecision(stats){
   if(stats.al>0 || stats.alertCount>0){
     return {level:'warn',title:'Contrôle terminé avec points d’attention',text:'La livraison a été analysée. Les alertes listées ci-dessous doivent être vérifiées avant la validation définitive.'};
   }
+  if(!lastTechnicalExecuted)return {level:'warn',title:'Contrôle automatique partiel — analyse technique non effectuée',
+    text:'Aucun défaut détecté dans les contrôles exécutés. L’analyse technique des images a été volontairement omise ; aucune conformité technique ne peut être conclue. Le contrôle visuel reste à réaliser.'};
   return {level:'ok',title:'Contrôle terminé sans anomalie automatique',text:'Aucune erreur ni alerte n’a été détectée. Le contrôle visuel de l’échantillon reste à réaliser.'};
 }
 function reportIntroText(stats){
@@ -1743,7 +1920,9 @@ function reportIntroText(stats){
 function reportStatusSentence(stats){
   if(stats.errorCount>0 || stats.er>0)return 'Le contrôle a relevé des erreurs à corriger avant validation.';
   if(stats.alertCount>0 || stats.al>0)return 'Le contrôle a relevé des points d’attention à examiner.';
-  return 'Les contrôles automatiques ne signalent pas d’anomalie.';
+  return lastTechnicalExecuted?
+    'Les contrôles automatiques exécutés ne signalent pas d’anomalie.':
+    'Les contrôles automatiques exécutés ne signalent pas d’anomalie ; analyse technique des images non effectuée.';
 }
 function anomalySentence(a){
   const msg=String(a.msg||'');
@@ -1799,7 +1978,9 @@ function buildReportMetierHtml(rows){
   const qualityRows=qualityIds.map(id=>controls.find(x=>String(x.id)===String(id))).filter(Boolean);
   return `<h2>Rapport de contrôle qualité</h2>
     <div class="decision-box"><h3 class="${cls}">${esc(decision.title)}</h3><p>${esc(decision.text)}</p></div>
-    <div class="report-section"><h3>Résumé</h3><p>${esc(reportIntroText(stats))}</p><p>${esc(reportStatusSentence(stats))}</p></div>
+    <div class="report-section"><h3>Résumé</h3><p>${esc(reportIntroText(stats))}</p><p>${esc(reportStatusSentence(stats))}</p>
+      <p><strong>Analyse technique des images :</strong> ${lastTechnicalExecuted?'effectuée':'non effectuée (option désactivée)'}.
+      ${lastTechnicalExecuted?'':'Les métadonnées EXIF/IPTC/ICC, la résolution, les dimensions et les histogrammes n’ont pas été vérifiés.'}</p></div>
     <div class="report-kpis">
       <div class="report-kpi"><span>Fichiers analysés</span><b>${stats.totalFiles}</b></div>
       <div class="report-kpi"><span>Images JPEG</span><b>${stats.jpegCount}</b></div>
@@ -1820,9 +2001,210 @@ function buildReportMetierHtml(rows){
     <div class="report-section"><h3>Conclusion</h3><p>Les contrôles automatiques ont été réalisés sur la livraison sélectionnée. Les points signalés doivent être examinés par le contrôleur avant validation définitive. Le fichier ALÉA complète ce rapport par un contrôle visuel de l’échantillon.</p></div>`;
 }
 
-function render(rows,sample){syncGallicaQCState(); let ok=controls.filter(c=>c.status==='OK').length, al=controls.filter(c=>c.status==='ALERTE').length, er=controls.filter(c=>c.status==='ERREUR').length; $('summary').style.display='block'; $('controls').style.display='block'; $('anomalies').style.display='block'; $('rapportMetier').style.display='block';
+/* Suivi humain distinct des constats techniques et de la décision ISO. */
+const MEL_REVIEW_OPTIONS=['Non vérifié','À contrôler','Contrôlé — conforme','Contrôlé — anomalie confirmée','Contrôlé — sans suite'];
+const MEL_VISUAL_CHECKS=['Page entière / double page','Cadrage et marges','Sens de lecture',
+  'Redressement','Lisibilité','Date et numéro de fascicule','Colorimétrie et rendu',
+  'Taille conforme à l’original (100 %)'];
+const MelReview={anomalies:new Map(),samples:new Map(),comments:new Map(),checks:new Map(),scope:'',loaded:false};
+const MEL_REVIEW_PREFIX='melanisoft-suivi-v1:';
+function melPath(value){return String(value||'').replace(/\\/g,'/').toLowerCase().trim();}
+function melAnomalyKey(item){return 'A|'+melPath(item.path);}
+function melSampleKey(item){return 'S|'+melPath(item.path)+'|'+String(item.size||'');}
+function melCorpusScope(){
+  // Empreinte déterministe : nom et taille de tous les fichiers, configuration et récolement.
+  // Destinée à prévenir les imports accidentels entre livraisons, non à certifier les fichiers.
+  let a=2166136261,b=2166136261;
+  const paths=files.map(f=>melPath(f.webkitRelativePath||f.name)+'|'+(f.size||0))
+    .sort();
+  const values=[...paths,'JPEG='+cfg().consultNorm,'TIFF='+cfg().conservNorm,
+    'RECO='+melPath(validatedReco)];
+  for(const entry of values){
+    for(let i=0;i<entry.length;i++){
+      a=Math.imul(a^entry.charCodeAt(i),16777619)>>>0;
+      b=Math.imul(b^entry.charCodeAt(i),2246822519)>>>0;
+    }
+    a=Math.imul(a^10,16777619)>>>0;b=Math.imul(b^10,2246822519)>>>0;
+  }
+  return files.length+':'+a.toString(16)+':'+b.toString(16);
+}
+function melReviewStatus(key){return (key.startsWith('A|')?MelReview.anomalies:MelReview.samples).get(key)||'Non vérifié';}
+function melReviewFormat(){
+  return {format:'melanisoft-suivi-v1',scope:MelReview.scope,exportedAt:new Date().toISOString(),
+    selection:aleaRows.map(melSampleKey),
+    anomalies:[...MelReview.anomalies].map(([key,status])=>({key,status})),
+    samples:[...MelReview.samples].map(([key,status])=>({key,status})),
+    comments:[...MelReview.comments].map(([key,comment])=>({key,comment})),
+    checks:[...MelReview.checks].map(([key,values])=>({key,values:[...values].sort((a,b)=>a-b)}))};
+}
+function melRestoreReview(data){
+  if(!data||data.format!=='melanisoft-suivi-v1'||data.scope!==melCorpusScope())
+    throw new Error('Ce suivi ne correspond pas à la livraison sélectionnée.');
+  const sourceRows=files.map(f=>({file:f,path:f.webkitRelativePath||f.name,
+    name:f.name,parts:(f.webkitRelativePath||f.name).split('/'),size:f.size,
+    ext:ext(f.name),parsed:parseName(f.name)}));
+  // Chaque vue candidate reprend exactement la priorité TIFF utilisée par
+  // buildIsoSampleByTitle. Les fichiers non-image et les vues en double sont exclus.
+  const views=new Map();
+  for(const row of sourceRows){
+    if(!['.jpg','.jpeg','.tif','.tiff'].includes(row.ext)||isCalibrationImageRow(row))continue;
+    const k=titlePathForRow(row)+'|'+imageLogicalKey(row);
+    if(!views.has(k))views.set(k,{tiff:[],jpeg:[]});
+    views.get(k)[['.tif','.tiff'].includes(row.ext)?'tiff':'jpeg'].push(row);
+  }
+  const eligible=new Map();
+  for(const group of views.values()){
+    const row=group.tiff[0]||group.jpeg[0];
+    if(row)eligible.set(melSampleKey(row),row);
+  }
+  const knownImageKeys=new Set(eligible.keys());
+  const anomalyKeys=new Set(consolidatedAnomalies().map(melAnomalyKey));
+  // Le tirage historique est repris uniquement s'il contient le même nombre de vues
+  // et la même répartition par titre que celui déterminé pour la livraison.
+  if(Array.isArray(data.selection)&&data.selection.length===aleaRows.length&&
+    new Set(data.selection).size===data.selection.length &&
+    data.selection.every(key=>knownImageKeys.has(key))){
+    const proposed=data.selection.map(key=>eligible.get(key));
+    const profile=items=>{
+      const counts=new Map();
+      for(const row of items){const name=titlePathForRow(row);counts.set(name,(counts.get(name)||0)+1);}
+      return JSON.stringify([...counts].sort(([a],[b])=>a.localeCompare(b,'fr')));
+    };
+    const uniqueViews=new Set(proposed.map(row=>row&&titlePathForRow(row)+'|'+imageLogicalKey(row)));
+    if(proposed.every(Boolean)&&uniqueViews.size===proposed.length&&profile(proposed)===profile(aleaRows)){
+      aleaRows=proposed.map(row=>{
+        const title=titlePathForRow(row);
+        const plan=(lastIsoPlan?.plans||[lastIsoPlan]).find(p=>p&&p.titlePath===title);
+        return {...row,isoTitle:plan?.title||titleLabelForRow(row),
+          isoTitlePath:title,isoLotSize:plan?.lotSize||'',isoCode:plan?.code||'',
+          isoAccept:plan?.accept,isoReject:plan?.reject,
+          isoLogicalView:imageLogicalKey(row),
+          isoSourceKind:['.tif','.tiff'].includes(row.ext)?'TIFF':'JPEG (repli)'};
+      });
+    }
+  }
+  const sampleKeys=new Set(aleaRows.map(melSampleKey));
+  const statuses=source=>{
+    const map=new Map();
+    if(Array.isArray(source))for(const item of source)
+      if(item&&MEL_REVIEW_OPTIONS.includes(item.status)&&item.status!=='Non vérifié')
+        map.set(item.key,item.status);
+    return map;
+  };
+  MelReview.anomalies=new Map([...statuses(data.anomalies)].filter(([k])=>anomalyKeys.has(k)));
+  MelReview.samples=new Map([...statuses(data.samples)].filter(([k])=>sampleKeys.has(k)));
+  MelReview.comments=new Map();
+  const validKeys=new Set([...sampleKeys,...anomalyKeys]);
+  if(Array.isArray(data.comments))for(const item of data.comments){
+    if(item&&validKeys.has(item.key)&&typeof item.comment==='string')
+      MelReview.comments.set(item.key,item.comment.slice(0,2000));
+  }
+  MelReview.checks=new Map();
+  if(Array.isArray(data.checks))for(const item of data.checks){
+    if(!item||!sampleKeys.has(item.key)||!Array.isArray(item.values))continue;
+    const indexes=new Set(item.values.filter(v=>Number.isInteger(v)&&v>=0&&v<MEL_VISUAL_CHECKS.length));
+    if(indexes.size)MelReview.checks.set(item.key,indexes);
+  }
+  return MelReview.anomalies.size+MelReview.samples.size;
+}
+function melSaveLocal(){
+  try{
+    localStorage.setItem(MEL_REVIEW_PREFIX+MelReview.scope,JSON.stringify(melReviewFormat()));
+    $('reviewInfo').textContent='Suivi conservé dans ce navigateur. Exportez le JSON pour une sauvegarde indépendante.';
+  }catch(e){
+    $('reviewInfo').textContent='Stockage local indisponible : exportez le fichier JSON pour conserver le suivi.';
+  }
+}
+function melStartReview(){
+  MelReview.scope=melCorpusScope();MelReview.loaded=true;
+  MelReview.anomalies=new Map();MelReview.samples=new Map();MelReview.comments=new Map();MelReview.checks=new Map();
+  try{
+    const saved=localStorage.getItem(MEL_REVIEW_PREFIX+MelReview.scope);
+    if(saved){const count=melRestoreReview(JSON.parse(saved));
+      $('reviewInfo').textContent=count+' statut(s) restauré(s) pour cette livraison.';}
+    else $('reviewInfo').textContent='Nouveau contrôle : sauvegardez régulièrement le suivi JSON.';
+  }catch(e){$('reviewInfo').textContent='Aucune sauvegarde compatible retrouvée : utilisez un export JSON.';}
+  $('saveReview').disabled=false;
+}
+function melReviewRows(){
+  const groups=consolidatedAnomalies();
+  const rows=groups.map(group=>({kind:'anomaly',group,key:melAnomalyKey(group),samples:[]}));
+  const byFascicule=new Map(rows.map(row=>[melPath(row.group.path),row]));
+  for(const sample of aleaRows){
+    const key=melSampleKey(sample);
+    const fascicule=melPath(anomalyFasciculeKey({path:sample.path}));
+    const parent=byFascicule.get(fascicule);
+    if(parent)parent.samples.push({sample,key});
+    else rows.push({kind:'sample',sample,key,samples:[]});
+  }
+  return rows;
+}
+function melReviewSelect(key,status){
+  return '<select class="mel-review-status" data-key="'+esc(key)+'" aria-label="État du contrôle métier">'+
+    MEL_REVIEW_OPTIONS.map(choice=>'<option value="'+esc(choice)+'"'+(choice===status?' selected':'')+'>'+
+    esc(choice)+'</option>').join('')+'</select>';
+}
+function renderReviewTable(){
+  const rows=melReviewRows();
+  const origin=$('reviewOrigin').value,status=$('reviewStatus').value;
+  const search=($('reviewSearch').value||'').toLowerCase().trim();
+  const visible=rows.filter(row=>{
+    if(origin==='anomaly'&&row.kind!=='anomaly')return false;
+    if(origin==='sample'&&row.kind!=='sample'&&!row.samples.length)return false;
+    const allKeys=row.kind==='anomaly'?[row.key,...row.samples.map(e=>e.key)]:[row.key];
+    if(status&&!allKeys.some(key=>melReviewStatus(key)===status))return false;
+    if(!search)return true;
+    const data=row.kind==='anomaly'?row.group:row.sample;
+    return [data.path,data.nature,data.details,data.name,data.isoTitle,...(row.samples||[]).map(e=>e.sample.path)]
+      .join(' ').toLowerCase().includes(search);
+  });
+  const a=rows.filter(row=>row.kind==='anomaly').length;
+  const n=aleaRows.length;
+  const doneA=rows.filter(row=>row.kind==='anomaly'&&melReviewStatus(row.key).startsWith('Contrôlé')).length;
+  const doneS=aleaRows.filter(row=>melReviewStatus(melSampleKey(row)).startsWith('Contrôlé')).length;
+  $('reviewProgress').textContent=doneA+' / '+a+' fascicules avec anomalie contrôlés ; '+
+    doneS+' / '+n+' vues de l’échantillon ISO contrôlées. Les décisions restent indépendantes.';
+  const sampleBox=(sample,key)=>'<div class="review-sample"><span class="review-origin">Vue ISO · '+
+    esc(sample.isoTitle||titleLabelForRow(sample))+'</span> — '+esc(sample.path)+
+    '<div class="small">Lettre '+esc(sample.isoCode||'—')+
+    ' · Ac '+esc(sample.isoAccept??'—')+' / Re '+esc(sample.isoReject??'—')+
+    ' · TIFF prioritaire, JPEG si absent</div>'+
+    melReviewSelect(key,melReviewStatus(key))+
+    '<textarea class="mel-review-comment" data-key="'+esc(key)+'" placeholder="Contrôle visuel : cadrage, marges, lisibilité, couleur…">'+
+    esc(MelReview.comments.get(key)||'')+'</textarea>'+
+    '<details class="review-panel"><summary>Huit points du contrôle visuel</summary><div class="review-content">'+
+    MEL_VISUAL_CHECKS.map((label,i)=>'<label class="mel-visual-check"><input type="checkbox" class="mel-check" data-key="'+
+      esc(key)+'" data-point="'+i+'"'+(MelReview.checks.get(key)?.has(i)?' checked':'')+'>'+
+      esc(label)+'</label>').join('')+'</div></details></div>';
+  $('reviewTable').innerHTML='<div class="table-wrap"><table class="review-table"><colgroup><col style="width:13%"><col style="width:26%"><col style="width:34%"><col style="width:27%"></colgroup><thead><tr>'+
+    '<th>Origine</th><th>Élément concerné</th><th>Constat ou contrôle visuel</th><th>État / commentaire</th></tr></thead><tbody>'+
+    visible.slice(0,5000).map(row=>{
+      if(row.kind==='sample'){
+        const s=row.sample;return '<tr><td class="review-origin">Échantillon ISO</td><td class="review-file">'+
+          esc(s.path)+'</td><td>Contrôle visuel d’une vue. '+esc(s.isoTitle||'')+
+          '</td><td>'+sampleBox(s,row.key)+'</td></tr>';
+      }
+      const g=row.group;
+      return '<tr><td class="review-origin">Anomalie'+(row.samples.length?' + ISO':'')+'</td>'+
+        '<td class="review-file">'+esc(g.path)+'<div class="small">Récolement : '+esc(g.line||'—')+
+        ' · '+g.count+' constat(s)</div></td><td><strong>'+esc(g.nature)+'</strong>'+
+        '<div class="small">'+esc(g.details)+'</div></td><td>'+
+        melReviewSelect(row.key,melReviewStatus(row.key))+
+        '<textarea class="mel-review-comment" data-key="'+esc(row.key)+'" placeholder="Justification métier, réfection éventuelle, contrôle sur les originaux…">'+
+        esc(MelReview.comments.get(row.key)||'')+'</textarea>'+
+        (row.samples.length?'<div class="review-subchecks">'+row.samples.map(({sample,key})=>
+          sampleBox(sample,key)).join('')+'</div>':'')+'</td></tr>';
+    }).join('')+'</tbody></table></div>'+
+    (visible.length>5000?'<p class="small">Affichage limité à 5 000 groupes ; les constats d’origine sont conservés.</p>':'');
+}
+function render(rows,sample){
+melStartReview();
+sample=aleaRows;
+syncGallicaQCState(); let ok=controls.filter(c=>c.status==='OK').length, al=controls.filter(c=>c.status==='ALERTE').length, er=controls.filter(c=>c.status==='ERREUR').length; $('summary').style.display='block'; $('controls').style.display='block'; $('anomalies').style.display='block'; $('rapportMetier').style.display='block';
 const imageCount=rows.filter(r=>['.jpg','.jpeg','.tif','.tiff'].includes(r.ext)).length;
-const fascCount=new Set(rows.filter(r=>['.jpg','.jpeg','.tif','.tiff'].includes(r.ext)).map(r=>r.parts.slice(0,-1).join('/')).filter(Boolean)).size;
+const fascCount=new Set(rows.filter(r=>['.jpg','.jpeg','.tif','.tiff'].includes(r.ext))
+  .map(r=>exhaustivityIdentityFromRow(r)||anomalyFasciculeKey({path:r.path}))
+  .filter(Boolean)).size;
 const recoLabel=validatedReco?esc(validatedReco):'<span class="warn">Aucun fichier validé</span>';
 const recoRead=(lastRecoRead&&lastRecoRead.status==='ok')?`${lastRecoRead.entries.length} lignes exploitables`:(validatedReco?(lastRecoRead?esc(lastRecoRead.message):'Lecture non réalisée'):'Sélection nécessaire');
 const iso=lastIsoPlan||iso2859Plan(sample.length);
@@ -1838,6 +2220,11 @@ $('summary').innerHTML=`<h2>Synthèse du contrôle</h2><div class="summary-grid"
     <div class="metric"><span>Contrôles en alerte</span><strong class="status-warn">${al}</strong></div>
     <div class="metric"><span>Contrôles en erreur</span><strong class="status-err">${er}</strong></div>
     <div class="metric"><span>Fascicules avec anomalie</span><strong>${consolidatedAnomalies().length}</strong></div>
+  </div></div>
+  <div class="summary-card"><h3>Périmètre du contrôle</h3><div class="metric-list">
+    <div class="metric"><span>Inventaire, récolement, dates et noms</span><strong>Effectués</strong></div>
+    <div class="metric"><span>Analyse technique de l’échantillon</span><strong class="${lastTechnicalExecuted?'status-ok':'status-warn'}">${lastTechnicalExecuted?'Effectuée':'Non effectuée'}</strong></div>
+    <div class="metric"><span>Contrôle visuel humain</span><strong>À compléter</strong></div>
   </div></div>
   <div class="summary-card"><h3>Échantillonnage ISO 2859-1</h3><div class="metric-list">
     <div class="metric"><span>Lot de référence</span><strong>${iso.lotSize} vues</strong></div>
@@ -1855,12 +2242,16 @@ $('summary').innerHTML=`<h2>Synthèse du contrôle</h2><div class="summary-grid"
     <div class="metric"><span>Périodicité des fascicules</span><strong>${lastRecurrenceSummary?esc(lastRecurrenceSummary.label):'Contrôle automatique non lancé'}</strong></div>
   </div></div>
 </div>`;
-$('controls').innerHTML='<h2>Contrôles effectués automatiquement</h2>'+groupedControlsHtml();
+$('controlContents').innerHTML=groupedControlsHtml();$('automaticChecks').open=false;
+$('technicalNotice').textContent=lastTechnicalExecuted?
+  'Analyse technique des images exécutée sur l’échantillon ISO.':
+  'Analyse technique non effectuée. Les métadonnées, DPI, dimensions et histogrammes restent à vérifier si nécessaire.';
 const consolidatedRows=consolidatedAnomalies();
-$('anomalies').innerHTML='<h2>Points d’attention détaillés</h2><p class="small">Une seule ligne est affichée par fascicule. Les natures et les détails concatènent toutes les anomalies détectées pour ce fascicule.</p><table class="attention-table"><tr><th>Niveau</th><th>Ligne du récolement</th><th>Nature métier</th><th>Fichier ou fascicule concerné</th><th>Constat consolidé</th></tr>'+consolidatedRows.slice(0,5000).map(a=>`<tr><td>${esc(a.types||a.type)}</td><td>${esc(a.line||'')}</td><td>${esc(a.nature)}</td><td>${esc(a.path)}</td><td>${esc(a.details)}</td></tr>`).join('')+'</table>'+(consolidatedRows.length>5000?'<p>Affichage limité à 5000 lignes. L’export Excel contient la liste complète consolidée.</p>':'');
-$('rapportMetier').innerHTML=exhaustivitySummaryHtml()+buildReportMetierHtml(rows);
-reportHtml='<!doctype html><meta charset=utf-8><title>MÉLANISOFT — Rapport de contrôle qualité</title><h1>MÉLANISOFT</h1><h2>Rapport de contrôle qualité</h2>'+$('summary').innerHTML+$('rapportMetier').innerHTML+$('controls').innerHTML+$('anomalies').innerHTML;
-GallicaQCState.report.metierHtml=$('rapportMetier').innerHTML;
+$('reportContents').innerHTML=exhaustivitySummaryHtml()+buildReportMetierHtml(rows);
+$('qualityReport').open=false;
+renderReviewTable();
+reportHtml='<!doctype html><meta charset=utf-8><title>MÉLANISOFT — Rapport de contrôle qualité</title><h1>MÉLANISOFT</h1><h2>Rapport de contrôle qualité</h2>'+$('summary').innerHTML+$('rapportMetier').innerHTML+$('controlContents').innerHTML+$('reviewTable').innerHTML;
+GallicaQCState.report.metierHtml=$('reportContents').innerHTML;
 aleaHtml=buildAleaHtml(rows, sample);
 }
 function buildRecoObservationsHtml(){
@@ -2148,7 +2539,7 @@ function buildAttentionExcel(sourceRows){
   });
 }
 
-function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function download(name,content,type){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
 
 function buildReportTxt(){
@@ -2176,6 +2567,7 @@ function buildReportTxt(){
   push('Images TIFF : '+stats.tiffCount);
   push('Fascicules détectés : '+stats.fascCount);
   push('Anomalies signalées : '+stats.nonInfo.length);
+  push('Analyse technique des images : '+(lastTechnicalExecuted?'effectuée':'NON EFFECTUÉE (option désactivée)'));
   push('Alertes : '+stats.alertCount);
   push('Erreurs : '+stats.errorCount);
   blank();
@@ -2298,6 +2690,71 @@ const GallicaQC = {
   syncState: syncGallicaQCState
 };
 window.GallicaQC = GallicaQC;
+
+
+/* Le suivi de vérification reste un état métier séparé des résultats ISO. */
+$('reviewOrigin').addEventListener('change',renderReviewTable);
+$('reviewStatus').innerHTML='<option value="">Tous les statuts</option>'+
+  MEL_REVIEW_OPTIONS.map(status=>'<option value="'+esc(status)+'">'+esc(status)+'</option>').join('');
+$('reviewStatus').addEventListener('change',renderReviewTable);
+$('reviewSearch').addEventListener('input',renderReviewTable);
+$('reviewTable').addEventListener('change',event=>{
+  if(!event.target.matches('.mel-review-status')||!MelReview.loaded)return;
+  const key=event.target.dataset.key,value=event.target.value;
+  if(!MEL_REVIEW_OPTIONS.includes(value))return;
+  const target=key.startsWith('A|')?MelReview.anomalies:MelReview.samples;
+  if(value==='Non vérifié')target.delete(key);else target.set(key,value);
+  melSaveLocal();
+  if($('reviewStatus').value)renderReviewTable();
+  else{
+    const rows=melReviewRows();
+    $('reviewProgress').textContent=rows.filter(row=>row.kind==='anomaly'&&melReviewStatus(row.key).startsWith('Contrôlé')).length+
+      ' / '+rows.filter(row=>row.kind==='anomaly').length+' anomalies vérifiées ; '+
+      aleaRows.filter(row=>melReviewStatus(melSampleKey(row)).startsWith('Contrôlé')).length+
+      ' / '+aleaRows.length+' vues ISO vérifiées.';
+  }
+});
+$('reviewTable').addEventListener('input',event=>{
+  if(!event.target.matches('.mel-review-comment')||!MelReview.loaded)return;
+  const key=event.target.dataset.key;
+  if(!key.startsWith('S|')&&!key.startsWith('A|'))return;
+  const value=event.target.value.slice(0,2000);
+  if(value)MelReview.comments.set(key,value);else MelReview.comments.delete(key);
+  melSaveLocal();
+});
+$('reviewTable').addEventListener('change',event=>{
+  if(!event.target.matches('.mel-check')||!MelReview.loaded)return;
+  const key=event.target.dataset.key,index=Number(event.target.dataset.point);
+  if(!key.startsWith('S|')||!Number.isInteger(index)||index<0||index>=MEL_VISUAL_CHECKS.length)return;
+  const values=MelReview.checks.get(key)||new Set();
+  if(event.target.checked)values.add(index);else values.delete(index);
+  if(values.size)MelReview.checks.set(key,values);else MelReview.checks.delete(key);
+  melSaveLocal();
+});
+$('saveReview').addEventListener('click',()=>{
+  if(!MelReview.loaded)return;
+  download('Melanisoft_suivi_controle.json',JSON.stringify(melReviewFormat(),null,2),'application/json;charset=utf-8');
+  $('reviewInfo').textContent='Sauvegarde JSON exportée : conservez-la avec les fichiers de livraison.';
+});
+$('loadReview').addEventListener('change',async event=>{
+  const file=event.target.files?.[0];
+  if(!file||!MelReview.loaded)return;
+  try{
+    const previous=aleaRows.map(melSampleKey).join('|');
+    const count=melRestoreReview(JSON.parse(await file.text()));
+    const sampleChanged=previous!==aleaRows.map(melSampleKey).join('|');
+    melSaveLocal();renderReviewTable();
+    $('reviewInfo').textContent=count+' état(s) restauré(s) pour cette livraison. '+
+      (sampleChanged?'Le tirage ISO a été repris : relancez « Analyser la livraison » pour que les contrôles techniques portent sur les mêmes vues.':
+        'Le tirage ISO est inchangé.');
+  }catch(error){
+    $('reviewInfo').textContent='Import refusé : '+String(error.message||error);
+  }finally{event.target.value='';}
+});
+window.MelanisoftReview={options:MEL_REVIEW_OPTIONS,visualChecks:MEL_VISUAL_CHECKS,
+  scope:melCorpusScope,save:melReviewFormat,
+  restore:melRestoreReview,rows:melReviewRows,keyForAnomaly:melAnomalyKey,keyForSample:melSampleKey,
+  isLoaded:()=>MelReview.loaded};
 
 $('exportAttentionExcel').onclick=()=>{syncGallicaQCState();download('Melanisoft_points_attention_detailles.xlsx',buildAttentionExcel(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');};
 $('exportHtml').onclick=()=>{syncGallicaQCState();download('Melanisoft_rapport_controle_qualite.txt',buildReportTxt(),'text/plain');};

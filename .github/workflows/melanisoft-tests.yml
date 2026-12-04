@@ -1,0 +1,21 @@
+name: Mélanisoft — contrôles et suivi
+on:
+  push:
+    paths:
+      - 'Melanisoft_finition_rose.html'
+      - 'tests/melanisoft/**'
+      - '.github/workflows/melanisoft-tests.yml'
+  pull_request:
+    paths:
+      - 'Melanisoft_finition_rose.html'
+      - 'tests/melanisoft/**'
+      - '.github/workflows/melanisoft-tests.yml'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/melanisoft/melanisoft-ui.test.cjs
