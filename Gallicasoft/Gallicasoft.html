@@ -311,6 +311,13 @@
   function restoreFollowup(data,result){
     if(!data||data.format!=='gallicasoft-suivi-v1'||data.scope!==followupScope(result)||
        !Array.isArray(data.reviews))throw new Error('Ce suivi ne correspond pas au corpus analysé ou son format est invalide.');
+    if(Array.isArray(data.sampleSelection)){
+      const byKey=new Map((result.integrated||[]).map(item=>[sampleIdentity(item),item]));
+      const selected=[...new Set(data.sampleSelection)].map(key=>byKey.get(key)).filter(Boolean);
+      if(selected.length)appState.manualSample=selected.map((item,index)=>({
+        ...item,sampleNumber:index+1,result:'Non vérifié',comment:''
+      }));
+    }
     const allowed=new Set(result.anomalies.map(anomalyIdentity));
     const entries=new Map();
     for(const row of data.reviews){
@@ -2351,15 +2358,7 @@
       try{
         const saved=localStorage.getItem(REVIEW_STORAGE_PREFIX+appState.followupScope);
         if(saved){
-          const previous=JSON.parse(saved);
-          if(Array.isArray(previous.sampleSelection)){
-            const byKey=new Map(appState.result.integrated.map(item=>[sampleIdentity(item),item]));
-            const selected=[...new Set(previous.sampleSelection)].map(key=>byKey.get(key)).filter(Boolean);
-            if(selected.length)appState.manualSample=selected.map((item,index)=>({
-              ...item,sampleNumber:index+1,result:'Non vérifié',comment:''
-            }));
-          }
-          const restored=restoreFollowup(previous,appState.result);
+          const restored=restoreFollowup(JSON.parse(saved),appState.result);
           $('followupInfo').textContent=restored+' statut(s) restauré(s) depuis ce navigateur. Exportez le suivi JSON pour le sauvegarder durablement.';
         }else $('followupInfo').textContent='Aucun suivi antérieur dans ce navigateur pour ce corpus. Exportez régulièrement un JSON de sauvegarde.';
       }catch(error){
