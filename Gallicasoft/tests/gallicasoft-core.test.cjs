@@ -18,10 +18,8 @@ assert.deepEqual(navigationLabels, [
   'Fichiers à comparer',
   'Paramètres du contrôle',
   'Synthèse du contrôle',
-  'Rapport de contrôle qualité',
   'Contrôles effectués automatiquement',
-  'Liste consolidée des anomalies et points d’attention',
-  'Contrôle manuel sur échantillon',
+  'Tableau unifié de vérification',
   'Exporter les résultats',
 ]);
 assert.match(html, /\.layout\{display:grid;grid-template-columns:245px minmax\(0,1fr\)/);
@@ -226,6 +224,9 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.doesNotThrow(()=>api.verifyComparableCollections({
     entries:[{cote:'PAR 599'}]
   },{entries:[{cote:'PAR599'}]}));
+  assert.match(html, /<details id="qualityReport">/);
+  assert.doesNotMatch(html, /<details id="qualityReport" open/);
+  assert.match(html, /id="rowOriginFilter"/);
   assert.match(html, /<details id="automaticChecks">/);
   assert.doesNotMatch(html, /<details id="automaticChecks" open/);
   assert.match(html, /id="reviewFilter"/);
