@@ -100,5 +100,24 @@ assert.equal(review.save().comments[0].comment,'Vue initialement tirée');
 assert.deepEqual([...review.save().checks[0].values],[0,3]);
 assert.throws(()=>review.restore({...saved,scope:'AUTRE LIVRAISON'}),/ne correspond pas/);
 assert.equal(review.scope(),scope,'Le contrôle ne doit pas changer le périmètre.');
+// Sans récolement, aucune vue présente sur le disque n'est une preuve
+// qu'un fascicule est « absent du récolement ».
+const audit=vm.runInContext(`buildExhaustivityAudit([
+  {path:'LOT/TITRE/TIFF/1945/FRB315556101_P011_19451008/FRB315556101_P011_19451008_0001.tif',
+   ext:'.tif',parsed:{ok:true,fascicule:'FRB315556101_P011_19451008',viewNumber:1}},
+  {path:'LOT/TITRE/JPEG07/1945/FRB315556101_P011_19451008/FRB315556101_P011_19451008_0001.jpg',
+   ext:'.jpg',parsed:{ok:true,fascicule:'FRB315556101_P011_19451008',viewNumber:1}}
+],{status:'missing',entries:[]})`,ctx);
+assert.equal(audit.extraFascicules,0,'Sans récolement, aucun fascicule supplémentaire ne peut être établi');
+assert.equal(audit.diagnostics.length,0,'Pas de faux positif lié à un récolement absent');
+assert.equal(audit.foundFascicules,1,'JPEG et TIFF d’un fascicule doivent compter pour un seul');
+const auditValid=vm.runInContext(`buildExhaustivityAudit([
+  {path:'LOT/TITRE/TIFF/1945/FRB315556101_P011_19451008/FRB315556101_P011_19451008_0001.tif',
+   ext:'.tif',parsed:{ok:true,fascicule:'FRB315556101_P011_19451008',viewNumber:1}}
+],{status:'ok',entries:[]})`,ctx);
+assert.equal(auditValid.extraFascicules,1,'Avec récolement validé, le contrôle d’exhaustivité reste actif');
+assert.match(src,/recoViewCounts.status==='ok'\?\s*\(anomalies.some\(a=>a.control===34/,
+  'Contrôle récolement 34 marqué NON EFFECTUÉ en absence de fichier');
+assert.match(src,/irrégularité de périodicité/,'Les écarts calendaires ne sont plus classés comme pages en trop');
 assert.equal(ctx.GallicaQC.iso2859.plan(120).sampleSize,20,'Le tirage ISO demeure identique.');
 console.log('Mélanisoft : ergonomie, suivi JSON, périmètre et ISO — tests réussis.');
