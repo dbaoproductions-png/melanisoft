@@ -1,3 +1,15 @@
+## Interface unifiée de vérification — décembre 2026
+
+Le **Rapport de contrôle qualité** est désormais intégré sous la **Synthèse du contrôle**, dans un volet HTML `details` **fermé par défaut**. Il peut être consulté à la demande ; l'export du rapport HTML reste disponible.
+
+La **Liste consolidée des anomalies** et le **Contrôle manuel sur échantillon** sont maintenant un **tableau unifié de vérification**, avec :
+- une seule recherche, des filtres communs par **origine** (tout / anomalies / échantillon) et **statut**, un seul menu de **contrôle humain** et une colonne de **commentaire** pour les fascicules échantillonnés ;
+- les échantillons qui possèdent le même ID Gallica et la même cote qu'une anomalie sont signalés **sur la même ligne** (« Anomalie » et « Échantillon »), plutôt que répétés ; les anomalies distinctes d'un même document restent des constats individuels ;
+- la case **Réfection OLL** reste limitée aux lignes des **anomalies**. Aucun échantillon ne produit automatiquement de demande de réfection ;
+- bouton **Regénérer l'échantillon**, consignes de contrôle visuel accessibles dans un volet secondaire, et statistiques séparées des constats contrôlés et des fascicules échantillonnés.
+
+Le fichier de suivi JSON, dans le **même format v1 rétrocompatible**, inclut maintenant les **statuts de l'échantillon, commentaires et liste des fascicules sélectionnés**. Réimporter ce JSON **après analyse du même corpus** restaure les mêmes fascicules et leurs décisions, y compris sur un autre navigateur. Le stockage local du navigateur demeure facultatif et peut être indisponible sur `file://`. Les exports Excel continuent à distinguer les onglets **Anomalies** et **Echantillon_manuel**, pour préserver leurs sources respectives ; leurs statuts sont synchronisés lorsqu'un fascicule est signalé dans les deux ensembles.
+
 ## Contrôle humain des anomalies et conservation du suivi (décembre 2026)
 
 Le panneau **Contrôles effectués automatiquement** est fermé par défaut. À l'intérieur, les contrôles sont regroupés en **six familles métier** (sources ; exhaustivité et rapprochements ; dates/calendrier ; pagination ; tomaisons ; métadonnées/qualité technique). Les groupes s'ouvrent individuellement.
