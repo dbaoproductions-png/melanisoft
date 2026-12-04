@@ -302,9 +302,10 @@
       reviews:result.anomalies.map(item=>({key:anomalyIdentity(item),
         status:appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié'}))
         .filter(row=>row.status!=='Non vérifié'),
-      samples:appState.manualSample.map(item=>({key:sampleIdentity(item),
-        status:appState.sampleReviews.get(sampleIdentity(item))||'Non vérifié',
-        comment:appState.sampleComments.get(sampleIdentity(item))||''}))
+      sampleSelection:appState.manualSample.map(sampleIdentity),
+      samples:[...new Set([...appState.sampleReviews.keys(),...appState.sampleComments.keys()])]
+        .map(key=>({key,status:appState.sampleReviews.get(key)||'Non vérifié',
+          comment:appState.sampleComments.get(key)||''}))
         .filter(item=>item.status!=='Non vérifié'||item.comment)};
   }
   function restoreFollowup(data,result){
@@ -317,7 +318,7 @@
       if(row.status!=='Non vérifié')entries.set(row.key,row.status);
     }
     appState.reviewStatuses=entries;
-    const validSamples=new Set(appState.manualSample.map(sampleIdentity));
+    const validSamples=new Set((result.integrated||[]).map(sampleIdentity));
     appState.sampleReviews=new Map();
     appState.sampleComments=new Map();
     if(Array.isArray(data.samples))for(const item of data.samples){
@@ -2350,7 +2351,15 @@
       try{
         const saved=localStorage.getItem(REVIEW_STORAGE_PREFIX+appState.followupScope);
         if(saved){
-          const restored=restoreFollowup(JSON.parse(saved),appState.result);
+          const previous=JSON.parse(saved);
+          if(Array.isArray(previous.sampleSelection)){
+            const byKey=new Map(appState.result.integrated.map(item=>[sampleIdentity(item),item]));
+            const selected=[...new Set(previous.sampleSelection)].map(key=>byKey.get(key)).filter(Boolean);
+            if(selected.length)appState.manualSample=selected.map((item,index)=>({
+              ...item,sampleNumber:index+1,result:'Non vérifié',comment:''
+            }));
+          }
+          const restored=restoreFollowup(previous,appState.result);
           $('followupInfo').textContent=restored+' statut(s) restauré(s) depuis ce navigateur. Exportez le suivi JSON pour le sauvegarder durablement.';
         }else $('followupInfo').textContent='Aucun suivi antérieur dans ce navigateur pour ce corpus. Exportez régulièrement un JSON de sauvegarde.';
       }catch(error){
