@@ -144,7 +144,7 @@ details.review-panel>.review-content{padding:14px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version corrective 04.12.2026 — contrôle renforcé</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version corrective 04.12.2026 — diagnostic n° 3</div>
       </div>
     </div>
   </header>
@@ -244,7 +244,7 @@ details.review-panel>.review-content{padding:14px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-04-domfix-2';
+const MEL_BUILD='2026-12-04-domfix-3';
 const melMissingTextTargets=new Set();
 // Les indicateurs ne doivent jamais interrompre le traitement métier lorsqu'un
 // panneau est absent (ancienne copie HTML, navigateur ou rendu partiel).
@@ -1974,8 +1974,9 @@ render(rows, sample); $('exportAttentionExcel').disabled=false; $('exportHtml').
   const details=String(e&&e.stack||e&&e.message||e);
   const marker='Version '+MEL_BUILD;
   const output=$('status');
-  if(output)output.innerHTML='<span class="err">Erreur pendant le contrôle : '+esc(e&&(e.message||e))+'</span>'+
-    '<details style="margin-top:8px"><summary>Diagnostic technique — '+esc(marker)+'</summary>'+
+  if(output)output.innerHTML='<span class="err">Erreur pendant le contrôle ('+esc(marker)+') : '+esc(e&&(e.message||e))+'</span>'+
+    '<p class="small">Copiez les détails ci-dessous pour identifier la ligne concernée.</p>'+
+    '<details open style="margin-top:8px"><summary>Diagnostic technique — '+esc(marker)+'</summary>'+
     '<pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(details)+'</pre></details>';
   console.error('[Mélanisoft '+MEL_BUILD+']',e);
 }}
