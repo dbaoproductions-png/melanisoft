@@ -37,6 +37,7 @@ ctx.window=ctx;
 vm.runInContext(code[1],ctx,{filename:'Melanisoft_finition_rose.html'});
 const review=ctx.MelanisoftReview;
 assert.ok(review);
+assert.equal(review.visualChecks.length,8,'Huit vérifications visuelles doivent être disponibles');
 assert.deepEqual([...review.options],[
  'Non vérifié','À contrôler','Contrôlé — conforme',
  'Contrôlé — anomalie confirmée','Contrôlé — sans suite'
@@ -62,15 +63,23 @@ assert.ok(scope.length>10);
 const key=review.keyForSample({path:tiffA.webkitRelativePath,size:tiffA.size});
 assert.equal(review.keyForSample({path:tiffA.webkitRelativePath,size:tiffA.size}),key);
 assert.equal(review.rows().length,1);
+ctx.__tiffForTest=tiffA;
+vm.runInContext("anomalies=[{type:'ALERTE',control:53,path:__tiffForTest.webkitRelativePath,msg:'Profil ICC absent',line:15}]",ctx);
+const merged=review.rows();
+assert.equal(merged.length,1,'Même fascicule dans anomalies et échantillon : une ligne commune');
+assert.equal(merged[0].samples.length,1,'Une vue ISO reste traçable individuellement');
+vm.runInContext("anomalies=[]",ctx);
 const saved={
  format:'melanisoft-suivi-v1',scope,selection:[key],
  samples:[{key,status:'Contrôlé — conforme'}],
- anomalies:[],comments:[{key,comment:'Cadrage vérifié'}]
+ anomalies:[],comments:[{key,comment:'Cadrage vérifié'}],
+ checks:[{key,values:[0,1,7]}]
 };
 assert.equal(review.restore(saved),1);
 assert.deepEqual([...review.save().selection],[key]);
 assert.equal(review.save().samples[0].status,'Contrôlé — conforme');
 assert.equal(review.save().comments[0].comment,'Cadrage vérifié');
+assert.deepEqual([...review.save().checks[0].values],[0,1,7]);
 assert.throws(()=>review.restore({...saved,scope:'AUTRE LIVRAISON'}),/ne correspond pas/);
 assert.equal(review.scope(),scope,'Le contrôle ne doit pas changer le périmètre.');
 assert.equal(ctx.GallicaQC.iso2859.plan(120).sampleSize,20,'Le tirage ISO demeure identique.');
