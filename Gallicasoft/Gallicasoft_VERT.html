@@ -44,6 +44,14 @@
     .navlink:hover,.navlink:focus-visible{background:var(--vert-soft);border-left-color:var(--burgundy);color:var(--burgundy);outline:none}
     .navlink:focus-visible{box-shadow:0 0 0 2px rgba(100,22,45,.17)}
     .main{min-width:0}
+    .layout.wide-view{grid-template-columns:minmax(0,1fr)}
+    .layout.wide-view>.sidebar{display:none}
+    .view-toolbar{display:flex;justify-content:flex-end;margin-bottom:12px}
+    .section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+    .section-heading h2{margin:0}
+    .width-toggle{font-size:13px;padding:8px 12px}
+    .width-toggle[aria-pressed=true]{background:var(--burgundy);color:#fff}
+    @media print{.view-toolbar,.width-toggle{display:none!important}}
     section{min-width:0;scroll-margin-top:18px;background:#ffffff;border:1px solid var(--line);border-radius:8px;padding:27px 30px;margin:0 0 20px;box-shadow:none}
     h2{margin:0 0 20px;color:var(--burgundy);font-family:Georgia,'Times New Roman',serif;font-size:26px;font-weight:400;line-height:1.25}
     h3{margin:24px 0 12px;color:var(--burgundy);font-family:Georgia,'Times New Roman',serif;font-size:19px;font-weight:400}
@@ -97,28 +105,33 @@
     .table-wrap:focus-visible{outline:2px solid var(--burgundy);outline-offset:2px}
     table{width:100%;border-collapse:collapse;font-size:13px}
     .table-wrap th,.table-wrap td{overflow-wrap:anywhere}
-    #titleSummary .table-wrap table{min-width:1320px}
-    #titleSummary .table-wrap th:first-child{min-width:180px}
-    #titleSummary .table-wrap th:nth-child(3){min-width:155px}
-    #controls .table-wrap table{min-width:650px}
-    #candidateMatches .table-wrap table{min-width:790px}
-    #candidateMatches .table-wrap select{min-width:210px}
-    #anomalies.table-wrap{max-height:70vh;min-height:0;overflow:auto;scrollbar-gutter:stable}
-    #anomalies table{table-layout:fixed;min-width:1753px}
-    #anomalies th:nth-child(1){width:90px}
-    #anomalies th:nth-child(2){width:88px}
-    #anomalies th:nth-child(3){width:160px}
-    #anomalies th:nth-child(4){width:175px}
-    #anomalies th:nth-child(5){width:100px}
-    #anomalies th:nth-child(6){width:70px}
-    #anomalies th:nth-child(7){width:130px}
-    #anomalies th:nth-child(8){width:340px}
-    #anomalies th:nth-child(9){width:175px}
-    #anomalies th:nth-child(10){width:200px}
-    #anomalies th:nth-child(11){width:225px}
-    #anomalies td:nth-child(5),#anomalies td:nth-child(6){white-space:nowrap}
+    #titleSummary table,#controls .table-wrap table,#candidateMatches table{table-layout:fixed;min-width:0}
+    #titleSummary th:first-child{width:24%}
+    #candidateMatches th:last-child{width:30%}
+    #candidateMatches select{width:100%;min-width:0}
+    #anomalies.table-wrap{max-height:70vh;min-height:0;overflow:auto;scrollbar-gutter:stable;container-type:inline-size}
+    #anomalies table{table-layout:fixed;width:100%;min-width:0}
+    #anomalies th:nth-child(1){width:10%}
+    #anomalies th:nth-child(2){width:21%}
+    #anomalies th:nth-child(3){width:32%}
+    #anomalies th:nth-child(4){width:20%}
+    #anomalies th:nth-child(5){width:17%}
+    #anomalies td{overflow-wrap:anywhere}
+    #anomalies .review-meta{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+    #anomalies .review-nature{display:block;color:var(--burgundy);font-weight:600;margin-bottom:6px}
+    #anomalies .review-comment{margin-top:8px}
     #anomalies .oll-code{margin-top:8px}
-    @media print{#anomalies.table-wrap{max-height:none;overflow:visible}#anomalies table{min-width:0;table-layout:auto}}
+    #anomalies .repair-check{flex:0 0 auto}
+    @container (max-width:760px){
+      #anomalies table,#anomalies tbody{display:block;width:100%}
+      #anomalies thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+      #anomalies tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;border-bottom:2px solid var(--line);padding:10px}
+      #anomalies td{min-width:0;border:0;padding:7px}
+      #anomalies td:nth-child(3){grid-column:1/-1;border-block:1px solid var(--line)}
+      #anomalies td::before{content:attr(data-label);display:block;font-size:11px;font-weight:600;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+    }
+    @container (max-width:400px){#anomalies tr{grid-template-columns:minmax(0,1fr)}}
+    @media print{#anomalies.table-wrap{max-height:none;overflow:visible;container-type:normal}#anomalies table{min-width:0;table-layout:auto}}
     th{position:sticky;top:0;background:var(--burgundy);color:#fff;text-align:left;padding:12px 10px;vertical-align:top;z-index:1;font-weight:600}
     td{padding:10px;border-bottom:1px solid #ebe6e8;vertical-align:top}
     tbody tr:nth-child(even){background:#ffffff}
@@ -128,7 +141,8 @@
     .badge.OK{background:var(--ok-bg);color:var(--ok)}
     .badge.ALERTE{background:var(--warn-bg);color:var(--warn)}
     .badge.ERREUR{background:var(--error-bg);color:var(--error)}
-    .filters{display:grid;grid-template-columns:180px 220px 240px minmax(190px,1fr);gap:10px;margin:16px 0}
+    .filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:10px;margin:16px 0}
+    .filters>*{min-width:0}
     a.url{color:var(--burgundy);font-weight:600;word-break:break-all;text-underline-offset:2px}
     a.url:hover{color:var(--burgundy-hover)}
     .empty{padding:26px;text-align:center;color:var(--muted)}
@@ -189,7 +203,7 @@
     </div>
   </header>
   <div class="app-shell">
-    <div class="layout">
+    <div class="layout" id="appLayout">
       <aside class="sidebar">
         <h2>Navigation</h2>
         <nav aria-label="Navigation dans le contrôle">
@@ -202,6 +216,7 @@
         </nav>
       </aside>
       <main class="main">
+        <div class="view-toolbar"><button type="button" class="secondary width-toggle" id="toggleWideView" aria-pressed="false">Pleine largeur</button></div>
     <section id="sources">
       <h2>Fichiers à comparer</h2>
       <p class="small">Les fichiers restent sur votre ordinateur. Formats pris en charge : XLSX, CSV et, pour le récolement, ZIP contenant un seul XLSX. Le choix de la feuille est automatique, mais peut être corrigé avant l’analyse.</p>
@@ -272,7 +287,7 @@
     </section>
 
     <section id="attention">
-      <h2>Tableau unifié de vérification</h2>
+      <div class="section-heading"><h2>Tableau unifié de vérification</h2><button type="button" class="secondary width-toggle" id="toggleReviewWidth" aria-pressed="false">Pleine largeur</button></div>
       <p class="small">Une seule liste pour les anomalies détectées et les fascicules de l’échantillon : même recherche, même état de contrôle humain, même sauvegarde. Un fascicule présent dans les deux n’est affiché qu’une fois et porte les deux mentions. Les réfections OLL concernent uniquement les constats automatiques.</p>
       <div class="actions">
         <button id="regenerateSample" class="secondary" disabled>Regénérer l’échantillon</button>
@@ -290,7 +305,7 @@
         <select id="anomalyFilter" disabled><option value="">Toutes les natures</option></select>
         <input id="anomalySearch" type="search" placeholder="Rechercher une date, une cote, un titre, un ID ou un constat…" disabled>
       </div>
-      <p class="small">Le tableau conserve toutes ses colonnes. Si nécessaire, utilisez les barres de défilement horizontale et verticale dans le tableau pour accéder au commentaire et à la réfection OLL ; les en-têtes restent visibles.</p>
+      <p class="small">Les informations sont regroupées en cinq colonnes. Le mode « Pleine largeur » masque la navigation latérale sans modifier le contrôle en cours.</p>
       <div id="anomalies" class="empty" role="region" aria-label="Tableau unifié de vérification" tabindex="0">Aucun résultat à afficher.</div>
       <details><summary><strong>Consignes du contrôle visuel sur échantillon</strong></summary>
         <ul class="manual-list">
@@ -2015,10 +2030,7 @@
       return;
     }
     $('anomalies').className='table-wrap';
-    const headers='<table><thead><tr><th>Origine</th><th>N° / dossier</th><th>Nature</th>'+
-      '<th>Titre / cote</th><th>Date</th><th>Pages</th><th>Référence ou ID</th>'+
-      '<th>Constat / point à vérifier</th><th>Contrôle humain</th><th>Commentaire de contrôle</th>'+
-      '<th>Réfection OLL</th></tr></thead><tbody>';
+    const headers='<table class="review-table"><thead><tr><th scope="col">Identification</th><th scope="col">Document</th><th scope="col">Constat / point à vérifier</th><th scope="col">Validation</th><th scope="col">Réfection OLL</th></tr></thead><tbody>';
     const body=rows.slice(0,5000).map(row=>{
       const item=row.item,anomaly=row.kind==='anomaly';
       const status=anomaly?(appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié'):sampleStatus(item);
@@ -2038,16 +2050,19 @@
         OLL_CODES.map(([code,label])=>'<option value="'+code+'"'+
           (ollCodeFor(item)===code?' selected':'')+'>'+code+' — '+escapeHtml(label)+'</option>').join('')+
         '</select>':'<span class="small">Sans objet</span>';
-      return '<tr><td>'+source+'</td><td>'+(anomaly?number+' / '+escapeHtml(item.verificationGroup||'—'):'Éch. '+item.sampleNumber)+
-        '</td><td>'+escapeHtml(anomaly?item.nature:'Contrôle visuel aléatoire')+'</td>'+
-        '<td>'+escapeHtml(item.title)+'<div class="small">'+escapeHtml(item.cote)+'</div></td>'+
-        '<td>'+escapeHtml(formatDateKey(anomaly?(item.dateExpected||item.dateGallica):item.dateKey))+'</td>'+
-        '<td>'+(anomaly?escapeHtml(item.pagesExpected)+' / '+escapeHtml(item.pagesGallica):escapeHtml(item.validPages??'—'))+'</td>'+
-        '<td>'+escapeHtml(anomaly?(item.providerRef||item.id||''):(item.id||''))+
+      const identification=(anomaly?number+' / '+escapeHtml(item.verificationGroup||'—'):'Éch. '+item.sampleNumber);
+      const date=escapeHtml(formatDateKey(anomaly?(item.dateExpected||item.dateGallica):item.dateKey));
+      const pages=anomaly?escapeHtml(item.pagesExpected)+' / '+escapeHtml(item.pagesGallica):escapeHtml(item.validPages??'—');
+      const reference=escapeHtml(anomaly?(item.providerRef||item.id||''):(item.id||''));
+      return '<tr><td data-label="Identification"><strong>'+identification+'</strong><div class="review-meta">'+source+'</div></td>'+
+        '<td data-label="Document"><strong>'+escapeHtml(item.title)+'</strong><span class="review-meta">'+escapeHtml(item.cote)+'</span>'+
+        '<span class="review-meta">'+date+' · Pages : '+pages+'</span>'+
+        (reference?'<span class="review-meta">Réf. / ID : '+reference+'</span>':'')+
         (item.url?'<div><a class="url" href="'+escapeHtml(item.url)+'" target="_blank" rel="noopener">Gallica</a></div>':'')+'</td>'+
-        '<td>'+detail+(sample?'<div class="small">Tomaison échantillonnée : '+escapeHtml(sample.tomaison||'—')+'</div>':'')+'</td>'+
-        '<td>'+reviewSelect(status,anomaly?'review-status':'sample-review-status',anomaly?number:item.sampleNumber)+'</td>'+
-        '<td>'+remark+'</td><td>'+repair+'</td></tr>';
+        '<td data-label="Constat / point à vérifier"><span class="review-nature">'+escapeHtml(anomaly?item.nature:'Contrôle visuel aléatoire')+'</span>'+
+        detail+(sample?'<div class="review-meta">Tomaison échantillonnée : '+escapeHtml(sample.tomaison||'—')+'</div>':'')+'</td>'+
+        '<td data-label="Validation">'+reviewSelect(status,anomaly?'review-status':'sample-review-status',anomaly?number:item.sampleNumber)+
+        (sample?'<div class="review-comment">'+remark+'</div>':'')+'</td><td data-label="Réfection OLL">'+repair+'</td></tr>';
     }).join('');
     $('anomalies').innerHTML=headers+body+'</tbody></table>'+
       (rows.length>5000?'<p class="small">Affichage limité à 5 000 lignes ; les exports conservent les résultats complets.</p>':'');
@@ -2486,6 +2501,17 @@
    });
    $('recoFile').addEventListener('change',event=>event.target.files[0]&&loadSource('reco',event.target.files[0]));
   $('gallicaFile').addEventListener('change',event=>event.target.files[0]&&loadSource('gallica',event.target.files[0]));
+  function toggleWideView(){
+    const layout=$('appLayout');
+    const wide=layout.classList.toggle('wide-view');
+    for(const id of ['toggleWideView','toggleReviewWidth']){
+      const button=$(id);
+      button.setAttribute('aria-pressed',String(wide));
+      button.textContent=wide?'Afficher la navigation':'Pleine largeur';
+    }
+  }
+  $('toggleWideView').addEventListener('click',toggleWideView);
+  $('toggleReviewWidth').addEventListener('click',toggleWideView);
   $('analyze').addEventListener('click',analyze);
   $('reset').addEventListener('click',resetApplication);
   $('anomalyFilter').addEventListener('change',renderAnomalies);
