@@ -302,7 +302,11 @@
     return {format:'gallicasoft-suivi-v1',scope:followupScope(result),exportedAt:new Date().toISOString(),
       reviews:result.anomalies.map(item=>({key:anomalyIdentity(item),
         status:appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié'}))
-        .filter(row=>row.status!=='Non vérifié')};
+        .filter(row=>row.status!=='Non vérifié'),
+      samples:appState.manualSample.map(item=>({key:sampleIdentity(item),
+        status:appState.sampleReviews.get(sampleIdentity(item))||'Non vérifié',
+        comment:appState.sampleComments.get(sampleIdentity(item))||''}))
+        .filter(item=>item.status!=='Non vérifié'||item.comment)};
   }
   function restoreFollowup(data,result){
     if(!data||data.format!=='gallicasoft-suivi-v1'||data.scope!==followupScope(result)||
@@ -314,7 +318,42 @@
       if(row.status!=='Non vérifié')entries.set(row.key,row.status);
     }
     appState.reviewStatuses=entries;
-    return entries.size;
+    const validSamples=new Set(appState.manualSample.map(sampleIdentity));
+    appState.sampleReviews=new Map();
+    appState.sampleComments=new Map();
+    if(Array.isArray(data.samples))for(const item of data.samples){
+      if(!item||!validSamples.has(item.key))continue;
+      if(REVIEW_STATES.includes(item.status)&&item.status!=='Non vérifié')
+        appState.sampleReviews.set(item.key,item.status);
+      if(typeof item.comment==='string')
+        appState.sampleComments.set(item.key,item.comment.slice(0,2000));
+    }
+    syncSampleResults();
+    return entries.size+appState.sampleReviews.size;
+  }
+  function sampleToLegacy(status){
+    if(status==='Contrôlé — conforme')return 'Conforme';
+    if(status==='Contrôlé — anomalie confirmée')return 'À corriger';
+    if(status==='Contrôlé — sans suite')return 'Correction BnF';
+    return 'Non vérifié';
+  }
+  function overlappingAnomaly(sample,result){
+    if(!sample.id)return null;
+    return (result?.anomalies||[]).find(item=>item.id&&item.id===sample.id&&
+      normalizeCote(item.cote)===normalizeCote(sample.cote))||null;
+  }
+  function sampleStatus(item){
+    const anomaly=overlappingAnomaly(item,appState.result);
+    return anomaly?(appState.reviewStatuses.get(anomalyIdentity(anomaly))||
+      appState.sampleReviews.get(sampleIdentity(item))||'Non vérifié'):
+      (appState.sampleReviews.get(sampleIdentity(item))||'Non vérifié');
+  }
+  function syncSampleResults(){
+    for(const item of appState.manualSample){
+      const key=sampleIdentity(item);
+      item.result=sampleToLegacy(sampleStatus(item));
+      item.comment=appState.sampleComments.get(key)||'';
+    }
   }
   function persistFollowup(){
     if(!appState.result)return;
@@ -328,10 +367,12 @@
   }
   function updateReviewSummary(){
     if(!appState.result)return;
-    const total=appState.result.anomalies.length,done=appState.result.anomalies.filter(item=>
+    const anomalyDone=appState.result.anomalies.filter(item=>
       (appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié').startsWith('Contrôlé')).length;
-    $('followupSummary').textContent=done+' / '+total+' constats contrôlés ; '+
-      (total-done)+' à traiter ou en attente. Le statut humain est indépendant des demandes de réfection.';
+    const sampleDone=appState.manualSample.filter(item=>sampleStatus(item).startsWith('Contrôlé')).length;
+    $('followupSummary').textContent=anomalyDone+' / '+appState.result.anomalies.length+
+      ' anomalies contrôlées ; '+sampleDone+' / '+appState.manualSample.length+
+      ' fascicules de l’échantillon contrôlés. Les réfections sont indépendantes.';
   }
   function automaticControlFamily(domain){
     if(domain==='Sources')return '1. Sources et périmètre';
@@ -2253,7 +2294,9 @@
       await new Promise(resolve=>setTimeout(resolve,0));
       appState.result=compareData(reco,gallica,{checkTomaison:$('checkTomaison').checked});
       appState.followupScope=followupScope(appState.result);
-      appState.reviewStatuses=new Map();
+      appState.reviewStatuses=new Map();appState.sampleReviews=new Map();appState.sampleComments=new Map();
+      const size=Math.max(1,Math.min(100,Number($('sampleSize').value)||10));
+      appState.manualSample=createManualSample(appState.result.integrated,size);
       try{
         const saved=localStorage.getItem(REVIEW_STORAGE_PREFIX+appState.followupScope);
         if(saved){
@@ -2264,8 +2307,7 @@
         $('followupInfo').textContent='Sauvegarde locale inaccessible ou incompatible. Utilisez l’export JSON pour conserver le suivi.';
       }
       appState.repairSelections=new Set();appState.repairCodes=new Map();appState.candidateDecisions=new Map();
-      const size=Math.max(1,Math.min(100,Number($('sampleSize').value)||10));
-      appState.manualSample=createManualSample(appState.result.integrated,size);
+      syncSampleResults();
       setProgress(90,'Construction du rapport et de l’échantillon…');
       renderResult();
       $('exportExcel').disabled=false;
@@ -2283,19 +2325,19 @@
     }
   }
   function resetApplication(){
-    appState.recoWorkbook=null;appState.gallicaWorkbook=null;appState.result=null;appState.manualSample=[];appState.repairSelections=new Set();appState.repairCodes=new Map();appState.reviewStatuses=new Map();appState.followupScope='';
+    appState.recoWorkbook=null;appState.gallicaWorkbook=null;appState.result=null;appState.manualSample=[];appState.repairSelections=new Set();appState.repairCodes=new Map();appState.reviewStatuses=new Map();appState.sampleReviews=new Map();appState.sampleComments=new Map();appState.followupScope='';
     ['recoFile','gallicaFile'].forEach(id=>$(id).value='');
     ['recoSheet','gallicaSheet'].forEach(id=>{$(id).innerHTML='<option>Aucun fichier chargé</option>';$(id).disabled=true});
     $('recoStatus').className='status-line';$('recoStatus').textContent='En attente du récolement.';
     $('gallicaStatus').className='status-line';$('gallicaStatus').textContent='En attente du fichier état.';
     $('metrics').innerHTML=[metric('Fascicules attendus','—'),metric('Fascicules dans Gallica','—'),metric('Pages attendues','—'),metric('Pages valides Gallica','—')].join('');
-    $('summaryNote').className='empty';$('summaryNote').textContent='Chargez les deux fichiers puis lancez la comparaison.';
+    $('summaryNote').className='empty';$('summaryNote').textContent='Chargez les deux fichiers puis lancez la comparaison.';$('qualityReport').open=false;
     $('titleSummary').innerHTML='';$('report').className='report empty';$('report').textContent='Le rapport sera généré après l’analyse.';
     $('controls').className='empty';$('controls').textContent='Aucun contrôle exécuté.';$('automaticChecks').open=false;
     $('followupSummary').textContent='';$('followupInfo').textContent='Les statuts peuvent être conservés dans le navigateur ou exportés dans un fichier de suivi.';
     $('anomalies').className='empty';$('anomalies').textContent='Aucun résultat à afficher.';
     $('candidateMatches').className='empty';$('candidateMatches').textContent='Les correspondances proposées apparaîtront après analyse.';
-    $('sample').className='empty';$('sample').textContent='L’échantillon sera créé après l’analyse.';
+    $('sampleSummary').textContent='Échantillon non généré.';$('rowOriginFilter').disabled=true;$('rowOriginFilter').value='';
     $('anomalyFilter').innerHTML='<option value="">Toutes les natures</option>';$('anomalyFilter').disabled=true;
     $('anomalySearch').value='';$('anomalySearch').disabled=true;
     $('reviewFilter').value='';$('reviewFilter').disabled=true;
