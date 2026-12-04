@@ -2647,9 +2647,13 @@ $('loadReview').addEventListener('change',async event=>{
   const file=event.target.files?.[0];
   if(!file||!MelReview.loaded)return;
   try{
+    const previous=aleaRows.map(melSampleKey).join('|');
     const count=melRestoreReview(JSON.parse(await file.text()));
+    const sampleChanged=previous!==aleaRows.map(melSampleKey).join('|');
     melSaveLocal();renderReviewTable();
-    $('reviewInfo').textContent=count+' état(s) restauré(s) pour cette livraison ; tirage ISO repris si compatible.';
+    $('reviewInfo').textContent=count+' état(s) restauré(s) pour cette livraison. '+
+      (sampleChanged?'Le tirage ISO a été repris : relancez « Analyser la livraison » pour que les contrôles techniques portent sur les mêmes vues.':
+        'Le tirage ISO est inchangé.');
   }catch(error){
     $('reviewInfo').textContent='Import refusé : '+String(error.message||error);
   }finally{event.target.value='';}
