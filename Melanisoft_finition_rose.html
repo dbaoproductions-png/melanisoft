@@ -144,7 +144,7 @@ details.review-panel>.review-content{padding:14px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version corrective 04.12.2026 — diagnostic n° 3</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version corrective 04.12.2026 — diagnostic visible n° 4</div>
       </div>
     </div>
   </header>
@@ -205,6 +205,12 @@ details.review-panel>.review-content{padding:14px}
           <button id="exportAleaExcel" disabled>Exporter le fichier d’échantillonnage ALÉA (Excel)</button>
         </div>
         <p id="status" class="small"></p><progress id="prog" value="0" max="100" style="display:none"></progress>
+        <section id="melDiagnostic" role="alert" style="display:none;border:2px solid #8b1738;border-radius:4px;padding:14px;margin-top:16px;background:#fff">
+          <h3 style="margin:0 0 8px;color:#64162d">Diagnostic d’erreur Mélanisoft</h3>
+          <p id="melDiagnosticIntro" class="small">Détail de l’erreur détectée pendant le contrôle.</p>
+          <pre id="melDiagnosticTrace" style="white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font-size:12px"></pre>
+          <button type="button" id="melCopyDiagnostic">Copier le diagnostic</button>
+        </section>
       </section>
       <div id="summary" class="card" style="display:none"></div>
       <div id="controls" class="card" style="display:none">
@@ -244,7 +250,26 @@ details.review-panel>.review-content{padding:14px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-04-domfix-3';
+const MEL_BUILD='2026-12-04-domfix-4';
+function melShowDiagnostic(error,stage='Contrôle'){
+  const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
+  const message=stage+' — '+MEL_BUILD+'\n'+trace;
+  const panel=$('melDiagnostic');
+  if(panel){
+    panel.style.display='block';
+    const intro=$('melDiagnosticIntro');if(intro)intro.textContent=stage+' — version '+MEL_BUILD;
+    const pre=$('melDiagnosticTrace');if(pre)pre.textContent=message;
+  }
+  console.error('[Mélanisoft '+MEL_BUILD+'] '+stage,error);
+  return message;
+}
+window.addEventListener('error',event=>{
+  if(event.error)melShowDiagnostic(event.error,'Erreur JavaScript');
+});
+window.addEventListener('unhandledrejection',event=>{
+  melShowDiagnostic(event.reason,'Erreur asynchrone');
+});
+
 const melMissingTextTargets=new Set();
 // Les indicateurs ne doivent jamais interrompre le traitement métier lorsqu'un
 // panneau est absent (ancienne copie HTML, navigateur ou rendu partiel).
@@ -1686,7 +1711,9 @@ function exhaustivitySummaryHtml(){
 }
 
 
-$('run').onclick=async()=>{try{lastTechnicalExecuted=false;files=[...$('folder').files]; updateControl1Label(); const C=cfg(); const c3=controls.find(c=>c.id===3); if(c3)c3.name='Arborescence des dossiers conforme ('+C.consult+' / '+C.conserv+')'; anomalies=[]; lastRecurrenceSummary=null; updateRecurrencePreview(null); controls.forEach(c=>{c.status='OK';c.count=0}); lastExhaustivitySummary=null; updateControl1Label(); $('prog').style.display='block'; melTextTarget('status').textContent='Analyse en cours...';
+$('run').onclick=async()=>{try{
+  const diag=$('melDiagnostic');if(diag)diag.style.display='none';
+  lastTechnicalExecuted=false;files=[...$('folder').files]; updateControl1Label(); const C=cfg(); const c3=controls.find(c=>c.id===3); if(c3)c3.name='Arborescence des dossiers conforme ('+C.consult+' / '+C.conserv+')'; anomalies=[]; lastRecurrenceSummary=null; updateRecurrencePreview(null); controls.forEach(c=>{c.status='OK';c.count=0}); lastExhaustivitySummary=null; updateControl1Label(); $('prog').style.display='block'; melTextTarget('status').textContent='Analyse en cours...';
 setC(1,files.length?'OK':'ERREUR'); setC(2,files.length?'OK':'ERREUR',files.length); if(!files.length)return;
 const rows=files.map(f=>{let parts=f.webkitRelativePath.split('/');return {file:f,path:f.webkitRelativePath,name:f.name,parts,ext:ext(f.name),size:f.size,parsed:parseName(f.name)}});
 await MelanisoftPerformance.yieldToBrowser('Inventaire des fichiers terminé. Classement en cours...');
@@ -1971,7 +1998,7 @@ setC(48,sizeIssues.length?'ALERTE':'OK',sizeIssues.length);
 setC(50,'OK');
 render(rows, sample); $('exportAttentionExcel').disabled=false; $('exportHtml').disabled=false;  $('exportAleaExcel').disabled=false; $('prog').style.display='none'; melTextTarget('status').textContent=lastTechnicalExecuted?'Contrôle terminé, analyse technique incluse.':'Contrôle rapide terminé, analyse technique non effectuée.';}catch(e){
   const progress=$('prog');if(progress)progress.style.display='none';
-  const details=String(e&&e.stack||e&&e.message||e);
+  const details=melShowDiagnostic(e,'Analyse de la livraison');
   const marker='Version '+MEL_BUILD;
   const output=$('status');
   if(output)output.innerHTML='<span class="err">Erreur pendant le contrôle ('+esc(marker)+') : '+esc(e&&(e.message||e))+'</span>'+
@@ -3186,6 +3213,16 @@ window.MelanisoftReview={options:MEL_REVIEW_OPTIONS,visualChecks:MEL_VISUAL_CHEC
   restore:melRestoreReview,rows:melReviewRows,keyForAnomaly:melAnomalyKey,keyForSample:melSampleKey,
   isLoaded:()=>MelReview.loaded};
 
+$('melCopyDiagnostic').addEventListener('click',async()=>{
+  const text=$('melDiagnosticTrace')?.textContent||'';
+  try{await navigator.clipboard.writeText(text);
+    $('melDiagnosticIntro').textContent='Diagnostic copié — version '+MEL_BUILD;
+  }catch(error){
+    const pre=$('melDiagnosticTrace');
+    if(pre){const selection=window.getSelection();const range=document.createRange();range.selectNodeContents(pre);selection.removeAllRanges();selection.addRange(range);}
+    $('melDiagnosticIntro').textContent='Sélectionnez le texte et utilisez Ctrl+C.';
+  }
+});
 $('exportAttentionExcel').onclick=()=>{syncGallicaQCState();download('Melanisoft_points_attention_detailles.xlsx',buildAttentionExcel(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');};
 $('exportHtml').onclick=()=>{syncGallicaQCState();download('Melanisoft_rapport_general_reception.txt',buildGeneralReportTxt(),'text/plain;charset=utf-8');};
 $('exportAleaExcel').onclick=()=>{syncGallicaQCState();download('Melanisoft_echantillon_controle_visuel.xlsx',buildAleaExcel(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');};
