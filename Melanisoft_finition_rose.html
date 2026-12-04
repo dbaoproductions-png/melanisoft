@@ -593,9 +593,18 @@ function updateSourceDiagnostic(){
 }
 function invalidatePreviousAnalysis(){
   lastRecoRead=null;
+  // Ne jamais effacer les conteneurs structurels : ils hébergent les commandes,
+  // les filtres et les panneaux permanents du suivi humain.
   for(const id of ['summary','controls','anomalies','rapportMetier']){
-    const el=$(id);if(el){el.style.display='none';el.innerHTML='';}
+    const el=$(id);if(el)el.style.display='none';
   }
+  const summary=$('summary');if(summary)summary.replaceChildren();
+  for(const id of ['controlContents','reviewTable','reportContents']){
+    const el=$(id);if(el)el.replaceChildren();
+  }
+  const progress=$('reviewProgress');if(progress)progress.textContent='';
+  const technical=$('technicalNotice');if(technical)
+    technical.textContent='Sources modifiées : analyse technique à relancer si nécessaire.';
   for(const id of ['exportAttentionExcel','exportHtml','exportAleaExcel','exportRefections'])if($(id))$(id).disabled=true;
   const refInfo=$('refectionInfo');if(refInfo)refInfo.textContent='Sources modifiées : relancez le contrôle pour reprendre les décisions de réfection.';
   const status=$('status');if(status)status.textContent='Sources modifiées : relancez « Analyser la livraison » pour obtenir un rapport à jour.';
