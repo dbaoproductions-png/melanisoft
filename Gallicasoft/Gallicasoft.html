@@ -33,7 +33,7 @@
     header .brand-text{min-width:0}
     h1{margin:0;color:#ffffff;font-family:Georgia,'Times New Roman',serif;font-weight:400;font-size:clamp(34px,4.5vw,55px);letter-spacing:.11em;line-height:1.15}
     header p{max-width:900px;margin:9px 0 0;color:rgba(255,255,255,.9);font-size:15px}
-    .app-shell{max-width:1540px;margin:0 auto;padding:30px 22px 65px}
+    .app-shell{max-width:1920px;margin:0 auto;padding:30px 22px 65px}
     .layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:30px;align-items:start}
     .sidebar{position:sticky;top:18px;z-index:20;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:none;padding:17px}
     .sidebar h2{margin:0 0 12px;padding:4px 8px;color:var(--burgundy);font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.09em}
@@ -44,7 +44,7 @@
     .navlink:hover,.navlink:focus-visible{background:var(--vert-soft);border-left-color:var(--burgundy);color:var(--burgundy);outline:none}
     .navlink:focus-visible{box-shadow:0 0 0 2px rgba(100,22,45,.17)}
     .main{min-width:0}
-    section{scroll-margin-top:18px;background:#ffffff;border:1px solid var(--line);border-radius:8px;padding:27px 30px;margin:0 0 20px;box-shadow:none}
+    section{min-width:0;scroll-margin-top:18px;background:#ffffff;border:1px solid var(--line);border-radius:8px;padding:27px 30px;margin:0 0 20px;box-shadow:none}
     h2{margin:0 0 20px;color:var(--burgundy);font-family:Georgia,'Times New Roman',serif;font-size:26px;font-weight:400;line-height:1.25}
     h3{margin:24px 0 12px;color:var(--burgundy);font-family:Georgia,'Times New Roman',serif;font-size:19px;font-weight:400}
     .small{font-size:13px;color:var(--muted)}
@@ -93,8 +93,32 @@
     .metric.error{background:#fff;border-color:var(--line);border-top-color:var(--error)}
     .notice{border:1px solid var(--line);border-left:3px solid var(--warn);background:#fff;padding:15px 17px;border-radius:4px;margin:16px 0}
     .success{border-left-color:var(--ok);background:#fff}
-    .table-wrap{overflow:auto;border:1px solid var(--line);border-radius:4px;background:#fff}
+    .table-wrap{min-width:0;max-width:100%;overflow:auto;border:1px solid var(--line);border-radius:4px;background:#fff;scrollbar-color:#a88b97 #f5eff2;scrollbar-width:auto}
+    .table-wrap:focus-visible{outline:2px solid var(--burgundy);outline-offset:2px}
     table{width:100%;border-collapse:collapse;font-size:13px}
+    .table-wrap th,.table-wrap td{overflow-wrap:anywhere}
+    #titleSummary .table-wrap table{min-width:1320px}
+    #titleSummary .table-wrap th:first-child{min-width:180px}
+    #titleSummary .table-wrap th:nth-child(3){min-width:155px}
+    #controls .table-wrap table{min-width:650px}
+    #candidateMatches .table-wrap table{min-width:790px}
+    #candidateMatches .table-wrap select{min-width:210px}
+    #anomalies.table-wrap{max-height:70vh;min-height:0;overflow:auto;scrollbar-gutter:stable}
+    #anomalies table{table-layout:fixed;min-width:1753px}
+    #anomalies th:nth-child(1){width:90px}
+    #anomalies th:nth-child(2){width:88px}
+    #anomalies th:nth-child(3){width:160px}
+    #anomalies th:nth-child(4){width:175px}
+    #anomalies th:nth-child(5){width:100px}
+    #anomalies th:nth-child(6){width:70px}
+    #anomalies th:nth-child(7){width:130px}
+    #anomalies th:nth-child(8){width:340px}
+    #anomalies th:nth-child(9){width:175px}
+    #anomalies th:nth-child(10){width:200px}
+    #anomalies th:nth-child(11){width:225px}
+    #anomalies td:nth-child(5),#anomalies td:nth-child(6){white-space:nowrap}
+    #anomalies .oll-code{margin-top:8px}
+    @media print{#anomalies.table-wrap{max-height:none;overflow:visible}#anomalies table{min-width:0;table-layout:auto}}
     th{position:sticky;top:0;background:var(--burgundy);color:#fff;text-align:left;padding:12px 10px;vertical-align:top;z-index:1;font-weight:600}
     td{padding:10px;border-bottom:1px solid #ebe6e8;vertical-align:top}
     tbody tr:nth-child(even){background:#ffffff}
@@ -113,8 +137,8 @@
     .manual-list li{border:1px solid var(--line);border-radius:5px;padding:14px;background:#fff}
     .sample-table select,.sample-table textarea{min-width:150px;font-size:12px;padding:8px}
     .sample-table textarea{min-height:58px;resize:vertical}
-    #anomalies textarea{min-width:185px;min-height:65px;resize:vertical}
-    #anomalies select{min-width:155px}
+    #anomalies textarea{width:100%;min-width:0;min-height:65px;resize:vertical}
+    #anomalies select{width:100%;min-width:0;font-size:12px;padding:8px}
     details{background:#ffffff;border:1px solid var(--line);border-radius:6px;margin:18px 0}
     details>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;padding:15px 18px;font-size:16px;color:var(--burgundy);user-select:none}
     details>summary::-webkit-details-marker{display:none}
@@ -266,7 +290,8 @@
         <select id="anomalyFilter" disabled><option value="">Toutes les natures</option></select>
         <input id="anomalySearch" type="search" placeholder="Rechercher une date, une cote, un titre, un ID ou un constat…" disabled>
       </div>
-      <div id="anomalies" class="empty">Aucun résultat à afficher.</div>
+      <p class="small">Le tableau conserve toutes ses colonnes. Si nécessaire, utilisez les barres de défilement horizontale et verticale dans le tableau pour accéder au commentaire et à la réfection OLL ; les en-têtes restent visibles.</p>
+      <div id="anomalies" class="empty" role="region" aria-label="Tableau unifié de vérification" tabindex="0">Aucun résultat à afficher.</div>
       <details><summary><strong>Consignes du contrôle visuel sur échantillon</strong></summary>
         <ul class="manual-list">
         <li><strong>Calendrier et dates</strong><br>Repérer visuellement les oublis, dates incohérentes et erreurs d’appariement. La périodicité reste une indication, pas une preuve d’erreur.</li>
