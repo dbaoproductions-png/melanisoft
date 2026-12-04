@@ -12,7 +12,12 @@ const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(scriptMatch, 'Le script principal doit être présent.');
 assert.match(html, /body\{margin:0;background:#ffffff/,'Le fond de page doit être blanc pur');
 assert.match(html, /--burgundy:#64162d/,'La couleur principale doit être un bordeaux profond');
-assert.match(html, /header\{background:#ffffff/,'Le bandeau doit être blanc');
+assert.match(html, /header\{background:var\(--burgundy\)/,'Le bandeau doit être bordeaux');
+assert.match(html, /<table class="review-table"><thead><tr><th scope="col">Identification<\/th><th scope="col">Document<\/th><th scope="col">Constat \/ point à vérifier<\/th><th scope="col">Validation<\/th><th scope="col">Réfection OLL<\/th>/,'Le tableau de vérification comporte cinq colonnes');
+assert.match(html, /#anomalies table\{table-layout:fixed;width:100%;min-width:0\}/,'Pas de largeur minimale forcée pour les vérifications');
+assert.match(html, /\.layout\.wide-view>\.sidebar\{display:none\}/,'Le mode pleine largeur masque la navigation');
+assert.match(html, /id="toggleWideView" aria-pressed="false"/);
+assert.match(html, /id="toggleReviewWidth" aria-pressed="false"/);
 assert.match(html, /th\{position:sticky;top:0;background:var\(--burgundy\)/,'Les tableaux utilisent le bordeaux');
 assert.doesNotMatch(html, /background:#f6faf7/,'Aucun fond général vert pâle ne doit subsister');
 
