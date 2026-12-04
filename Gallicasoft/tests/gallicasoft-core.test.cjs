@@ -226,6 +226,23 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.doesNotThrow(()=>api.verifyComparableCollections({
     entries:[{cote:'PAR 599'}]
   },{entries:[{cote:'PAR599'}]}));
+  assert.match(html, /<details id="automaticChecks">/);
+  assert.doesNotMatch(html, /<details id="automaticChecks" open/);
+  assert.match(html, /id="reviewFilter"/);
+  assert.match(html, /id="exportFollowup"/);
+  assert.equal(api.REVIEW_STATES.length,5);
+  const families=api.groupAutomaticControls([
+    {domain:'Sources',name:'A'}, {domain:'Exhaustivité',name:'B'},
+    {domain:'Pages',name:'C'}, {domain:'Tomaison',name:'D'},
+    {domain:'Dates',name:'E'}, {domain:'Métadonnées',name:'F'}
+  ]);
+  assert.equal(families.length,6);
+  const originalAnomaly=resultAbsence.anomalies[0];
+  const savedReview=api.anomalyIdentity(originalAnomaly);
+  assert.equal(typeof savedReview,'string');
+  assert.equal(api.followupScope(resultAbsence),api.followupScope(resultAbsence));
+  assert.equal(typeof api.makeFollowupData(resultAbsence).scope,'string');
+  assert.throws(()=>api.restoreFollowup({format:'gallicasoft-suivi-v1',scope:'autre-corpus',reviews:[]},resultAbsence),/ne correspond pas/);
   assert.equal(resultAbsence.summary.expectedCount,2,'Les lignes « absent » ne sont pas des références livrées');
   assert.equal(resultAbsence.summary.integratedCount,3);
   assert.equal(resultAbsence.summary.absentDeclaredCount,2);
