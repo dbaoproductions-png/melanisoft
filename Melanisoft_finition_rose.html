@@ -146,6 +146,17 @@ html:fullscreen .main,body.mel-app-wide .main{width:100%;min-width:0}
 html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 @media(max-width:920px){html:fullscreen .layout,body.mel-app-wide .layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:780px){.topbar{flex-wrap:wrap}.mel-global-actions{margin-left:0}}
+/* Terminologie de contrôle métier et décision manuelle visible sur chaque ligne. */
+#anomalies .review-simple-table th:nth-child(1){width:15%}
+#anomalies .review-simple-table th:nth-child(2){width:28%}
+#anomalies .review-simple-table th:nth-child(3){width:25%}
+#anomalies .review-simple-table th:nth-child(4){width:32%}
+.mel-refection-inline,.mel-review-status-label{display:block;margin:8px 0}
+.mel-refection-inline .small,.mel-review-status-label .small{display:block;margin-bottom:4px;font-weight:600}
+#reviewTable .mel-refection-decision,#reviewTable .mel-review-status{width:100%;min-width:0;max-width:100%;font-size:12px}
+#reviewTable .mel-refection-inline select{border-color:#9c7380;background:#fff}
+#reviewTable .review-simple-table td{padding:10px 12px}
+#reviewTable .review-simple-details .review-content{min-width:0;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -232,19 +243,19 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
         <details id="automaticChecks" class="review-panel"><summary>Contrôles effectués automatiquement</summary><div id="controlContents" class="review-content"></div></details>
       </div>
       <section id="anomalies" class="card" style="display:none">
-        <h2>Tableau unifié de vérification</h2>
-        <p class="small">Anomalies détectées et vues tirées selon l’ISO 2859-1. Les constats automatiques restent distincts des vérifications visuelles ; une vue échantillonnée appartenant à un fascicule signalé porte les deux informations.</p>
+        <h2>Tableau de contrôle consolidé</h2>
+        <p class="small">Une ligne par fascicule signalé, avec les vues de l’échantillon ISO associées lorsque c’est possible. Les alertes automatiques sont des points à vérifier, pas des défauts confirmés. Pour chaque ligne, vous pouvez décider manuellement de demander ou non une réfection.</p>
         <div class="actions">
           <button type="button" id="saveReview" disabled>Enregistrer le suivi (JSON)</button>
           <button type="button" id="exportRefections" disabled>Exporter les demandes de réfection (Excel)</button>
           <label class="small">Reprendre un suivi <input id="loadReview" type="file" accept=".json,application/json"></label>
         </div>
         <p id="reviewInfo" class="small">Les décisions peuvent être conservées localement puis exportées pour archivage.</p>
-        <p id="refectionInfo" class="small">Une réfection ne peut être demandée que pour une anomalie confirmée, après décision explicite et justification.</p>
+        <p id="refectionInfo" class="small">La décision Oui / Non est saisie manuellement. Pour exporter une demande, confirmez aussi le défaut, sa catégorie et la reprise attendue.</p>
         <div id="reviewProgress" class="review-progress"></div>
         <div class="review-display-actions" role="group" aria-label="Affichage du tableau">
           <label for="reviewView" class="small">Affichage</label>
-          <select id="reviewView" aria-label="Présentation du tableau"><option value="simple">Tableau simplifié</option><option value="detail">Tableau détaillé</option></select>
+          <select id="reviewView" aria-label="Présentation du tableau"><option value="simple">Vue synthétique (dépliable)</option><option value="detail">Vue complète</option></select>
           <button type="button" id="reviewFullScreen" aria-pressed="false">Plein écran</button>
           <button type="button" id="reviewExpandAll">Tout déployer</button>
           <button type="button" id="reviewCollapseAll">Tout replier</button>
@@ -2197,24 +2208,32 @@ function humanReviewSummary(){
 function refectionDecision(key){
   return MelReview.refections.get(key)||{decision:'À instruire',reason:'',category:'À qualifier'};
 }
-function melRefectionForm(key){
-  if(melReviewStatus(key)!=='Contrôlé — anomalie confirmée')return '';
+function melRefectionSelect(key){
   const value=refectionDecision(key);
-  return '<div class="review-subchecks"><strong>Décision de réfection</strong>'+
-    '<select class="mel-refection-decision" data-key="'+esc(key)+'" aria-label="Décision de réfection">'+
-    MEL_REFECTION_OPTIONS.map(x=>'<option value="'+esc(x)+'"'+(x===value.decision?' selected':'')+'>'+esc(x)+'</option>').join('')+
-    '</select>'+
-    '<label class="small">Catégorie du défaut confirmé</label>'+
+  return '<label class="mel-refection-inline"><span class="small">Demander une réfection ?</span>'+
+    '<select class="mel-refection-decision" data-key="'+esc(key)+'" aria-label="Demander une réfection pour cet élément">'+
+    MEL_REFECTION_OPTIONS.map(x=>'<option value="'+esc(x)+'"'+(x===value.decision?' selected':'')+'>'+esc(MEL_REFECTION_LABELS[x])+'</option>').join('')+
+    '</select></label>';
+}
+function melRefectionForm(key){
+  const value=refectionDecision(key);
+  if(value.decision!=='Réfection à demander')return '';
+  return '<div class="review-subchecks"><strong>Préciser la demande de réfection</strong>'+
+    '<label class="small">Nature du défaut</label>'+
     '<select class="mel-refection-category" data-key="'+esc(key)+'" aria-label="Catégorie de réfection">'+
     MEL_REFECTION_CATEGORIES.map(x=>'<option value="'+esc(x)+'"'+(x===(value.category||'À qualifier')?' selected':'')+'>'+esc(x)+'</option>').join('')+
     '</select>'+
-    '<textarea class="mel-refection-reason" data-key="'+esc(key)+'" maxlength="2000" placeholder="Motif de la demande, défaut constaté, reprise attendue…">'+esc(value.reason)+'</textarea>'+
-    '<p class="small">Pour exporter : décision « Réfection à demander », catégorie qualifiée et motif de reprise renseigné.</p></div>';
+    '<label class="small">Motif et correction attendue</label>'+
+    '<textarea class="mel-refection-reason" data-key="'+esc(key)+'" maxlength="2000" placeholder="Décrire le défaut constaté et la reprise demandée…">'+esc(value.reason)+'</textarea>'+
+    (melReviewStatus(key)==='Contrôlé — anomalie confirmée'
+      ?'<p class="small">Cette demande sera exportable une fois la catégorie et le motif renseignés.</p>'
+      :'<p class="small warn">Demande préparée mais non exportable : confirmer d’abord le défaut dans « Résultat de vérification ».</p>')+
+    '</div>';
 }
 function refectionItems(){
   const v=humanReviewSummary();
-  return [...v.confirmedAnomalies.map(x=>({...x,source:'Anomalie automatique'})),
-    ...v.confirmedSamples.map(x=>({...x,source:'Contrôle visuel ISO'}))].map(x=>({
+  return [...v.anomaliesReviewed.map(x=>({...x,source:'Signalement automatique'})),
+    ...v.samplesReviewed.map(x=>({...x,source:'Échantillon visuel ISO'}))].map(x=>({
       ...x,decision:(x.refection||{}).decision||'À instruire',
       reason:(x.refection||{}).reason||'',
       category:(x.refection||{}).category||'À qualifier'
@@ -2223,7 +2242,8 @@ function refectionItems(){
 function refectionSummary(){
   const items=refectionItems();
   return {
-    items,requested:items.filter(x=>x.decision==='Réfection à demander'&&x.reason.trim()&&x.category!=='À qualifier'),
+    items,requested:items.filter(x=>x.decision==='Réfection à demander'&&x.status==='Contrôlé — anomalie confirmée'&&x.reason.trim()&&x.category!=='À qualifier'),
+    missingConfirmation:items.filter(x=>x.decision==='Réfection à demander'&&x.status!=='Contrôlé — anomalie confirmée'),
     missingReason:items.filter(x=>x.decision==='Réfection à demander'&&!x.reason.trim()),
     missingCategory:items.filter(x=>x.decision==='Réfection à demander'&&x.category==='À qualifier'),
     pending:items.filter(x=>x.decision==='À instruire'),
@@ -2233,17 +2253,17 @@ function refectionSummary(){
 function refreshRefectionInfo(){
   if(!MelReview.loaded)return;
   const sum=refectionSummary();
-  $('exportRefections').disabled=!sum.requested.length||sum.missingReason.length>0||sum.missingCategory.length>0;
+  $('exportRefections').disabled=!sum.requested.length||sum.missingReason.length>0||sum.missingCategory.length>0||sum.missingConfirmation.length>0;
   melTextTarget('refectionInfo').textContent=sum.requested.length+' réfection(s) motivée(s) prête(s) à exporter ; '+
-    sum.missingReason.length+' demande(s) sans motif ; '+sum.missingCategory.length+' sans catégorie ; '+sum.pending.length+' décision(s) à instruire ; '+
+    sum.missingReason.length+' demande(s) sans motif ; '+sum.missingCategory.length+' sans catégorie ; '+sum.missingConfirmation.length+' sans confirmation métier ; '+sum.pending.length+' à décider ; '+
     sum.noRefection.length+' non-conformité(s) classée(s) sans réfection.'+
-    (sum.missingReason.length||sum.missingCategory.length?' Complétez les motifs et les catégories pour activer l’export.':'');
+    (sum.missingReason.length||sum.missingCategory.length||sum.missingConfirmation.length?' Confirmez le défaut et renseignez catégorie et motif pour activer l’export.':'');
 }
 
 function buildRefectionsExcel(){
   const sum=refectionSummary();
-  if(sum.missingReason.length||sum.missingCategory.length)
-    throw new Error('Complétez la catégorie et le motif de toutes les demandes.');
+  if(sum.missingReason.length||sum.missingCategory.length||sum.missingConfirmation.length)
+    throw new Error('Confirmez les défauts et renseignez catégorie et motif de toutes les demandes.');
   if(!sum.requested.length)throw new Error('Aucune demande de réfection complète.');
   const headers=['N°','Catégorie du défaut','Origine du constat','Référence (fichier / fascicule)','Statut du contrôle','Constat automatique','Commentaire du contrôleur','Décision métier','Motif et reprise demandée'];
   const records=sum.requested.map((item,i)=>[i+1,item.category,item.source,item.path,item.status,item.details||'',item.comment||'',item.decision,item.reason]);
@@ -2283,7 +2303,7 @@ function buildRefectionsExcel(){
 
 function buildRefectionsCsv(){
   const sum=refectionSummary();
-  if(sum.missingReason.length)throw new Error('Une demande de réfection nécessite un motif : complétez les champs manquants.');
+  if(sum.missingReason.length||sum.missingCategory.length||sum.missingConfirmation.length)throw new Error('Confirmez les défauts et complétez les catégories et motifs manquants.');
   const fields=['Origine','Référence','Statut du contrôle','Constat automatique','Observation du contrôleur','Décision','Motif de réfection'];
   const quoted=value=>{
     const raw=String(value??'');
@@ -2302,10 +2322,10 @@ function buildRefectionsHtml(){
   const sum=refectionSummary();
   return '<div class="report-section"><h3>Décisions relatives aux réfections</h3>'+
     '<p>'+sum.requested.length+' demande(s) complètes ; '+sum.missingReason.length+
-    ' demande(s) sans motif ; '+sum.missingCategory.length+' sans catégorie ; '+sum.pending.length+' à instruire ; '+sum.noRefection.length+' sans réfection.</p>'+
+    ' demande(s) sans motif ; '+sum.missingCategory.length+' sans catégorie ; '+sum.missingConfirmation.length+' sans confirmation ; '+sum.pending.length+' à décider ; '+sum.noRefection.length+' sans réfection.</p>'+
     (sum.requested.length?'<table><tr><th>Référence</th><th>Catégorie</th><th>Défaut confirmé</th><th>Reprise demandée</th></tr>'+
       sum.requested.map(x=>'<tr><td>'+esc(x.path)+'</td><td>'+esc(x.category)+'</td><td>'+esc(x.comment||x.details||x.source)+'</td><td>'+esc(x.reason)+'</td></tr>').join('')+'</table>':'<p>Aucune demande de réfection motivée à ce stade.</p>')+
-    (sum.missingReason.length||sum.missingCategory.length?'<p class="warn">Certaines demandes restent à qualifier et ne sont pas prêtes à exporter.</p>':'')+
+    (sum.missingReason.length||sum.missingCategory.length||sum.missingConfirmation.length?'<p class="warn">Des demandes restent à confirmer ou à compléter avant export.</p>':'')+
     '<p class="small">Les demandes ne sont jamais créées à partir des seules alertes automatiques.</p></div>';
 }
 function buildHumanReviewHtml(){
@@ -2353,7 +2373,7 @@ function buildGeneralReportTxt(){
   }
   const refections=refectionSummary();
   lines.push('DÉCISIONS DE RÉFECTION');
-  lines.push('Demandes complètes : '+refections.requested.length+' ; sans motif : '+refections.missingReason.length+' ; sans catégorie : '+refections.missingCategory.length+' ; à instruire : '+refections.pending.length);
+  lines.push('Demandes complètes : '+refections.requested.length+' ; sans motif : '+refections.missingReason.length+' ; sans catégorie : '+refections.missingCategory.length+' ; à confirmer : '+refections.missingConfirmation.length+' ; à décider : '+refections.pending.length);
   for(const item of refections.requested){
     lines.push('- '+item.path+' | '+item.source+' | '+item.category);
     lines.push('  Reprise demandée : '+item.reason);
@@ -2368,6 +2388,9 @@ const MEL_VISUAL_CHECKS=['Page entière / double page','Cadrage et marges','Sens
   'Redressement','Lisibilité','Date et numéro de fascicule','Colorimétrie et rendu',
   'Taille conforme à l’original (100 %)'];
 const MEL_REFECTION_OPTIONS=['À instruire','Réfection à demander','Sans réfection'];
+const MEL_REFECTION_LABELS={'À instruire':'À décider','Réfection à demander':'Oui — demander une réfection','Sans réfection':'Non — aucune réfection'};
+const MEL_REVIEW_LABELS={'Non vérifié':'Non vérifié','À contrôler':'À vérifier','Contrôlé — conforme':'Vérifié — conforme','Contrôlé — anomalie confirmée':'Vérifié — défaut confirmé','Contrôlé — sans suite':'Vérifié — sans suite'};
+function melReviewLabel(value){return MEL_REVIEW_LABELS[value]||value;}
 const MEL_REFECTION_CATEGORIES=['À qualifier','Défaut de numérisation','Métadonnées','Exhaustivité / vues manquantes','Nommage / arborescence','Autre défaut'];
 const MelReview={anomalies:new Map(),samples:new Map(),comments:new Map(),checks:new Map(),refections:new Map(),scope:'',loaded:false};
 const MEL_REVIEW_PREFIX='melanisoft-suivi-v1:';
@@ -2472,7 +2495,6 @@ function melRestoreReview(data){
   MelReview.refections=new Map();
   if(Array.isArray(data.refections))for(const item of data.refections){
     if(!item||!validKeys.has(item.key)||!MEL_REFECTION_OPTIONS.includes(item.decision))continue;
-    if(melReviewStatus(item.key)!=='Contrôlé — anomalie confirmée')continue;
     MelReview.refections.set(item.key,{
       decision:item.decision,reason:typeof item.reason==='string'?item.reason.slice(0,2000):'',
       category:MEL_REFECTION_CATEGORIES.includes(item.category)?item.category:'À qualifier'
@@ -2514,9 +2536,10 @@ function melReviewRows(){
   return rows;
 }
 function melReviewSelect(key,status){
-  return '<select class="mel-review-status" data-key="'+esc(key)+'" aria-label="État du contrôle métier">'+
+  return '<label class="mel-review-status-label"><span class="small">Résultat de vérification</span>'+
+    '<select class="mel-review-status" data-key="'+esc(key)+'" aria-label="Résultat de vérification">'+
     MEL_REVIEW_OPTIONS.map(choice=>'<option value="'+esc(choice)+'"'+(choice===status?' selected':'')+'>'+
-    esc(choice)+'</option>').join('')+'</select>';
+    esc(melReviewLabel(choice))+'</option>').join('')+'</select></label>';
 }
 const MEL_REVIEW_EXPANDED=new Set();
 let melReviewWideFallback=false;
@@ -2598,7 +2621,7 @@ function renderReviewTable(){
     ' · Ac '+esc(sample.isoAccept??'—')+' / Re '+esc(sample.isoReject??'—')+
     ' · TIFF prioritaire, JPEG si absent</div>'+
     melReviewSelect(key,melReviewStatus(key))+
-    melRefectionForm(key)+
+    melRefectionSelect(key)+melRefectionForm(key)+
     '<textarea class="mel-review-comment" data-key="'+esc(key)+'" placeholder="Contrôle visuel : cadrage, marges, lisibilité, couleur…">'+
     esc(MelReview.comments.get(key)||'')+'</textarea>'+
     '<details class="review-panel"><summary>Huit points du contrôle visuel</summary><div class="review-content">'+
@@ -2607,10 +2630,10 @@ function renderReviewTable(){
       esc(label)+'</label>').join('')+'</div></details></div>';
   if($('reviewView').value==='simple'){
     $('reviewTable').innerHTML='<div class="table-wrap"><table class="review-simple-table">'+
-      '<thead><tr><th>Origine</th><th>Fichier ou fascicule</th><th>Constat / contrôle</th><th>Suivi</th></tr></thead><tbody>'+
+      '<thead><tr><th>Type de vérification</th><th>Fichier / fascicule</th><th>Point à examiner</th><th>Vérification et réfection</th></tr></thead><tbody>'+
       visible.slice(0,5000).map(row=>{
         const isSample=row.kind==='sample',data=isSample?row.sample:row.group;
-        const key=row.key,mainTitle=isSample?'Vue ISO':'Anomalie'+(row.samples.length?' + ISO':'');
+        const key=row.key,mainTitle=isSample?'Contrôle visuel ISO':'Signalement'+(row.samples.length?' + vue ISO':'');
         const detail=isSample
           ?sampleBox(data,key)
           :'<div class="review-content"><strong>Constats détaillés</strong><p>'+esc(data.details||'')+'</p>'+
@@ -2627,8 +2650,9 @@ function renderReviewTable(){
         return '<tr><td class="review-origin">'+esc(mainTitle)+'</td>'+
           '<td class="review-file">'+esc(data.path||'')+'</td>'+
           '<td><strong>'+esc(title)+'</strong><div class="review-mini">'+
-            (isSample?'Échantillon ISO 2859-1':data.count+' constat(s) regroupé(s)')+'</div></td>'+
-          '<td><div class="review-status-summary">'+esc(melReviewStatus(key))+'</div>'+
+            (isSample?'Vue sélectionnée selon ISO 2859-1':data.count+' signalement(s) rassemblé(s)')+'</div></td>'+
+          '<td><div class="review-status-summary">'+esc(melReviewLabel(melReviewStatus(key)))+'</div>'+
+          melRefectionSelect(key)+
           '<details class="review-simple-details" data-review-key="'+esc(key)+'"'+(MEL_REVIEW_EXPANDED.has(key)?' open':'')+'>'+
           '<summary>Voir / modifier</summary>'+detail+'</details></td></tr>';
       }).join('')+'</tbody></table></div>'+
@@ -2636,20 +2660,20 @@ function renderReviewTable(){
     return;
   }
   $('reviewTable').innerHTML='<div class="table-wrap"><table class="review-table"><colgroup><col style="width:13%"><col style="width:26%"><col style="width:34%"><col style="width:27%"></colgroup><thead><tr>'+
-    '<th>Origine</th><th>Élément concerné</th><th>Constat ou contrôle visuel</th><th>État / commentaire</th></tr></thead><tbody>'+
+    '<th>Type</th><th>Fichier / fascicule</th><th>Constats à vérifier</th><th>Décision et observations</th></tr></thead><tbody>'+
     visible.slice(0,5000).map(row=>{
       if(row.kind==='sample'){
-        const s=row.sample;return '<tr><td class="review-origin">Échantillon ISO</td><td class="review-file">'+
+        const s=row.sample;return '<tr><td class="review-origin">Contrôle visuel ISO</td><td class="review-file">'+
           esc(s.path)+'</td><td>Contrôle visuel d’une vue. '+esc(s.isoTitle||'')+
           '</td><td>'+sampleBox(s,row.key)+'</td></tr>';
       }
       const g=row.group;
-      return '<tr><td class="review-origin">Anomalie'+(row.samples.length?' + ISO':'')+'</td>'+
+      return '<tr><td class="review-origin">Signalement'+(row.samples.length?' + vue ISO':'')+'</td>'+
         '<td class="review-file">'+esc(g.path)+'<div class="small">Récolement : '+esc(g.line||'—')+
         ' · '+g.count+' constat(s)</div></td><td><strong>'+esc(g.nature)+'</strong>'+
         '<div class="small">'+esc(g.details)+'</div></td><td>'+
         melReviewSelect(row.key,melReviewStatus(row.key))+
-        melRefectionForm(row.key)+
+        melRefectionSelect(row.key)+melRefectionForm(row.key)+
         '<textarea class="mel-review-comment" data-key="'+esc(row.key)+'" placeholder="Justification métier, réfection éventuelle, contrôle sur les originaux…">'+
         esc(MelReview.comments.get(row.key)||'')+'</textarea>'+
         (row.samples.length?'<div class="review-subchecks">'+row.samples.map(({sample,key})=>
@@ -3181,7 +3205,7 @@ $('reviewTable').addEventListener('change',event=>{
   if(!MEL_REVIEW_OPTIONS.includes(value))return;
   const target=key.startsWith('A|')?MelReview.anomalies:MelReview.samples;
   if(value==='Non vérifié')target.delete(key);else target.set(key,value);
-  if(value!=='Contrôlé — anomalie confirmée')MelReview.refections.delete(key);
+  // Conserver la décision manuelle, mais interdire son export tant que le défaut n'est pas confirmé.
   melSaveLocal();refreshHumanReport();refreshRefectionInfo();renderReviewTable();
 
 });
@@ -3205,15 +3229,15 @@ $('reviewTable').addEventListener('change',event=>{
 $('reviewTable').addEventListener('change',event=>{
   if(!event.target.matches('.mel-refection-decision')||!MelReview.loaded)return;
   const key=event.target.dataset.key,decision=event.target.value;
-  if(melReviewStatus(key)!=='Contrôlé — anomalie confirmée'||!MEL_REFECTION_OPTIONS.includes(decision))return;
+  if(!MEL_REFECTION_OPTIONS.includes(decision))return;
   const prior=refectionDecision(key);
   MelReview.refections.set(key,{decision,reason:prior.reason,category:prior.category});
-  melSaveLocal();refreshHumanReport();refreshRefectionInfo();
+  melSaveLocal();refreshHumanReport();refreshRefectionInfo();renderReviewTable();
 });
 $('reviewTable').addEventListener('change',event=>{
   if(!event.target.matches('.mel-refection-category')||!MelReview.loaded)return;
   const key=event.target.dataset.key,category=event.target.value;
-  if(melReviewStatus(key)!=='Contrôlé — anomalie confirmée'||!MEL_REFECTION_CATEGORIES.includes(category))return;
+  if(!MEL_REFECTION_CATEGORIES.includes(category))return;
   const prior=refectionDecision(key);
   MelReview.refections.set(key,{decision:prior.decision,reason:prior.reason,category});
   melSaveLocal();refreshHumanReport();refreshRefectionInfo();
@@ -3221,7 +3245,6 @@ $('reviewTable').addEventListener('change',event=>{
 $('reviewTable').addEventListener('input',event=>{
   if(!event.target.matches('.mel-refection-reason')||!MelReview.loaded)return;
   const key=event.target.dataset.key;
-  if(melReviewStatus(key)!=='Contrôlé — anomalie confirmée')return;
   const prior=refectionDecision(key);
   MelReview.refections.set(key,{decision:prior.decision,reason:event.target.value.slice(0,2000),category:prior.category});
   melSaveLocal();refreshHumanReport();refreshRefectionInfo();
@@ -3230,7 +3253,7 @@ $('exportRefections').addEventListener('click',()=>{
   try{
     if(!MelReview.loaded)return;
     const sum=refectionSummary();
-    if(!sum.requested.length)throw new Error('Aucune demande motivée à exporter.');
+    if(!sum.requested.length)throw new Error('Aucune demande complète et confirmée à exporter.');
     download('Melanisoft_demandes_refection.xlsx',buildRefectionsExcel(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     melTextTarget('refectionInfo').textContent=sum.requested.length+' demande(s) de réfection exportée(s) au format Excel.';
   }catch(e){melTextTarget('refectionInfo').textContent=String(e.message||e);}
