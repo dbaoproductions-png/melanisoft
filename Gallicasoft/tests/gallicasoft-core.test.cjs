@@ -251,6 +251,15 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(restoredReview,1);
   assert.ok(api.makeFollowupData(resultAbsence).reviews.some(row=>row.status==='Contrôlé — conforme'));
   assert.ok(api.buildResultsWorkbook(resultAbsence,[]).length>0);
+  const sourceSample={id:resultAbsence.anomalies.find(a=>a.id)?.id||'2',
+    cote:'PAR 599',dateKey:'19171104',url:'https://gallica.bnf.fr/ark:/12148/test2',
+    line:3,sampleNumber:1,tomaison:'Année 47',result:'Non vérifié',comment:''};
+  const mergedRows=api.unifiedReviewRows(resultAbsence,[sourceSample]);
+  assert.equal(mergedRows.length,resultAbsence.anomalies.length,
+    'Un fascicule échantillonné déjà présent dans les anomalies ne doit pas créer de doublon');
+  assert.equal(mergedRows.filter(row=>row.sample).length,1);
+  assert.equal(api.sampleIdentity(sourceSample),api.sampleIdentity({...sourceSample,sampleNumber:99}),
+    'Les clés de suivi ne doivent pas dépendre du tirage ou du numéro d’affichage');
   assert.equal(resultAbsence.summary.expectedCount,2,'Les lignes « absent » ne sont pas des références livrées');
   assert.equal(resultAbsence.summary.integratedCount,3);
   assert.equal(resultAbsence.summary.absentDeclaredCount,2);
