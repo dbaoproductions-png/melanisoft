@@ -2615,13 +2615,13 @@ function renderReviewTable(){
   const doneS=aleaRows.filter(row=>melReviewStatus(melSampleKey(row)).startsWith('Contrôlé')).length;
   melTextTarget('reviewProgress').textContent=doneA+' / '+a+' fascicules avec anomalie contrôlés ; '+
     doneS+' / '+n+' vues de l’échantillon ISO contrôlées. Les décisions restent indépendantes.';
-  const sampleBox=(sample,key)=>'<div class="review-sample"><span class="review-origin">Vue ISO · '+
+  const sampleBox=(sample,key,showDecision=true)=>'<div class="review-sample"><span class="review-origin">Vue ISO · '+
     esc(sample.isoTitle||titleLabelForRow(sample))+'</span> — '+esc(sample.path)+
     '<div class="small">Lettre '+esc(sample.isoCode||'—')+
     ' · Ac '+esc(sample.isoAccept??'—')+' / Re '+esc(sample.isoReject??'—')+
     ' · TIFF prioritaire, JPEG si absent</div>'+
     melReviewSelect(key,melReviewStatus(key))+
-    melRefectionSelect(key)+melRefectionForm(key)+
+    (showDecision?melRefectionSelect(key):'')+melRefectionForm(key)+
     '<textarea class="mel-review-comment" data-key="'+esc(key)+'" placeholder="Contrôle visuel : cadrage, marges, lisibilité, couleur…">'+
     esc(MelReview.comments.get(key)||'')+'</textarea>'+
     '<details class="review-panel"><summary>Huit points du contrôle visuel</summary><div class="review-content">'+
@@ -2635,11 +2635,11 @@ function renderReviewTable(){
         const isSample=row.kind==='sample',data=isSample?row.sample:row.group;
         const key=row.key,mainTitle=isSample?'Contrôle visuel ISO':'Signalement'+(row.samples.length?' + vue ISO':'');
         const detail=isSample
-          ?sampleBox(data,key)
+          ?sampleBox(data,key,false)
           :'<div class="review-content"><strong>Constats détaillés</strong><p>'+esc(data.details||'')+'</p>'+
             '<p class="small">Ligne(s) de récolement : '+esc(data.line||'—')+
             ' · '+data.count+' constat(s)</p>'+
-            '<label class="small">Décision du contrôleur</label>'+
+            '<label class="small">Contrôle métier</label>'+
             melReviewSelect(key,melReviewStatus(key))+
             melRefectionForm(key)+
             '<textarea class="mel-review-comment" data-key="'+esc(key)+'" placeholder="Justification métier, réfection éventuelle, contrôle sur les originaux…">'+
