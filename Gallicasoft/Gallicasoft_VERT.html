@@ -66,6 +66,10 @@
     .sample-size{display:flex;gap:8px;align-items:center}
     .sample-size input{width:90px}
     .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+    .followup-actions{align-items:center}
+    .followup-import{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;box-sizing:border-box;width:min(100%,520px);min-width:0;max-width:100%;padding:8px 12px;border:1px solid #bba8b0;border-radius:4px;color:var(--burgundy);background:#fff;cursor:pointer}
+    .followup-import span{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
+    .followup-import input[type=file]{flex:1 1 230px;width:auto;min-width:0;max-width:100%;box-sizing:border-box}
     button{border:1px solid var(--burgundy);border-radius:4px;padding:11px 16px;font:inherit;font-weight:600;cursor:pointer;background:var(--burgundy);color:#fff;transition:background .15s}
     button.secondary{background:#fff;color:var(--burgundy);border:1px solid #bba8b0}
     button:disabled{opacity:.48;cursor:not-allowed}
@@ -238,9 +242,9 @@
         <button id="regenerateSample" class="secondary" disabled>Regénérer l’échantillon</button>
         <span class="small" id="sampleSummary">Échantillon non généré.</span>
       </div>
-      <div class="actions">
+      <div class="actions followup-actions">
         <button id="exportFollowup" class="secondary" disabled>Enregistrer le suivi (.json)</button>
-        <label class="secondary" style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;padding:9px 13px;border:1px solid var(--line);border-radius:8px">Réimporter un suivi (.json)<input id="importFollowup" type="file" accept=".json,application/json" style="max-width:170px"></label>
+        <label class="followup-import" for="importFollowup"><span>Réimporter un suivi (.json)</span><input id="importFollowup" type="file" accept=".json,application/json"></label>
       </div>
       <p class="small" id="followupInfo">Les statuts peuvent être conservés dans le navigateur, et exportés dans un fichier de suivi pour reprise ou archivage.</p>
       <div id="followupSummary" class="small"></div>
@@ -271,7 +275,7 @@
         <p class="small">Tous les téléchargements sont regroupés ici, après examen des résultats.</p>
         <div class="source-card"><h3>Classeur Excel unique — contrôle et réfection</h3>
         <p>Synthèse, bilan automatisé, anomalies consolidées, demande de réfection conforme aux 11 colonnes OLL, référentiel des codes, régularité, échantillon manuel et tomaisons si activées.</p>
-        <label for="ollTemplateFile">Modèle OLL 2024 original (facultatif, recommandé pour conserver sa mise en forme)</label>
+        <label for="ollTemplateFile">Modèle L’Agence Unique, Occitanie Culture</label>
         <input id="ollTemplateFile" type="file" accept=".xlsx">
         <p id="ollTemplateStatus" class="small">Sans modèle : structure OLL reconstruite. Avec modèle : feuilles et styles d’origine conservés.</p>
         <button id="exportExcel" disabled>Télécharger le classeur de contrôle et de réfection (.xlsx)</button></div>
