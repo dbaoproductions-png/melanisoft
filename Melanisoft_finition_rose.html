@@ -155,6 +155,7 @@ details.review-panel>.review-content{padding:14px}
             <button id="validateReco" type="button">Valider ce fichier de récolement</button>
           </div>
           <p id="recoStatus" class="small" role="status">Aucun récolement sélectionné.</p>
+          <div id="sourceDiagnostic" class="small" role="status" style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">Sélectionnez le dossier de livraison et le fichier de récolement pour préparer le contrôle.</div>
         </div>
       </section>
       <section id="controle" class="card">
@@ -540,6 +541,30 @@ function externalRecoRow(){
   const f=externalRecoFile, path=externalRecoPath(f);
   return {file:f,path,name:f.name,parts:[f.name],ext:ext(f.name),size:f.size,parsed:parseName(f.name)};
 }
+// Diagnostic préalable : n'infère jamais la conformité, vérifie uniquement les sources sélectionnées.
+function updateSourceDiagnostic(){
+  const target=$('sourceDiagnostic');
+  if(!target)return;
+  const delivery=$('folder').files;
+  const jpeg=[...delivery].filter(f=>['.jpg','.jpeg'].includes(ext(f.name))).length;
+  const tiff=[...delivery].filter(f=>['.tif','.tiff'].includes(ext(f.name))).length;
+  const selected=validatedReco?('Récolement : '+validatedReco):'Récolement : non sélectionné';
+  target.textContent='Sources du contrôle — '+delivery.length+' fichiers dans la livraison ('+
+    jpeg+' JPEG, '+tiff+' TIFF). '+selected+
+    (lastRecoRead&&validatedReco?' · Dernière lecture : '+lastRecoRead.message:'')+
+    (!delivery.length?' · Sélectionnez le dossier de livraison.':'')+
+    (!validatedReco?' · Sélectionnez ou validez le récolement avant l’analyse complète.':'');
+}
+function invalidatePreviousAnalysis(){
+  lastRecoRead=null;
+  for(const id of ['summary','controls','anomalies','rapportMetier']){
+    const el=$(id);if(el){el.style.display='none';el.innerHTML='';}
+  }
+  for(const id of ['exportAttentionExcel','exportHtml','exportAleaExcel'])if($(id))$(id).disabled=true;
+  const status=$('status');if(status)status.textContent='Sources modifiées : relancez « Analyser la livraison » pour obtenir un rapport à jour.';
+  if(typeof MelReview!=='undefined')MelReview.loaded=false;
+  updateSourceDiagnostic();
+}
 function populateReco(){
   files=[...$('folder').files];
   lastIsoPlan=null; updateIsoPreview(null);
@@ -555,6 +580,7 @@ function populateReco(){
     validatedReco='';
     $('recoStatus').textContent=recoCandidates.length?'Récolement détecté : choisissez-le et validez-le, ou importez un autre fichier.':'Aucun récolement sélectionné. Choisissez un fichier ci-dessus.';
   }
+  invalidatePreviousAnalysis();
 }
 $('folder').addEventListener('change',populateReco);
 $('recoFile').addEventListener('change',()=>{
@@ -562,12 +588,13 @@ $('recoFile').addEventListener('change',()=>{
   externalRecoFile=f;
   validatedReco=externalRecoPath(f);
   $('recoStatus').innerHTML=f?'<span class="ok">Fichier sélectionné : '+esc(f.name)+'</span>':'Aucun récolement sélectionné.';
-  lastRecoRead=null;
+  invalidatePreviousAnalysis();
 });
 $('validateReco').onclick=()=>{
   validatedReco=$('recoSelect').value||'';
   if(validatedReco){externalRecoFile=null;$('recoFile').value='';}
   $('recoStatus').innerHTML=validatedReco?'<span class="ok">Fichier validé : '+esc(validatedReco)+'</span>':'<span class="warn">Aucun fichier sélectionné</span>';
+  invalidatePreviousAnalysis();
 };
 
 // La colonne Nombre doit rester lisible :
@@ -1650,7 +1677,11 @@ let byFascTiff={}; tiff.filter(r=>r.parsed.ok).forEach(r=>{let key=r.parts.slice
 let allImageNameBases=new Set(imageRows.map(r=>normKey(baseNoExt(r.name))));
 const diskLookup=buildDiskLookup(imageRows);
 await MelanisoftPerformance.yieldToBrowser('Nommage contrôlé. Lecture du récolement...');
-let recoViewCounts=await loadRecoViewCounts(externalRecoFile?[...rows,externalRecoRow()]:rows, validatedReco); lastRecoRead=recoViewCounts;
+let recoViewCounts=await loadRecoViewCounts(externalRecoFile?[...rows,externalRecoRow()]:rows, validatedReco);
+lastRecoRead=recoViewCounts;updateSourceDiagnostic();
+if(validatedReco&&recoViewCounts.status!=='ok'){
+  add('ERREUR',36,validatedReco,'Impossible d’exploiter le récolement sélectionné : '+recoViewCounts.message);
+}
 if(recoViewCounts.status==='ok'){
   for(let recoIndex=0;recoIndex<recoViewCounts.entries.length;recoIndex++){
     const e=recoViewCounts.entries[recoIndex];
@@ -1762,7 +1793,7 @@ pairComparison.tiffWithoutJpeg.forEach(r=>add('ALERTE',33,r.path,'TIFF sans JPEG
 setC(32,pairComparison.jpegWithoutTiff.length?'ALERTE':'OK',pairComparison.jpegWithoutTiff.length);
 setC(33,pairComparison.tiffWithoutJpeg.length?'ALERTE':'OK',pairComparison.tiffWithoutJpeg.length);
 setC(31,pairComparison.jpegWithoutTiff.length||pairComparison.tiffWithoutJpeg.length?'ALERTE':'OK',pairComparison.jpegWithoutTiff.length+pairComparison.tiffWithoutJpeg.length);
-let rec=recoRows; if(validatedReco){setC(36,anomalies.some(a=>a.control===36)?'ALERTE':'OK',rec.length);} else {setC(36,rec.length?'ALERTE':'ALERTE',rec.length); if(rec.length)add('ALERTE',36,rec.map(r=>r.path).join(' | '),'Fichier(s) de récolement candidat(s) détecté(s), mais aucun n’a été validé dans l’interface'); else add('ALERTE',36,'','Aucun fichier de récolement XLS/XLSX/CSV détecté');} let non=annexRows; setC(37,non.length?'ALERTE':'OK',non.length);
+let rec=recoRows; if(validatedReco){const issues=anomalies.filter(a=>a.control===36);setC(36,issues.some(a=>a.type==='ERREUR')?'ERREUR':issues.length?'ALERTE':'OK',rec.length);} else {setC(36,rec.length?'ALERTE':'ALERTE',rec.length); if(rec.length)add('ALERTE',36,rec.map(r=>r.path).join(' | '),'Fichier(s) de récolement candidat(s) détecté(s), mais aucun n’a été validé dans l’interface'); else add('ALERTE',36,'','Aucun fichier de récolement XLS/XLSX/CSV détecté');} let non=annexRows; setC(37,non.length?'ALERTE':'OK',non.length);
 const isoSelection=buildIsoSampleByTitle(jpeg,tiff); lastIsoPlan=isoSelection.summary; updateIsoPreview(lastIsoPlan); aleaRows=isoSelection.sample;
 try{
   // Reprendre le tirage AVANT les contrôles techniques, pour vérifier à nouveau
@@ -2018,7 +2049,7 @@ function melCorpusScope(){
   const paths=files.map(f=>melPath(f.webkitRelativePath||f.name)+'|'+(f.size||0))
     .sort();
   const values=[...paths,'JPEG='+cfg().consultNorm,'TIFF='+cfg().conservNorm,
-    'RECO='+melPath(validatedReco)];
+    'RECO='+melPath(validatedReco),externalRecoFile?'RECO_FILE='+externalRecoFile.size+'|'+externalRecoFile.lastModified:''];
   for(const entry of values){
     for(let i=0;i<entry.length;i++){
       a=Math.imul(a^entry.charCodeAt(i),16777619)>>>0;
