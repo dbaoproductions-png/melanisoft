@@ -203,14 +203,24 @@
     </section>
 
     <section id="automatiques">
-      <h2>Contrôles effectués automatiquement</h2>
-      <div id="controls" class="empty">Aucun contrôle exécuté.</div>
+      <details id="automaticChecks">
+        <summary><strong>Contrôles effectués automatiquement</strong> <span class="small">— ouvrir le détail par famille</span></summary>
+        <p class="small">Les contrôles sont classés par nature. Les constats restent indépendants et accessibles dans la liste des anomalies.</p>
+        <div id="controls" class="empty">Aucun contrôle exécuté.</div>
+      </details>
     </section>
 
     <section id="attention">
       <h2>Liste consolidée des anomalies et points d’attention</h2>
-      <p class="small">Une alerte ne justifie pas automatiquement une réfection. Cochez les anomalies confirmées ; vérifiez ou corrigez le code erreur OLL proposé avant export.</p>
+      <p class="small">Une alerte ne justifie pas automatiquement une réfection. Indiquez l'état du contrôle humain sur chaque ligne ; cela ne confirme pas automatiquement une réfection OLL.</p>
+      <div class="actions">
+        <button id="exportFollowup" class="secondary" disabled>Enregistrer le suivi (.json)</button>
+        <label class="secondary" style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;padding:9px 13px;border:1px solid var(--line);border-radius:8px">Réimporter un suivi (.json)<input id="importFollowup" type="file" accept=".json,application/json" style="max-width:170px"></label>
+      </div>
+      <p class="small" id="followupInfo">Les statuts peuvent être conservés dans le navigateur, et exportés dans un fichier de suivi pour reprise ou archivage.</p>
+      <div id="followupSummary" class="small"></div>
       <div class="filters">
+        <select id="reviewFilter" disabled><option value="">Tous les états de contrôle</option></select>
         <select id="anomalyFilter" disabled><option value="">Toutes les natures</option></select>
         <input id="anomalySearch" type="search" placeholder="Rechercher une date, une cote, un titre, un ID ou un constat…" disabled>
       </div>
@@ -266,8 +276,77 @@
     repairSelections:new Set(),
     repairCodes:new Map(),
     candidateDecisions:new Map(),
+    reviewStatuses:new Map(),
+    followupScope:'',
     ollTemplate:null
   };
+  const REVIEW_STATES=['Non vérifié','À contrôler','Contrôlé — conforme','Contrôlé — anomalie confirmée','Contrôlé — sans suite'];
+  const REVIEW_STORAGE_PREFIX='gallicasoft-suivi-v1:';
+  function anomalyIdentity(item){
+    return JSON.stringify([normalizeCote(item.cote),item.type,item.providerRef||'',item.id||'',
+      item.dateExpected||'',item.dateGallica||'',item.recoLine||'',item.stateLine||'']);
+  }
+  function followupScope(result){
+    if(!result)return '';
+    const list=result.expected||[],gallica=result.integrated||[];
+    return JSON.stringify([list.length,gallica.length,
+      [...new Set(list.map(item=>normalizeCote(item.cote)).filter(Boolean))].sort(),
+      [...new Set(gallica.map(item=>normalizeCote(item.cote)).filter(Boolean))].sort(),
+      list.slice(0,3).map(item=>item.reference),list.slice(-3).map(item=>item.reference),
+      gallica.slice(0,3).map(item=>item.id),gallica.slice(-3).map(item=>item.id)]);
+  }
+  function makeFollowupData(result){
+    return {format:'gallicasoft-suivi-v1',scope:followupScope(result),exportedAt:new Date().toISOString(),
+      reviews:result.anomalies.map(item=>({key:anomalyIdentity(item),
+        status:appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié'}))
+        .filter(row=>row.status!=='Non vérifié')};
+  }
+  function restoreFollowup(data,result){
+    if(!data||data.format!=='gallicasoft-suivi-v1'||data.scope!==followupScope(result)||
+       !Array.isArray(data.reviews))throw new Error('Ce suivi ne correspond pas au corpus analysé ou son format est invalide.');
+    const allowed=new Set(result.anomalies.map(anomalyIdentity));
+    const entries=new Map();
+    for(const row of data.reviews){
+      if(!row||!allowed.has(row.key)||!REVIEW_STATES.includes(row.status))continue;
+      if(row.status!=='Non vérifié')entries.set(row.key,row.status);
+    }
+    appState.reviewStatuses=entries;
+    return entries.size;
+  }
+  function persistFollowup(){
+    if(!appState.result)return;
+    try{
+      localStorage.setItem(REVIEW_STORAGE_PREFIX+appState.followupScope,
+        JSON.stringify(makeFollowupData(appState.result)));
+      $('followupInfo').textContent='Suivi conservé dans ce navigateur. Exportez le fichier JSON pour une sauvegarde indépendante ou pour changer de poste.';
+    }catch(error){
+      $('followupInfo').textContent='Enregistrement local indisponible : exportez le suivi JSON pour ne pas perdre votre travail.';
+    }
+  }
+  function updateReviewSummary(){
+    if(!appState.result)return;
+    const total=appState.result.anomalies.length,done=appState.result.anomalies.filter(item=>
+      (appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié').startsWith('Contrôlé')).length;
+    $('followupSummary').textContent=done+' / '+total+' constats contrôlés ; '+
+      (total-done)+' à traiter ou en attente. Le statut humain est indépendant des demandes de réfection.';
+  }
+  function automaticControlFamily(domain){
+    if(domain==='Sources')return '1. Sources et périmètre';
+    if(domain==='Exhaustivité'||domain==='Rapprochement'||domain==='Récolement')return '2. Exhaustivité et rapprochements';
+    if(domain==='Dates'||domain==='Calendrier')return '3. Dates et calendrier';
+    if(domain==='Pages')return '4. Pagination et compensations';
+    if(domain==='Tomaison')return '5. Description bibliographique et tomaisons';
+    return '6. Métadonnées et qualité technique';
+  }
+  function groupAutomaticControls(controls){
+    const groups=new Map();
+    for(const control of controls){
+      const name=automaticControlFamily(control.domain);
+      if(!groups.has(name))groups.set(name,[]);
+      groups.get(name).push(control);
+    }
+    return [...groups].sort(([a],[b])=>a.localeCompare(b,'fr'));
+  }
   const OLL_CODES=[["CA000301","Rattachement notice/document erroné"],["CA000302","Références bibliographiques incohérentes / incomplètes"],["CA000031","Exemplarisation incorrecte"],["CA000043","TypePage incorrect ou manquant"],["CA000120","Pagination/foliotation incohérente"],["CI000131","Complément d'identification incomplet ou non saisi"],["CA000110","Image manquante"],["CA000303","Consignes dépliants / retombes"],["CA000310","Consignes grands formats"],["CA000304","Problème dans le fond de cahier"],["CA000010","Information tronquée"],["CA000305","Image non fidèle à l'original"],["CA000061","Défauts colorimétriques"],["CA000060","Polarité inversée"],["CA000157","Échelle incorrecte"],["CA000306","Élément étranger à l'image"],["CA000307","Mauvaise mise à plat"],["CA000151","Cache manquant ou mal positionné"],["CI000501","Image mal alignée"],["CA000121","Page/feuillet/vue mélangé(e)"],["CA000308","Image mal cadrée"],["CA000309","Image mal placée"],["CA000153","Découpage des vues incorrect"],["CI000010","Travers hors tolérance"],["CI000502","Image en double"],["CI000503","Image superflue"],["CI000042","Mauvais sens de présentation"],["CA000052","Erreur de liens TdM/Index"],["CA000053","Erreur de structuration TDM/Index"],["CI000140","Erreur de transcription TDM/Index"],["CA999999","Autre erreur majeure"],["CI999999","Autre erreur mineure"],["CA000070","Erreur OCR HQ"],["CA000071","Erreur OCR garanti"],["CI000141","Erreur de segmentation OCR"],["CI000144","Erreur OCR brut"],["CI000142","Erreur OCR"]];
   const OLL_HEADERS=["ID DOC NUM","Ark Gallica","N°Image (pas N° de page)","Code Erreur","Commentaire","Type réfection","Prestation réfection ","Contrôlé par","Traité par ","Rejet à faire O/N","Prestation 714 Rejet réalisé N°de BCAT"];
   function suggestOLLCode(item){
@@ -1726,10 +1805,15 @@
       <div id="generalConclusion"></div>`;
     renderGeneralConclusion();
     $('controls').className='';
-    $('controls').innerHTML='<div class="table-wrap"><table><thead><tr><th>Domaine</th><th>Contrôle automatique</th><th>Statut</th><th>Nombre</th><th>Détail</th></tr></thead><tbody>'+
-      result.controls.map(control=>`<tr><td>${escapeHtml(control.domain)}</td><td>${escapeHtml(control.name)}</td><td><span class="badge ${control.status}">${control.status}</span></td><td class="num">${control.count}</td><td>${escapeHtml(control.detail)}</td></tr>`).join('')+
-      '</tbody></table></div>';
+    $('automaticChecks').open=false;
+    $('controls').innerHTML=groupAutomaticControls(result.controls).map(([family,items])=>
+      '<details class="control-family"><summary><strong>'+escapeHtml(family)+'</strong> — '+
+        items.length+' contrôle(s), '+items.filter(item=>item.status==='ALERTE'||item.status==='ERREUR').length+
+        ' alerte(s)</summary><div class="table-wrap"><table><thead><tr><th>Contrôle</th><th>Statut</th><th>Nombre</th><th>Détail</th></tr></thead><tbody>'+
+        items.map(control=>`<tr><td>${escapeHtml(control.name)}</td><td><span class="badge ${control.status}">${control.status}</span></td><td class="num">${control.count}</td><td>${escapeHtml(control.detail)}</td></tr>`).join('')+
+        '</tbody></table></div></details>').join('');
     populateAnomalyFilters();
+    $('reviewFilter').disabled=false;
     renderAnomalies();
     renderCandidates();
     renderSample();
@@ -1764,9 +1848,11 @@
   }
   function filteredAnomalies(){
     const nature=$('anomalyFilter').value;
+    const review=$('reviewFilter').value;
     const search=normalizeText($('anomalySearch').value);
     return appState.result.anomalies.filter(item=>{
       if(nature&&item.nature!==nature)return false;
+      if(review&&(appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié')!==review)return false;
       if(!search)return true;
       return normalizeText(Object.values(item).join(' ')).includes(search);
     });
@@ -1780,8 +1866,11 @@
       return;
     }
     $('anomalies').className='table-wrap';
-    $('anomalies').innerHTML='<table><thead><tr><th>N°</th><th>Dossier</th><th>Niveau</th><th>Nature du problème</th><th>Titre / cote</th><th>Date</th><th>Pages</th><th>Référence ou ID</th><th>Constat consolidé</th><th>Réfection confirmée</th></tr></thead><tbody>'+
-      rows.slice(0,5000).map(item=>`<tr><td>${item.number}</td><td>${escapeHtml(item.verificationGroup||'—')}</td><td><span class="badge ${item.level}">${item.level}</span></td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}<br><span class="small">${escapeHtml(item.cote)}</span></td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${item.pagesExpected!==''?escapeHtml(item.pagesExpected):'—'} / ${item.pagesGallica!==''?escapeHtml(item.pagesGallica):'—'}</td><td>${escapeHtml(item.providerRef||item.id||'')}${item.url?`<br><a class="url" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Ouvrir dans Gallica</a>`:''}</td><td>${escapeHtml(item.finding)}</td><td><label class="check"><input class="repair-check" type="checkbox" data-number="${item.number}" ${appState.repairSelections.has(item.number)?'checked':''}> Réfection</label><select class="oll-code" data-number="${item.number}" aria-label="Code erreur OLL"><option value="">Code à déterminer</option>${OLL_CODES.map(([code,label])=>`<option value="${code}" ${ollCodeFor(item)===code?'selected':''}>${code} — ${escapeHtml(label)}</option>`).join('')}</select></td></tr>`).join('')+
+    updateReviewSummary();
+    $('anomalies').innerHTML='<table><thead><tr><th>N°</th><th>Dossier</th><th>Niveau</th><th>Nature du problème</th><th>Titre / cote</th><th>Date</th><th>Pages</th><th>Référence ou ID</th><th>Constat consolidé</th><th>Contrôle humain</th><th>Réfection confirmée</th></tr></thead><tbody>'+
+      rows.slice(0,5000).map(item=>`<tr><td>${item.number}</td><td>${escapeHtml(item.verificationGroup||'—')}</td><td><span class="badge ${item.level}">${item.level}</span></td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}<br><span class="small">${escapeHtml(item.cote)}</span></td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${item.pagesExpected!==''?escapeHtml(item.pagesExpected):'—'} / ${item.pagesGallica!==''?escapeHtml(item.pagesGallica):'—'}</td><td>${escapeHtml(item.providerRef||item.id||'')}${item.url?`<br><a class="url" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Ouvrir dans Gallica</a>`:''}</td><td>${escapeHtml(item.finding)}</td><td><select class="review-status" data-number="${item.number}" aria-label="État du contrôle humain">
+       ${REVIEW_STATES.map(status=>`<option value="${escapeHtml(status)}" ${(appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié')===status?'selected':''}>${escapeHtml(status)}</option>`).join('')}
+       </select></td><td><label class="check"><input class="repair-check" type="checkbox" data-number="${item.number}" ${appState.repairSelections.has(item.number)?'checked':''}> Réfection</label><select class="oll-code" data-number="${item.number}" aria-label="Code erreur OLL"><option value="">Code à déterminer</option>${OLL_CODES.map(([code,label])=>`<option value="${code}" ${ollCodeFor(item)===code?'selected':''}>${code} — ${escapeHtml(label)}</option>`).join('')}</select></td></tr>`).join('')+
       '</tbody></table>'+(rows.length>5000?'<p class="small">Affichage limité à 5 000 lignes. L’export Excel contient la liste complète.</p>':'');
   }
 
