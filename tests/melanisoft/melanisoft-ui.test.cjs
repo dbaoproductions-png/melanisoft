@@ -1,0 +1,77 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const src=fs.readFileSync(path.join(__dirname,'..','..','Melanisoft_finition_rose.html'),'utf8');
+assert.match(src,/background:#64162d;color:#fff/);
+assert.match(src,/--bg:#fff;--panel:#fff;--panel-soft:#fff/);
+assert.match(src,/<details id="automaticChecks"/);
+assert.match(src,/<details id="qualityReport"/);
+assert.match(src,/id="reviewTable"/);
+assert.match(src,/id="saveReview"/);
+assert.match(src,/id="loadReview"/);
+const code=src.match(/<script>([\s\S]*?)<\/script>/);
+assert.ok(code,'Le script applicatif est présent.');
+const els=new Map();
+const element=id=>{
+ if(!els.has(id))els.set(id,{id,value:'',checked:false,disabled:false,
+   files:[],style:{},dataset:{},innerHTML:'',textContent:'',addEventListener(){},
+   appendChild(){},remove(){},click(){}});
+ return els.get(id);
+};
+const storage=new Map();
+const ctx=vm.createContext({
+ console,TextEncoder,TextDecoder,Blob,Uint8Array,DataView,ArrayBuffer,
+ Math,Date,JSON,setTimeout,clearTimeout,
+ localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,v)=>storage.set(key,v)},
+ document:{
+  getElementById:element,querySelectorAll:()=>[],
+  createElement:()=>({style:{},dataset:{},addEventListener(){},appendChild(){},click(){},remove(){}}),
+  body:{appendChild(){}}
+ },
+ URL:{createObjectURL:()=> 'blob:temp',revokeObjectURL(){}},
+ navigator:{}
+});
+ctx.window=ctx;
+vm.runInContext(code[1],ctx,{filename:'Melanisoft_finition_rose.html'});
+const review=ctx.MelanisoftReview;
+assert.ok(review);
+assert.deepEqual([...review.options],[
+ 'Non vérifié','À contrôler','Contrôlé — conforme',
+ 'Contrôlé — anomalie confirmée','Contrôlé — sans suite'
+]);
+const plan=ctx.GallicaQC.iso2859.plan(120);
+assert.equal(plan.level,'II');
+assert.equal(plan.nqa,'1 %');
+assert.equal(plan.code,'F');
+assert.equal(plan.sampleSize,20);
+assert.equal(plan.accept,0);
+assert.equal(plan.reject,1);
+const mkFile=(name,size=100)=>({name,webkitRelativePath:'LOT/TITRE/TIFF/19001104/'+name,size});
+const tiffA=mkFile('FRB315556101_P015_19001104_0001.tif',500);
+const tiffB=mkFile('FRB315556101_P015_19001104_0002.tif',600);
+const reco={name:'reco.xlsx',webkitRelativePath:'LOT/reco.xlsx',size:900};
+const setup=()=>{
+ ctx.__testFiles=[tiffA,tiffB,reco];
+ vm.runInContext("files=__testFiles; validatedReco='LOT/reco.xlsx'; aleaRows=[{path:__testFiles[0].webkitRelativePath,name:__testFiles[0].name,size:__testFiles[0].size,parts:__testFiles[0].webkitRelativePath.split('/'),ext:'.tif',isoTitle:'TITRE',isoCode:'F',isoLotSize:120,isoAccept:0,isoReject:1}]; anomalies=[];lastIsoPlan={title:'TITRE',titlePath:'LOT/TITRE',lotSize:120,code:'F',accept:0,reject:1};",ctx);
+};
+setup();
+const scope=review.scope();
+assert.ok(scope.length>10);
+const key=review.keyForSample({path:tiffA.webkitRelativePath,size:tiffA.size});
+assert.equal(review.keyForSample({path:tiffA.webkitRelativePath,size:tiffA.size}),key);
+assert.equal(review.rows().length,1);
+const saved={
+ format:'melanisoft-suivi-v1',scope,selection:[key],
+ samples:[{key,status:'Contrôlé — conforme'}],
+ anomalies:[],comments:[{key,comment:'Cadrage vérifié'}]
+};
+assert.equal(review.restore(saved),1);
+assert.deepEqual([...review.save().selection],[key]);
+assert.equal(review.save().samples[0].status,'Contrôlé — conforme');
+assert.equal(review.save().comments[0].comment,'Cadrage vérifié');
+assert.throws(()=>review.restore({...saved,scope:'AUTRE LIVRAISON'}),/ne correspond pas/);
+assert.equal(review.scope(),scope,'Le contrôle ne doit pas changer le périmètre.');
+assert.equal(ctx.GallicaQC.iso2859.plan(120).sampleSize,20,'Le tirage ISO demeure identique.');
+console.log('Mélanisoft : ergonomie, suivi JSON, périmètre et ISO — tests réussis.');
