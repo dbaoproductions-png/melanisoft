@@ -144,6 +144,7 @@ details.review-panel>.review-content{padding:14px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version corrective 04.12.2026 — contrôle renforcé</div>
       </div>
     </div>
   </header>
@@ -243,6 +244,17 @@ details.review-panel>.review-content{padding:14px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
+const MEL_BUILD='2026-12-04-domfix-2';
+const melMissingTextTargets=new Set();
+// Les indicateurs ne doivent jamais interrompre le traitement métier lorsqu'un
+// panneau est absent (ancienne copie HTML, navigateur ou rendu partiel).
+function melTextTarget(id){
+  const node=$(id);
+  if(node)return node;
+  melMissingTextTargets.add(id);
+  console.warn('[Mélanisoft '+MEL_BUILD+'] Indicateur introuvable : #'+id);
+  return {textContent:''};
+}
 
 /* ==========================================================================
    MÉLANISOFT — SPRINT 5
@@ -289,7 +301,7 @@ let anomalies=[], files=[], reportHtml='', aleaHtml='', aleaRows=[], recoCandida
 const MelanisoftPerformance = {
   heartbeatEvery: 200,
   async yieldToBrowser(message){
-    if(message)$('status').textContent=message;
+    if(message)melTextTarget('status').textContent=message;
     await new Promise(resolve=>{
       if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>resolve());
       else setTimeout(resolve,0);
@@ -624,7 +636,7 @@ function populateReco(){
     $('recoStatus').innerHTML='<span class="ok">Fichier sélectionné : '+esc(externalRecoFile.name)+'</span>';
   }else{
     validatedReco='';
-    $('recoStatus').textContent=recoCandidates.length?'Récolement détecté : choisissez-le et validez-le, ou importez un autre fichier.':'Aucun récolement sélectionné. Choisissez un fichier ci-dessus.';
+    melTextTarget('recoStatus').textContent=recoCandidates.length?'Récolement détecté : choisissez-le et validez-le, ou importez un autre fichier.':'Aucun récolement sélectionné. Choisissez un fichier ci-dessus.';
   }
   invalidatePreviousAnalysis();
 }
@@ -1674,7 +1686,7 @@ function exhaustivitySummaryHtml(){
 }
 
 
-$('run').onclick=async()=>{try{lastTechnicalExecuted=false;files=[...$('folder').files]; updateControl1Label(); const C=cfg(); const c3=controls.find(c=>c.id===3); if(c3)c3.name='Arborescence des dossiers conforme ('+C.consult+' / '+C.conserv+')'; anomalies=[]; lastRecurrenceSummary=null; updateRecurrencePreview(null); controls.forEach(c=>{c.status='OK';c.count=0}); lastExhaustivitySummary=null; updateControl1Label(); $('prog').style.display='block'; $('status').textContent='Analyse en cours...';
+$('run').onclick=async()=>{try{lastTechnicalExecuted=false;files=[...$('folder').files]; updateControl1Label(); const C=cfg(); const c3=controls.find(c=>c.id===3); if(c3)c3.name='Arborescence des dossiers conforme ('+C.consult+' / '+C.conserv+')'; anomalies=[]; lastRecurrenceSummary=null; updateRecurrencePreview(null); controls.forEach(c=>{c.status='OK';c.count=0}); lastExhaustivitySummary=null; updateControl1Label(); $('prog').style.display='block'; melTextTarget('status').textContent='Analyse en cours...';
 setC(1,files.length?'OK':'ERREUR'); setC(2,files.length?'OK':'ERREUR',files.length); if(!files.length)return;
 const rows=files.map(f=>{let parts=f.webkitRelativePath.split('/');return {file:f,path:f.webkitRelativePath,name:f.name,parts,ext:ext(f.name),size:f.size,parsed:parseName(f.name)}});
 await MelanisoftPerformance.yieldToBrowser('Inventaire des fichiers terminé. Classement en cours...');
@@ -1950,14 +1962,23 @@ if(!technicalJpegCount)[41,42].forEach(id=>setC(id,'NON APPLICABLE',0));
 if(!technicalTiffCount)[45,46].forEach(id=>setC(id,'NON APPLICABLE',0));
 }else{
   [30.5,41,42,43,44,45,46,47,51,52,53].forEach(id=>setC(id,'NON EFFECTUÉ',0));
-  $('technicalNotice').textContent='Analyse technique non effectuée : métadonnées, DPI, dimensions et histogrammes non vérifiés. Relancer avec l’option cochée pour les contrôler.';
+  melTextTarget('technicalNotice').textContent='Analyse technique non effectuée : métadonnées, DPI, dimensions et histogrammes non vérifiés. Relancer avec l’option cochée pour les contrôler.';
 }
 // La détection des fichiers très petits repose sur la taille de l'inventaire :
  // elle reste exécutée même lorsque l'analyse technique approfondie est désactivée.
 const sizeIssues=anomalies.filter(a=>a.control===48&&a.type!=='INFO');
 setC(48,sizeIssues.length?'ALERTE':'OK',sizeIssues.length);
 setC(50,'OK');
-render(rows, sample); $('exportAttentionExcel').disabled=false; $('exportHtml').disabled=false;  $('exportAleaExcel').disabled=false; $('prog').style.display='none'; $('status').textContent=lastTechnicalExecuted?'Contrôle terminé, analyse technique incluse.':'Contrôle rapide terminé, analyse technique non effectuée.';}catch(e){$('prog').style.display='none'; $('status').innerHTML='<span class=err>Erreur pendant le contrôle : '+esc(e && (e.message||e))+'</span>'; console.error(e);}}
+render(rows, sample); $('exportAttentionExcel').disabled=false; $('exportHtml').disabled=false;  $('exportAleaExcel').disabled=false; $('prog').style.display='none'; melTextTarget('status').textContent=lastTechnicalExecuted?'Contrôle terminé, analyse technique incluse.':'Contrôle rapide terminé, analyse technique non effectuée.';}catch(e){
+  const progress=$('prog');if(progress)progress.style.display='none';
+  const details=String(e&&e.stack||e&&e.message||e);
+  const marker='Version '+MEL_BUILD;
+  const output=$('status');
+  if(output)output.innerHTML='<span class="err">Erreur pendant le contrôle : '+esc(e&&(e.message||e))+'</span>'+
+    '<details style="margin-top:8px"><summary>Diagnostic technique — '+esc(marker)+'</summary>'+
+    '<pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(details)+'</pre></details>';
+  console.error('[Mélanisoft '+MEL_BUILD+']',e);
+}}
 
 function controlChapter(id){
   const n=Number(id);
@@ -2170,7 +2191,7 @@ function refreshRefectionInfo(){
   if(!MelReview.loaded)return;
   const sum=refectionSummary();
   $('exportRefections').disabled=!sum.requested.length||sum.missingReason.length>0||sum.missingCategory.length>0;
-  $('refectionInfo').textContent=sum.requested.length+' réfection(s) motivée(s) prête(s) à exporter ; '+
+  melTextTarget('refectionInfo').textContent=sum.requested.length+' réfection(s) motivée(s) prête(s) à exporter ; '+
     sum.missingReason.length+' demande(s) sans motif ; '+sum.missingCategory.length+' sans catégorie ; '+sum.pending.length+' décision(s) à instruire ; '+
     sum.noRefection.length+' non-conformité(s) classée(s) sans réfection.'+
     (sum.missingReason.length||sum.missingCategory.length?' Complétez les motifs et les catégories pour activer l’export.':'');
@@ -2419,9 +2440,9 @@ function melRestoreReview(data){
 function melSaveLocal(){
   try{
     localStorage.setItem(MEL_REVIEW_PREFIX+MelReview.scope,JSON.stringify(melReviewFormat()));
-    $('reviewInfo').textContent='Suivi conservé dans ce navigateur. Exportez le JSON pour une sauvegarde indépendante.';
+    melTextTarget('reviewInfo').textContent='Suivi conservé dans ce navigateur. Exportez le JSON pour une sauvegarde indépendante.';
   }catch(e){
-    $('reviewInfo').textContent='Stockage local indisponible : exportez le fichier JSON pour conserver le suivi.';
+    melTextTarget('reviewInfo').textContent='Stockage local indisponible : exportez le fichier JSON pour conserver le suivi.';
   }
 }
 function melStartReview(){
@@ -2430,9 +2451,9 @@ function melStartReview(){
   try{
     const saved=localStorage.getItem(MEL_REVIEW_PREFIX+MelReview.scope);
     if(saved){const count=melRestoreReview(JSON.parse(saved));
-      $('reviewInfo').textContent=count+' statut(s) restauré(s) pour cette livraison.';}
-    else $('reviewInfo').textContent='Nouveau contrôle : sauvegardez régulièrement le suivi JSON.';
-  }catch(e){$('reviewInfo').textContent='Aucune sauvegarde compatible retrouvée : utilisez un export JSON.';}
+      melTextTarget('reviewInfo').textContent=count+' statut(s) restauré(s) pour cette livraison.';}
+    else melTextTarget('reviewInfo').textContent='Nouveau contrôle : sauvegardez régulièrement le suivi JSON.';
+  }catch(e){melTextTarget('reviewInfo').textContent='Aucune sauvegarde compatible retrouvée : utilisez un export JSON.';}
   $('saveReview').disabled=false;
   refreshRefectionInfo();
 }
@@ -2459,7 +2480,7 @@ let melReviewWideFallback=false;
 function melReviewFullScreenActive(){return document.fullscreenElement===$('anomalies')||melReviewWideFallback;}
 function syncMelReviewFullScreen(){
   const active=melReviewFullScreenActive();
-  $('reviewFullScreen').textContent=active?'Quitter le plein écran':'Plein écran';
+  melTextTarget('reviewFullScreen').textContent=active?'Quitter le plein écran':'Plein écran';
   $('reviewFullScreen').setAttribute('aria-pressed',active?'true':'false');
 }
 async function toggleMelReviewFullScreen(){
@@ -2494,7 +2515,7 @@ function renderReviewTable(){
   const n=aleaRows.length;
   const doneA=rows.filter(row=>row.kind==='anomaly'&&melReviewStatus(row.key).startsWith('Contrôlé')).length;
   const doneS=aleaRows.filter(row=>melReviewStatus(melSampleKey(row)).startsWith('Contrôlé')).length;
-  $('reviewProgress').textContent=doneA+' / '+a+' fascicules avec anomalie contrôlés ; '+
+  melTextTarget('reviewProgress').textContent=doneA+' / '+a+' fascicules avec anomalie contrôlés ; '+
     doneS+' / '+n+' vues de l’échantillon ISO contrôlées. Les décisions restent indépendantes.';
   const sampleBox=(sample,key)=>'<div class="review-sample"><span class="review-origin">Vue ISO · '+
     esc(sample.isoTitle||titleLabelForRow(sample))+'</span> — '+esc(sample.path)+
@@ -2607,7 +2628,7 @@ $('summary').innerHTML=`<h2>Synthèse du contrôle</h2><div class="summary-grid"
   </div></div>
 </div>`;
 $('controlContents').innerHTML=groupedControlsHtml();$('automaticChecks').open=false;
-$('technicalNotice').textContent=lastTechnicalExecuted?
+melTextTarget('technicalNotice').textContent=lastTechnicalExecuted?
   'Analyse technique des images exécutée sur l’échantillon ISO.':
   'Analyse technique non effectuée. Les métadonnées, DPI, dimensions et histogrammes restent à vérifier si nécessaire.';
 const consolidatedRows=consolidatedAnomalies();
@@ -3136,13 +3157,13 @@ $('exportRefections').addEventListener('click',()=>{
     const sum=refectionSummary();
     if(!sum.requested.length)throw new Error('Aucune demande motivée à exporter.');
     download('Melanisoft_demandes_refection.xlsx',buildRefectionsExcel(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    $('refectionInfo').textContent=sum.requested.length+' demande(s) de réfection exportée(s) au format Excel.';
-  }catch(e){$('refectionInfo').textContent=String(e.message||e);}
+    melTextTarget('refectionInfo').textContent=sum.requested.length+' demande(s) de réfection exportée(s) au format Excel.';
+  }catch(e){melTextTarget('refectionInfo').textContent=String(e.message||e);}
 });
 $('saveReview').addEventListener('click',()=>{
   if(!MelReview.loaded)return;
   download('Melanisoft_suivi_controle.json',JSON.stringify(melReviewFormat(),null,2),'application/json;charset=utf-8');
-  $('reviewInfo').textContent='Sauvegarde JSON exportée : conservez-la avec les fichiers de livraison.';
+  melTextTarget('reviewInfo').textContent='Sauvegarde JSON exportée : conservez-la avec les fichiers de livraison.';
 });
 $('loadReview').addEventListener('change',async event=>{
   const file=event.target.files?.[0];
@@ -3152,11 +3173,11 @@ $('loadReview').addEventListener('change',async event=>{
     const count=melRestoreReview(JSON.parse(await file.text()));
     const sampleChanged=previous!==aleaRows.map(melSampleKey).join('|');
     melSaveLocal();renderReviewTable();refreshHumanReport();refreshRefectionInfo();
-    $('reviewInfo').textContent=count+' état(s) restauré(s) pour cette livraison. '+
+    melTextTarget('reviewInfo').textContent=count+' état(s) restauré(s) pour cette livraison. '+
       (sampleChanged?'Le tirage ISO a été repris : relancez « Analyser la livraison » pour que les contrôles techniques portent sur les mêmes vues.':
         'Le tirage ISO est inchangé.');
   }catch(error){
-    $('reviewInfo').textContent='Import refusé : '+String(error.message||error);
+    melTextTarget('reviewInfo').textContent='Import refusé : '+String(error.message||error);
   }finally{event.target.value='';}
 });
 window.MelanisoftReview={options:MEL_REVIEW_OPTIONS,visualChecks:MEL_VISUAL_CHECKS,
