@@ -174,7 +174,7 @@ details.review-panel>.review-content{padding:14px}
         <div class="actions">
           <button id="run">Analyser la livraison</button>
           <button id="exportAttentionExcel" disabled>Exporter les points d’attention détaillés (Excel)</button>
-          <button id="exportHtml" disabled>Exporter le rapport de contrôle (TXT)</button>
+          <button id="exportHtml" disabled>Exporter le rapport général (TXT)</button>
           <button id="exportAleaExcel" disabled>Exporter le fichier d’échantillonnage ALÉA (Excel)</button>
         </div>
         <p id="status" class="small"></p><progress id="prog" value="0" max="100" style="display:none"></progress>
@@ -200,7 +200,8 @@ details.review-panel>.review-content{padding:14px}
         <div id="reviewTable"></div>
       </section>
       <section id="rapportMetier" class="card" style="display:none">
-        <details id="qualityReport" class="review-panel"><summary>Rapport de contrôle qualité</summary><div id="reportContents" class="review-content"></div></details>
+        <details id="qualityReport" class="review-panel"><summary>Rapport général de réception et de contrôle qualité</summary><div id="reportContents" class="review-content"></div></details>
+        <p class="small">Le bilan est actualisé avec les décisions humaines. Une anomalie automatique n’équivaut pas à une réfection confirmée.</p>
       </section>
     </main>
   </div>
@@ -2054,7 +2055,79 @@ function buildReportMetierHtml(rows){
     <div class="report-section"><h3>Qualité des images</h3><table><tr><th>Contrôle</th><th>Résultat</th><th>Points signalés</th></tr>${qualityRows.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.status)}</td><td>${countDisplay(c)}</td></tr>`).join('')}</table></div>
     ${buildRecoObservationsHtml()}
     <div class="report-section"><h3>Suites à donner</h3><div class="recommendations">${recos.map(r=>`<div class="recommendation"><strong>${esc(r.title)}</strong><span>${esc(r.text)}</span></div>`).join('')}</div></div>
-    <div class="report-section"><h3>Conclusion</h3><p>Les contrôles automatiques ont été réalisés sur la livraison sélectionnée. Les points signalés doivent être examinés par le contrôleur avant validation définitive. Le fichier ALÉA complète ce rapport par un contrôle visuel de l’échantillon.</p></div>`;
+    ${buildHumanReviewHtml()}
+    <div class="report-section"><h3>Conclusion</h3><p>Le contrôle automatique et les décisions humaines sont présentés séparément. Le bilan ne vaut ni validation administrative de la livraison, ni demande de réfection automatique. Les points non vérifiés restent ouverts.</p></div>`;
+}
+
+// Bilan de réception : décisions humaines indépendantes des constats automatiques.
+function humanReviewSummary(){
+  const groups=consolidatedAnomalies();
+  const anomaliesReviewed=groups.map(g=>({
+    key:melAnomalyKey(g),path:g.path,details:g.details,
+    status:melReviewStatus(melAnomalyKey(g)),
+    comment:MelReview.comments.get(melAnomalyKey(g))||''
+  }));
+  const samplesReviewed=aleaRows.map(v=>({
+    key:melSampleKey(v),path:v.path,status:melReviewStatus(melSampleKey(v)),
+    comment:MelReview.comments.get(melSampleKey(v))||''
+  }));
+  const reviewed=items=>items.filter(x=>x.status.startsWith('Contrôlé')).length;
+  const confirmed=items=>items.filter(x=>x.status==='Contrôlé — anomalie confirmée');
+  const pending=items=>items.filter(x=>!x.status.startsWith('Contrôlé'));
+  return {
+    anomaliesReviewed,samplesReviewed,anomalyDone:reviewed(anomaliesReviewed),
+    sampleDone:reviewed(samplesReviewed),
+    confirmedAnomalies:confirmed(anomaliesReviewed),
+    confirmedSamples:confirmed(samplesReviewed),
+    pendingAnomalies:pending(anomaliesReviewed),
+    pendingSamples:pending(samplesReviewed)
+  };
+}
+function buildHumanReviewHtml(){
+  if(!MelReview.loaded)return '<div class="report-section"><h3>Validation métier</h3><p>Aucun suivi humain chargé.</p></div>';
+  const v=humanReviewSummary();
+  const confirmed=[...v.confirmedAnomalies.map(x=>({...x,source:'Anomalie automatique'})),
+    ...v.confirmedSamples.map(x=>({...x,source:'Vue ISO'}))];
+  const decision=confirmed.length?'Non-conformités confirmées à examiner pour une éventuelle réfection':
+    v.pendingAnomalies.length||v.pendingSamples.length?'Vérifications humaines encore nécessaires':
+    'Contrôles humains renseignés — décision de réception à formaliser';
+  return '<div class="report-section"><h3>Bilan des vérifications humaines</h3>'+
+    '<p><strong>'+esc(decision)+'</strong>. Il ne s’agit pas d’une décision de réception automatique.</p>'+
+    '<table><tr><th>Catégorie</th><th>Contrôlés</th><th>À vérifier</th><th>Anomalies confirmées</th></tr>'+
+    '<tr><td>Fascicules signalés</td><td>'+v.anomalyDone+' / '+v.anomaliesReviewed.length+'</td><td>'+v.pendingAnomalies.length+'</td><td>'+v.confirmedAnomalies.length+'</td></tr>'+
+    '<tr><td>Vues de l’échantillon ISO</td><td>'+v.sampleDone+' / '+v.samplesReviewed.length+'</td><td>'+v.pendingSamples.length+'</td><td>'+v.confirmedSamples.length+'</td></tr></table>'+
+    '<h3>Non-conformités confirmées — à instruire</h3>'+
+    (confirmed.length?'<table><tr><th>Origine</th><th>Élément</th><th>Décision et justification</th></tr>'+
+      confirmed.map(x=>'<tr><td>'+esc(x.source)+'</td><td>'+esc(x.path)+'</td><td>'+esc(x.comment||'Confirmation sans justification renseignée — à compléter avant toute demande de réfection.')+'</td></tr>').join('')+'</table>':
+      '<p>Aucune anomalie confirmée par le contrôleur à ce stade.</p>')+
+    (v.pendingAnomalies.length||v.pendingSamples.length?'<p class="small">'+
+      (v.pendingAnomalies.length+v.pendingSamples.length)+' élément(s) restent à contrôler. Les conclusions sont provisoires.</p>':'')+
+    '</div>';
+}
+function refreshHumanReport(){
+  if(!MelReview.loaded||!$('reportContents')||!$('rapportMetier')||$('rapportMetier').style.display==='none')return;
+  const rows=files.map(f=>{const p=f.webkitRelativePath||f.name;return {
+    file:f,path:p,name:f.name,parts:p.split('/'),ext:ext(f.name),size:f.size,parsed:parseName(f.name)};});
+  $('reportContents').innerHTML=exhaustivitySummaryHtml()+buildReportMetierHtml(rows);
+}
+function buildGeneralReportTxt(){
+  const v=humanReviewSummary();
+  const lines=[buildReportTxt(),'','============================================================',
+    'BILAN DES VÉRIFICATIONS HUMAINES',
+    '============================================================',
+    'Fascicules signalés contrôlés : '+v.anomalyDone+' / '+v.anomaliesReviewed.length,
+    'Vues ISO contrôlées : '+v.sampleDone+' / '+v.samplesReviewed.length,
+    'À contrôler : '+(v.pendingAnomalies.length+v.pendingSamples.length),
+    'Anomalies confirmées : '+(v.confirmedAnomalies.length+v.confirmedSamples.length),''];
+  for(const [label,items] of [['ANOMALIES AUTOMATIQUES',v.anomaliesReviewed],['ÉCHANTILLON ISO',v.samplesReviewed]]){
+    lines.push(label);
+    items.forEach(item=>{lines.push('- '+item.path+' | '+item.status);
+      if(item.comment)lines.push('  Commentaire : '+item.comment);
+    });
+    lines.push('');
+  }
+  lines.push('Conclusion : bilan descriptif provisoire. Seule une décision humaine explicite peut valider la réception ou prescrire une réfection.');
+  return lines.join('\n');
 }
 
 /* Suivi humain distinct des constats techniques et de la décision ISO. */
@@ -2760,7 +2833,7 @@ $('reviewTable').addEventListener('change',event=>{
   if(!MEL_REVIEW_OPTIONS.includes(value))return;
   const target=key.startsWith('A|')?MelReview.anomalies:MelReview.samples;
   if(value==='Non vérifié')target.delete(key);else target.set(key,value);
-  melSaveLocal();
+  melSaveLocal();refreshHumanReport();
   if($('reviewStatus').value)renderReviewTable();
   else{
     const rows=melReviewRows();
@@ -2776,7 +2849,7 @@ $('reviewTable').addEventListener('input',event=>{
   if(!key.startsWith('S|')&&!key.startsWith('A|'))return;
   const value=event.target.value.slice(0,2000);
   if(value)MelReview.comments.set(key,value);else MelReview.comments.delete(key);
-  melSaveLocal();
+  melSaveLocal();refreshHumanReport();
 });
 $('reviewTable').addEventListener('change',event=>{
   if(!event.target.matches('.mel-check')||!MelReview.loaded)return;
@@ -2785,7 +2858,7 @@ $('reviewTable').addEventListener('change',event=>{
   const values=MelReview.checks.get(key)||new Set();
   if(event.target.checked)values.add(index);else values.delete(index);
   if(values.size)MelReview.checks.set(key,values);else MelReview.checks.delete(key);
-  melSaveLocal();
+  melSaveLocal();refreshHumanReport();
 });
 $('saveReview').addEventListener('click',()=>{
   if(!MelReview.loaded)return;
@@ -2799,7 +2872,7 @@ $('loadReview').addEventListener('change',async event=>{
     const previous=aleaRows.map(melSampleKey).join('|');
     const count=melRestoreReview(JSON.parse(await file.text()));
     const sampleChanged=previous!==aleaRows.map(melSampleKey).join('|');
-    melSaveLocal();renderReviewTable();
+    melSaveLocal();renderReviewTable();refreshHumanReport();
     $('reviewInfo').textContent=count+' état(s) restauré(s) pour cette livraison. '+
       (sampleChanged?'Le tirage ISO a été repris : relancez « Analyser la livraison » pour que les contrôles techniques portent sur les mêmes vues.':
         'Le tirage ISO est inchangé.');
@@ -2813,7 +2886,7 @@ window.MelanisoftReview={options:MEL_REVIEW_OPTIONS,visualChecks:MEL_VISUAL_CHEC
   isLoaded:()=>MelReview.loaded};
 
 $('exportAttentionExcel').onclick=()=>{syncGallicaQCState();download('Melanisoft_points_attention_detailles.xlsx',buildAttentionExcel(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');};
-$('exportHtml').onclick=()=>{syncGallicaQCState();download('Melanisoft_rapport_controle_qualite.txt',buildReportTxt(),'text/plain');};
+$('exportHtml').onclick=()=>{syncGallicaQCState();download('Melanisoft_rapport_general_reception.txt',buildGeneralReportTxt(),'text/plain;charset=utf-8');};
 $('exportAleaExcel').onclick=()=>{syncGallicaQCState();download('Melanisoft_echantillon_controle_visuel.xlsx',buildAleaExcel(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');};
 </script>
 
