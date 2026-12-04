@@ -1,3 +1,13 @@
+## Contrôle humain des anomalies et conservation du suivi (décembre 2026)
+
+Le panneau **Contrôles effectués automatiquement** est fermé par défaut. À l'intérieur, les contrôles sont regroupés en **six familles métier** (sources ; exhaustivité et rapprochements ; dates/calendrier ; pagination ; tomaisons ; métadonnées/qualité technique). Les groupes s'ouvrent individuellement.
+
+Dans **Liste consolidée des anomalies et points d’attention**, chaque constat comporte un menu **Contrôle humain** distinct de la coche « Réfection ». Les choix sont : « Non vérifié », « À contrôler », « Contrôlé — conforme », « Contrôlé — anomalie confirmée », « Contrôlé — sans suite ». On peut filtrer la liste selon le statut. Un compteur indique les constats contrôlés et les constats encore à traiter.
+
+Les décisions sont associées à des **identifiants de constats** (cote, type, référence/ID, date et ligne source), plutôt qu'au simple numéro d'affichage, et au **périmètre du corpus chargé**. Gallicasoft essaie de les conserver dans le stockage local du navigateur et de les restaurer si le même corpus est réanalysé depuis ce navigateur. Selon les paramètres du navigateur ou l'ouverture via `file://`, le stockage local peut être indisponible : **exporter régulièrement le fichier `Gallicasoft_suivi_controles.json`** puis le **réimporter après avoir chargé et analysé le même corpus**. L'import vérifie la correspondance du corpus, refuse les fichiers d'un autre corpus et ne remplace jamais les données sources.
+
+La colonne **État du contrôle humain** figure également dans l'onglet `Anomalies` du classeur Excel (avec liste déroulante Excel) et dans le rapport HTML. La synthèse Excel compte les constats contrôlés. Attention : le fichier XLSX est une **photographie exportée** du suivi, pas un mécanisme de synchronisation ; pour reprendre les statuts **dans Gallicasoft**, utiliser le fichier JSON. Les choix humains ne créent **jamais** de demande de réfection automatiquement.
+
 ## Trois nouveaux contrôles — Information méridionale, PAR 622 (décembre 2026)
 
 Ces fonctionnalités sont **indépendantes des décisions de réfection** et n'altèrent ni les références livrées, ni les pages totales, ni les anomalies initiales.
