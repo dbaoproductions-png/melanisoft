@@ -1,5 +1,14 @@
 # Mélanisoft — évolution du 4 décembre 2026
 
+## Ajustements ergonomiques et mode rapide — 4 décembre 2026
+
+**Tableau unifié :** ses quatre colonnes ont désormais des largeurs fixes et explicites (13 % origine, 26 % élément concerné, 34 % constat, 27 % statut/commentaire), un minimum de 1 150 px, et un défilement horizontal contenu dans le tableau sur les écrans étroits. Le texte des fichiers peut se couper aux séparateurs sans écraser les autres colonnes. Les sélecteurs et commentaires exploitent toute leur cellule.
+
+**Analyse technique facultative :** case « Effectuer l'analyse technique des images » dans « Contrôle et exports », **décochée par défaut**. En mode rapide, le programme continue l'inventaire, les contrôles de dossiers/noms/dates, les correspondances JPEG/TIFF, la comparaison au récolement, la périodicité, la détection des fichiers très petits par leur taille et la sélection ISO par titre ; il **omet** la lecture approfondie des images de l'échantillon (dimensions, DPI, histogrammes, EXIF/IPTC/ICC). Ces contrôles sont marqués **NON EFFECTUÉ** et non **OK** ou **NON APPLICABLE**. Le rapport, la synthèse et le message final signalent cette limitation. En cochant la case et en relançant l'analyse, le moteur technique historique s'exécute. Le contrôle visuel humain reste à effectuer dans les deux modes.
+
+La case de mode rapide ne modifie **ni le nombre de vues tirées ni les seuils ISO Ac/Re**. La sauvegarde des décisions humaines fonctionne dans les deux modes.
+
+
 ## Périmètre
 
 Nouvelle version de travail de `Melanisoft_finition_rose.html`, sur la branche **`feature/melanisoft-suivi-controle`**. La branche principale et les versions Gallicasoft restent inchangées.
