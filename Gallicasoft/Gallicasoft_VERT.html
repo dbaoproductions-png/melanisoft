@@ -3,101 +3,123 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#0a6b3b">
-  <title>GALLICASOFT — Édition verte — Contrôle de l’intégration dans Gallica</title>
+  <meta name="theme-color" content="#64162d">
+  <title>GALLICASOFT — Édition bordeaux — Contrôle de l’intégration dans Gallica</title>
   <style>
     :root{
-      --vert:#0a6b3b;
-      --vert-dark:#064426;
-      --vert-soft:#dcefe3;
-      --vert-pale:#f1f8f4;
-      --ink:#183328;
-      --muted:#516f61;
-      --line:#b8d8c5;
-      --ok:#247a52;
-      --ok-bg:#e9f7f0;
-      --warn:#a66000;
-      --warn-bg:#fff4d6;
-      --error:#a92727;
-      --error-bg:#fdeaea;
-      --shadow:0 12px 35px rgba(6,68,38,.10);
+      --vert:#64162d;
+      --vert-dark:#400b1b;
+      --vert-soft:#faf5f7;
+      --vert-pale:#ffffff;
+      --ink:#242126;
+      --muted:#655e63;
+      --line:#e4dfe2;
+      --ok:#1d6b4c;
+      --ok-bg:#f5fbf7;
+      --warn:#88551c;
+      --warn-bg:#fffaf0;
+      --error:#ae283b;
+      --error-bg:#fff5f6;
+      --shadow:0 2px 12px rgba(49,17,29,.035);
+      --burgundy:#64162d;
+      --burgundy-hover:#4d0f22;
     }
     *{box-sizing:border-box}
     html{scroll-behavior:smooth}
-    body{margin:0;background:#f6faf7;color:var(--ink);font-family:Arial,Helvetica,sans-serif;line-height:1.45}
-    header{background:linear-gradient(135deg,var(--vert-dark),var(--vert));color:#fff;padding:34px 24px 28px}
+    body{margin:0;background:#ffffff;color:var(--ink);font-family:Arial,Helvetica,sans-serif;line-height:1.55}
+    header{background:#ffffff;color:var(--ink);padding:36px 26px 32px;border-top:7px solid var(--burgundy);border-bottom:1px solid var(--line)}
     header .wrap{max-width:1540px;margin:auto}
-    h1{margin:0;font-size:clamp(30px,5vw,52px);letter-spacing:.07em}
-    header p{max-width:850px;margin:8px 0 0;font-size:17px}
-    .app-shell{max-width:1540px;margin:0 auto;padding:24px 18px 60px}
-    .layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:20px;align-items:start}
-    .sidebar{position:sticky;top:18px;z-index:20;background:rgba(255,255,255,.97);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);backdrop-filter:blur(8px);padding:13px}
-    .sidebar h2{margin:0 0 10px;padding:3px 8px;color:var(--vert-dark);font-size:14px}
-    .sidebar nav{display:grid;gap:4px}
-    .navlink{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--ink);text-decoration:none;font-size:13px;line-height:1.25;padding:9px 10px;border-radius:10px}
-    .navlink strong{font-weight:700}
+    h1{margin:0;color:var(--burgundy);font-family:Georgia,'Times New Roman',serif;font-weight:400;font-size:clamp(34px,4.5vw,55px);letter-spacing:.11em}
+    header p{max-width:900px;margin:9px 0 0;color:var(--muted);font-size:15px}
+    .app-shell{max-width:1540px;margin:0 auto;padding:30px 22px 65px}
+    .layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:30px;align-items:start}
+    .sidebar{position:sticky;top:18px;z-index:20;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:none;padding:17px}
+    .sidebar h2{margin:0 0 12px;padding:4px 8px;color:var(--burgundy);font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.09em}
+    .sidebar nav{display:grid;gap:3px}
+    .navlink{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--ink);text-decoration:none;font-size:13px;line-height:1.4;padding:11px 9px;border-radius:4px;border-left:2px solid transparent}
+    .navlink strong{font-weight:500}
     .navlink span{flex:0 0 auto;color:var(--muted);font-size:11px;font-weight:700}
-    .navlink:hover,.navlink:focus-visible{background:var(--vert-soft);color:var(--vert-dark);outline:none}
-    .navlink:focus-visible{box-shadow:0 0 0 3px rgba(10,107,59,.22)}
+    .navlink:hover,.navlink:focus-visible{background:var(--vert-soft);border-left-color:var(--burgundy);color:var(--burgundy);outline:none}
+    .navlink:focus-visible{box-shadow:0 0 0 2px rgba(100,22,45,.17)}
     .main{min-width:0}
-    section{scroll-margin-top:18px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px;margin:0 0 20px;box-shadow:var(--shadow)}
-    h2{margin:0 0 15px;color:var(--vert-dark);font-size:23px}
-    h3{margin:20px 0 10px;color:var(--vert-dark)}
+    section{scroll-margin-top:18px;background:#ffffff;border:1px solid var(--line);border-radius:8px;padding:27px 30px;margin:0 0 20px;box-shadow:none}
+    h2{margin:0 0 20px;color:var(--burgundy);font-family:Georgia,'Times New Roman',serif;font-size:26px;font-weight:400;line-height:1.25}
+    h3{margin:24px 0 12px;color:var(--burgundy);font-family:Georgia,'Times New Roman',serif;font-size:19px;font-weight:400}
     .small{font-size:13px;color:var(--muted)}
     .grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-    .source-card{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--vert-pale)}
-    .source-card strong{display:block;margin-bottom:8px}
-    label{font-weight:700}
+    .source-card{border:1px solid var(--line);border-radius:6px;padding:18px;background:#ffffff}
+    .source-card strong{display:block;margin-bottom:9px}
+    label{font-weight:600}
     input[type=file],select,input[type=number],input[type=search],input[type=text],textarea{
-      width:100%;border:1px solid #9dc9af;border-radius:9px;background:#fff;color:var(--ink);padding:10px;font:inherit
+      width:100%;border:1px solid #d5cbd0;border-radius:4px;background:#ffffff;color:var(--ink);padding:10px;font:inherit;transition:border-color .15s,box-shadow .15s
     }
     input[type=file]{padding:8px}
-    select:focus,input:focus,textarea:focus{outline:3px solid rgba(10,107,59,.16);border-color:var(--vert)}
-    .field{margin-top:12px}
-    .status-line{min-height:38px;margin-top:9px;padding:9px 11px;background:#fff;border-radius:8px;color:var(--muted);font-size:13px}
-    .status-line.ok{color:var(--ok);background:var(--ok-bg)}
-    .status-line.error{color:var(--error);background:var(--error-bg)}
+    select:focus,input:focus,textarea:focus{outline:2px solid rgba(100,22,45,.15);outline-offset:1px;border-color:var(--burgundy)}
+    .field{margin-top:13px}
+    .status-line{min-height:38px;margin-top:10px;padding:10px 12px;background:#ffffff;border:1px solid var(--line);border-radius:4px;color:var(--muted);font-size:13px}
+    .status-line.ok{color:var(--ok);background:#fff;border-left:3px solid var(--ok)}
+    .status-line.error{color:var(--error);background:#fff;border-left:3px solid var(--error)}
     .options{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
     .check{display:flex;gap:8px;align-items:center;font-weight:400}
-    .check input{width:18px;height:18px;accent-color:var(--vert)}
+    .check input,input[type=checkbox]{accent-color:var(--burgundy)}
+    .check input{width:18px;height:18px}
     .sample-size{display:flex;gap:8px;align-items:center}
     .sample-size input{width:90px}
     .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
-    button{border:0;border-radius:10px;padding:11px 15px;font:inherit;font-weight:700;cursor:pointer;background:var(--vert);color:#fff}
-    button.secondary{background:#fff;color:var(--vert-dark);border:1px solid var(--vert)}
-    button:disabled{opacity:.45;cursor:not-allowed}
-    button:hover:not(:disabled){filter:brightness(.96)}
+    button{border:1px solid var(--burgundy);border-radius:4px;padding:11px 16px;font:inherit;font-weight:600;cursor:pointer;background:var(--burgundy);color:#fff;transition:background .15s}
+    button.secondary{background:#fff;color:var(--burgundy);border:1px solid #bba8b0}
+    button:disabled{opacity:.48;cursor:not-allowed}
+    button:hover:not(:disabled){background:var(--burgundy-hover);color:#fff}
     .progress-wrap{display:none;margin-top:15px}
-    .progress-track{height:9px;border-radius:99px;background:var(--vert-soft);overflow:hidden}
-    .progress-bar{height:100%;width:0;background:var(--vert);transition:width .2s}
+    .progress-track{height:7px;border-radius:6px;background:#f1ecef;overflow:hidden}
+    .progress-bar{height:100%;width:0;background:var(--burgundy);transition:width .2s}
     .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-    .metric{border:1px solid var(--line);border-radius:13px;padding:15px;background:#fff}
-    .metric span{display:block;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-    .metric strong{display:block;font-size:25px;margin-top:4px;color:var(--vert-dark)}
-    .metric.ok{background:var(--ok-bg);border-color:#b9e2ce}
-    .metric.warn{background:var(--warn-bg);border-color:#efd69d}
-    .metric.error{background:var(--error-bg);border-color:#efb9b9}
-    .notice{border-left:5px solid var(--warn);background:var(--warn-bg);padding:12px 14px;border-radius:8px;margin:14px 0}
-    .success{border-left-color:var(--ok);background:var(--ok-bg)}
-    .table-wrap{overflow:auto;border:1px solid var(--line);border-radius:12px}
+    .metric{border:1px solid var(--line);border-radius:5px;padding:17px;background:#fff;border-top:3px solid var(--burgundy)}
+    .metric span{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+    .metric strong{display:block;font-size:27px;margin-top:6px;color:var(--burgundy);font-weight:600}
+    .metric.ok{background:#fff;border-color:var(--line);border-top-color:var(--ok)}
+    .metric.warn{background:#fff;border-color:var(--line);border-top-color:var(--warn)}
+    .metric.error{background:#fff;border-color:var(--line);border-top-color:var(--error)}
+    .notice{border:1px solid var(--line);border-left:3px solid var(--warn);background:#fff;padding:15px 17px;border-radius:4px;margin:16px 0}
+    .success{border-left-color:var(--ok);background:#fff}
+    .table-wrap{overflow:auto;border:1px solid var(--line);border-radius:4px;background:#fff}
     table{width:100%;border-collapse:collapse;font-size:13px}
-    th{position:sticky;top:0;background:var(--vert);color:#fff;text-align:left;padding:10px;vertical-align:top;z-index:1}
-    td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-    tbody tr:nth-child(even){background:var(--vert-pale)}
+    th{position:sticky;top:0;background:var(--burgundy);color:#fff;text-align:left;padding:12px 10px;vertical-align:top;z-index:1;font-weight:600}
+    td{padding:10px;border-bottom:1px solid #ebe6e8;vertical-align:top}
+    tbody tr:nth-child(even){background:#ffffff}
+    tbody tr:hover{background:#fcf9fa}
     td.num{text-align:right;white-space:nowrap}
-    .badge{display:inline-block;border-radius:999px;padding:4px 8px;font-size:11px;font-weight:700;white-space:nowrap}
+    .badge{display:inline-block;border-radius:4px;padding:4px 8px;font-size:11px;font-weight:700;white-space:nowrap}
     .badge.OK{background:var(--ok-bg);color:var(--ok)}
     .badge.ALERTE{background:var(--warn-bg);color:var(--warn)}
     .badge.ERREUR{background:var(--error-bg);color:var(--error)}
-    .filters{display:grid;grid-template-columns:240px 1fr;gap:10px;margin-bottom:12px}
-    a.url{color:var(--vert-dark);font-weight:700;word-break:break-all}
-    .empty{padding:24px;text-align:center;color:var(--muted)}
+    .filters{display:grid;grid-template-columns:180px 220px 240px minmax(190px,1fr);gap:10px;margin:16px 0}
+    a.url{color:var(--burgundy);font-weight:600;word-break:break-all;text-underline-offset:2px}
+    a.url:hover{color:var(--burgundy-hover)}
+    .empty{padding:26px;text-align:center;color:var(--muted)}
     .report p{max-width:1000px}
-    .manual-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0;list-style:none}
-    .manual-list li{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--vert-pale)}
-    .sample-table select,.sample-table textarea{min-width:150px;font-size:12px;padding:7px}
+    .manual-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0;list-style:none}
+    .manual-list li{border:1px solid var(--line);border-radius:5px;padding:14px;background:#fff}
+    .sample-table select,.sample-table textarea{min-width:150px;font-size:12px;padding:8px}
     .sample-table textarea{min-height:58px;resize:vertical}
-    footer{text-align:center;color:var(--muted);font-size:12px;padding:18px}
+    #anomalies textarea{min-width:185px;min-height:65px;resize:vertical}
+    #anomalies select{min-width:155px}
+    details{background:#ffffff;border:1px solid var(--line);border-radius:6px;margin:18px 0}
+    details>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;padding:15px 18px;font-size:16px;color:var(--burgundy);user-select:none}
+    details>summary::-webkit-details-marker{display:none}
+    details>summary:after{content:'+';font-size:23px;font-weight:400;line-height:1;color:var(--burgundy)}
+    details[open]>summary:after{content:'−'}
+    details[open]>summary{border-bottom:1px solid var(--line)}
+    details>summary:hover{background:#fdfafb}
+    details>.table-wrap,details>.report,details>.manual-list,details>p,details>div:not(.table-wrap):not(.report){margin:15px 18px}
+    details.control-family{margin:10px 12px;border-radius:4px}
+    details.control-family>summary{font-size:14px;padding:12px 14px}
+    #qualityReport{margin-top:24px}
+    #automaticChecks{margin:0}
+    footer{text-align:center;color:var(--muted);font-size:12px;padding:23px;border-top:1px solid var(--line)}
+    @media(max-width:1150px){
+      .filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+    }
     @media(max-width:850px){
       .app-shell{padding-top:16px}
       .layout{grid-template-columns:1fr}
@@ -108,6 +130,8 @@
     }
     @media(max-width:520px){
       .sidebar nav{grid-template-columns:1fr}
+      header{padding:25px 18px}
+      h1{font-size:33px}
     }
     @media print{
       .sidebar,.actions,.filters,.source-card,.progress-wrap{display:none!important}
@@ -259,7 +283,7 @@
     </div>
   </div>
 
-  <footer>GALLICASOFT — Édition verte — contrôle de l’intégration, de la régularité et des tomaisons dans Gallica</footer>
+  <footer>GALLICASOFT — Édition bordeaux — contrôle de l’intégration, de la régularité et des tomaisons dans Gallica</footer>
 
   <script>
   'use strict';
@@ -2043,7 +2067,7 @@
       pair.right.expected.pages+' / '+pair.right.state.validPages+'</td><td>'+
       escapeHtml(pair.left.anomaly.verificationGroup||'')+'</td></tr>').join('');
     const conclusion=generalConclusionHtml(result);
-    return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>GALLICASOFT — Rapport</title><style>body{font-family:Arial;margin:24px;color:#183328}h1,h2{color:#064426}table{width:100%;border-collapse:collapse;font-size:11px;margin:14px 0 24px}th{background:#0a6b3b;color:white;text-align:left}th,td{border:1px solid #b8d8c5;padding:6px;vertical-align:top}tr:nth-child(even){background:#f1f8f4}.small{color:#516f61;font-size:12px}</style></head><body><h1>GALLICASOFT</h1><h2>Rapport de contrôle de l’intégration dans Gallica</h2><p class="small">Généré le ${escapeHtml(generated)}.</p><p>${result.summary.expectedCount} fascicules attendus ; ${result.summary.integratedCount} lignes Gallica ; différence brute ${result.summary.documentDelta} ; rapprochement ${result.summary.fullCoverage?'complet':'incomplet'}${result.summary.groupedDocuments?' ('+result.summary.groupedDocuments+' regroupement(s) à confirmer)':''}. ${result.summary.expectedPages} pages attendues ; ${result.summary.validPages} pages valides ; écart ${result.summary.pageDelta}. ${result.summary.regularityBreakCount} rupture(s) de régularité du calendrier ; ${result.summary.checkTomaison?result.summary.tomaisonIssueCount+" tomaison(s) à vérifier.":"Contrôle des tomaisons non demandé."}</p>
+    return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>GALLICASOFT — Rapport</title><style>body{font-family:Arial;margin:32px;color:#242126;background:#fff}h1,h2{color:#64162d;font-family:Georgia,serif;font-weight:400}table{width:100%;border-collapse:collapse;font-size:11px;margin:14px 0 24px}th{background:#64162d;color:white;text-align:left}th,td{border:1px solid #e4dfe2;padding:6px;vertical-align:top}tr:nth-child(even){background:#fff}.small{color:#655e63;font-size:12px}</style></head><body><h1>GALLICASOFT</h1><h2>Rapport de contrôle de l’intégration dans Gallica</h2><p class="small">Généré le ${escapeHtml(generated)}.</p><p>${result.summary.expectedCount} fascicules attendus ; ${result.summary.integratedCount} lignes Gallica ; différence brute ${result.summary.documentDelta} ; rapprochement ${result.summary.fullCoverage?'complet':'incomplet'}${result.summary.groupedDocuments?' ('+result.summary.groupedDocuments+' regroupement(s) à confirmer)':''}. ${result.summary.expectedPages} pages attendues ; ${result.summary.validPages} pages valides ; écart ${result.summary.pageDelta}. ${result.summary.regularityBreakCount} rupture(s) de régularité du calendrier ; ${result.summary.checkTomaison?result.summary.tomaisonIssueCount+" tomaison(s) à vérifier.":"Contrôle des tomaisons non demandé."}</p>
     <h2>Lecture synthétique des résultats</h2>
     <p><strong>Rapprochement documentaire.</strong> ${result.summary.matchedExpectedCount}/${result.summary.expectedCount} références livrées et ${result.summary.matchedStateCount}/${result.summary.integratedCount} documents Gallica rapprochés. ${escapeHtml(explainCoverage(result.summary))} Le différentiel brut (${result.summary.documentDelta>0?'+':''}${result.summary.documentDelta}) ne prouve pas une intégration défectueuse.</p>
     <p><strong>Pages.</strong> ${result.summary.expectedPages} attendues et ${result.summary.validPages} valides (${result.summary.pageDelta>0?'+':''}${result.summary.pageDelta}). ${result.summary.pageMismatchCount} écart(s) individuels, dont ${result.summary.compensationCount} compensation(s) possibles, sans compensation automatique.</p>
