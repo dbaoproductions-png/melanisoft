@@ -188,9 +188,11 @@ details.review-panel>.review-content{padding:14px}
         <p class="small">Anomalies détectées et vues tirées selon l’ISO 2859-1. Les constats automatiques restent distincts des vérifications visuelles ; une vue échantillonnée appartenant à un fascicule signalé porte les deux informations.</p>
         <div class="actions">
           <button type="button" id="saveReview" disabled>Enregistrer le suivi (JSON)</button>
+          <button type="button" id="exportRefections" disabled>Exporter les demandes de réfection (CSV)</button>
           <label class="small">Reprendre un suivi <input id="loadReview" type="file" accept=".json,application/json"></label>
         </div>
         <p id="reviewInfo" class="small">Les décisions peuvent être conservées localement puis exportées pour archivage.</p>
+        <p id="refectionInfo" class="small">Une réfection ne peut être demandée que pour une anomalie confirmée, après décision explicite et justification.</p>
         <div id="reviewProgress" class="review-progress"></div>
         <div class="review-toolbar">
           <select id="reviewOrigin"><option value="">Tous les éléments</option><option value="anomaly">Anomalies automatiques</option><option value="sample">Échantillon ISO</option></select>
@@ -2065,11 +2067,13 @@ function humanReviewSummary(){
   const anomaliesReviewed=groups.map(g=>({
     key:melAnomalyKey(g),path:g.path,details:g.details,
     status:melReviewStatus(melAnomalyKey(g)),
-    comment:MelReview.comments.get(melAnomalyKey(g))||''
+    comment:MelReview.comments.get(melAnomalyKey(g))||'',
+    refection:MelReview.refections.get(melAnomalyKey(g))||null
   }));
   const samplesReviewed=aleaRows.map(v=>({
     key:melSampleKey(v),path:v.path,status:melReviewStatus(melSampleKey(v)),
-    comment:MelReview.comments.get(melSampleKey(v))||''
+    comment:MelReview.comments.get(melSampleKey(v))||'',
+    refection:MelReview.refections.get(melSampleKey(v))||null
   }));
   const reviewed=items=>items.filter(x=>x.status.startsWith('Contrôlé')).length;
   const confirmed=items=>items.filter(x=>x.status==='Contrôlé — anomalie confirmée');
@@ -2082,6 +2086,67 @@ function humanReviewSummary(){
     pendingAnomalies:pending(anomaliesReviewed),
     pendingSamples:pending(samplesReviewed)
   };
+}
+function refectionDecision(key){
+  return MelReview.refections.get(key)||{decision:'À instruire',reason:''};
+}
+function melRefectionForm(key){
+  if(melReviewStatus(key)!=='Contrôlé — anomalie confirmée')return '';
+  const value=refectionDecision(key);
+  return '<div class="review-subchecks"><strong>Décision de réfection</strong>'+
+    '<select class="mel-refection-decision" data-key="'+esc(key)+'" aria-label="Décision de réfection">'+
+    MEL_REFECTION_OPTIONS.map(x=>'<option value="'+esc(x)+'"'+(x===value.decision?' selected':'')+'>'+esc(x)+'</option>').join('')+
+    '</select>'+
+    '<textarea class="mel-refection-reason" data-key="'+esc(key)+'" maxlength="2000" placeholder="Motif de la demande, défaut constaté, reprise attendue…">'+esc(value.reason)+'</textarea>'+
+    '<p class="small">La réfection est exportable uniquement si « Réfection à demander » et un motif sont renseignés.</p></div>';
+}
+function refectionItems(){
+  const v=humanReviewSummary();
+  return [...v.confirmedAnomalies.map(x=>({...x,source:'Anomalie automatique'})),
+    ...v.confirmedSamples.map(x=>({...x,source:'Contrôle visuel ISO'}))].map(x=>({
+      ...x,decision:(x.refection||{}).decision||'À instruire',
+      reason:(x.refection||{}).reason||''
+    }));
+}
+function refectionSummary(){
+  const items=refectionItems();
+  return {
+    items,requested:items.filter(x=>x.decision==='Réfection à demander'&&x.reason.trim()),
+    missingReason:items.filter(x=>x.decision==='Réfection à demander'&&!x.reason.trim()),
+    pending:items.filter(x=>x.decision==='À instruire'),
+    noRefection:items.filter(x=>x.decision==='Sans réfection')
+  };
+}
+function refreshRefectionInfo(){
+  if(!MelReview.loaded)return;
+  const sum=refectionSummary();
+  $('exportRefections').disabled=!sum.requested.length||sum.missingReason.length>0;
+  $('refectionInfo').textContent=sum.requested.length+' réfection(s) motivée(s) prête(s) à exporter ; '+
+    sum.missingReason.length+' demande(s) sans motif ; '+sum.pending.length+' décision(s) à instruire ; '+
+    sum.noRefection.length+' non-conformité(s) classée(s) sans réfection.'+
+    (sum.missingReason.length?' Complétez les motifs manquants pour activer l’export.':'');
+}
+function buildRefectionsCsv(){
+  const sum=refectionSummary();
+  if(sum.missingReason.length)throw new Error('Une demande de réfection nécessite un motif : complétez les champs manquants.');
+  const fields=['Origine','Référence','Statut du contrôle','Constat automatique','Observation du contrôleur','Décision','Motif de réfection'];
+  const quoted=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
+  const lines=[fields.map(quoted).join(';')];
+  for(const item of sum.requested){
+    lines.push([item.source,item.path,item.status,item.details||'',item.comment||'',item.decision,item.reason].map(quoted).join(';'));
+  }
+  return '\uFEFF'+lines.join('\r\n');
+}
+function buildRefectionsHtml(){
+  if(!MelReview.loaded)return '';
+  const sum=refectionSummary();
+  return '<div class="report-section"><h3>Décisions relatives aux réfections</h3>'+
+    '<p>'+sum.requested.length+' demande(s) motivée(s) ; '+sum.missingReason.length+
+    ' demande(s) sans motif ; '+sum.pending.length+' à instruire ; '+sum.noRefection.length+' sans réfection.</p>'+
+    (sum.requested.length?'<table><tr><th>Référence</th><th>Défaut confirmé</th><th>Reprise demandée</th></tr>'+
+      sum.requested.map(x=>'<tr><td>'+esc(x.path)+'</td><td>'+esc(x.comment||x.details||x.source)+'</td><td>'+esc(x.reason)+'</td></tr>').join('')+'</table>':'<p>Aucune demande de réfection motivée à ce stade.</p>')+
+    (sum.missingReason.length?'<p class="warn">Certaines demandes n’ont pas de motif et ne sont pas prêtes à exporter.</p>':'')+
+    '<p class="small">Les demandes ne sont jamais créées à partir des seules alertes automatiques.</p></div>';
 }
 function buildHumanReviewHtml(){
   if(!MelReview.loaded)return '<div class="report-section"><h3>Validation métier</h3><p>Aucun suivi humain chargé.</p></div>';
@@ -2102,7 +2167,7 @@ function buildHumanReviewHtml(){
       '<p>Aucune anomalie confirmée par le contrôleur à ce stade.</p>')+
     (v.pendingAnomalies.length||v.pendingSamples.length?'<p class="small">'+
       (v.pendingAnomalies.length+v.pendingSamples.length)+' élément(s) restent à contrôler. Les conclusions sont provisoires.</p>':'')+
-    '</div>';
+    '</div>'+buildRefectionsHtml();
 }
 function refreshHumanReport(){
   if(!MelReview.loaded||!$('reportContents')||!$('rapportMetier')||$('rapportMetier').style.display==='none')return;
@@ -2126,6 +2191,13 @@ function buildGeneralReportTxt(){
     });
     lines.push('');
   }
+  const refections=refectionSummary();
+  lines.push('DÉCISIONS DE RÉFECTION');
+  lines.push('Demandes motivées : '+refections.requested.length+' ; sans motif : '+refections.missingReason.length+' ; à instruire : '+refections.pending.length);
+  for(const item of refections.requested){
+    lines.push('- '+item.path+' | '+item.source);
+    lines.push('  Reprise demandée : '+item.reason);
+  }
   lines.push('Conclusion : bilan descriptif provisoire. Seule une décision humaine explicite peut valider la réception ou prescrire une réfection.');
   return lines.join('\n');
 }
@@ -2135,7 +2207,8 @@ const MEL_REVIEW_OPTIONS=['Non vérifié','À contrôler','Contrôlé — confor
 const MEL_VISUAL_CHECKS=['Page entière / double page','Cadrage et marges','Sens de lecture',
   'Redressement','Lisibilité','Date et numéro de fascicule','Colorimétrie et rendu',
   'Taille conforme à l’original (100 %)'];
-const MelReview={anomalies:new Map(),samples:new Map(),comments:new Map(),checks:new Map(),scope:'',loaded:false};
+const MEL_REFECTION_OPTIONS=['À instruire','Réfection à demander','Sans réfection'];
+const MelReview={anomalies:new Map(),samples:new Map(),comments:new Map(),checks:new Map(),refections:new Map(),scope:'',loaded:false};
 const MEL_REVIEW_PREFIX='melanisoft-suivi-v1:';
 function melPath(value){return String(value||'').replace(/\\/g,'/').toLowerCase().trim();}
 function melAnomalyKey(item){return 'A|'+melPath(item.path);}
@@ -2164,7 +2237,8 @@ function melReviewFormat(){
     anomalies:[...MelReview.anomalies].map(([key,status])=>({key,status})),
     samples:[...MelReview.samples].map(([key,status])=>({key,status})),
     comments:[...MelReview.comments].map(([key,comment])=>({key,comment})),
-    checks:[...MelReview.checks].map(([key,values])=>({key,values:[...values].sort((a,b)=>a-b)}))};
+    checks:[...MelReview.checks].map(([key,values])=>({key,values:[...values].sort((a,b)=>a-b)})),
+    refections:[...MelReview.refections].map(([key,item])=>({key,decision:item.decision,reason:item.reason||''}))};
 }
 function melRestoreReview(data){
   if(!data||data.format!=='melanisoft-suivi-v1'||data.scope!==melCorpusScope())
@@ -2234,6 +2308,14 @@ function melRestoreReview(data){
     const indexes=new Set(item.values.filter(v=>Number.isInteger(v)&&v>=0&&v<MEL_VISUAL_CHECKS.length));
     if(indexes.size)MelReview.checks.set(item.key,indexes);
   }
+  MelReview.refections=new Map();
+  if(Array.isArray(data.refections))for(const item of data.refections){
+    if(!item||!validKeys.has(item.key)||!MEL_REFECTION_OPTIONS.includes(item.decision))continue;
+    if(melReviewStatus(item.key)!=='Contrôlé — anomalie confirmée')continue;
+    MelReview.refections.set(item.key,{
+      decision:item.decision,reason:typeof item.reason==='string'?item.reason.slice(0,2000):''
+    });
+  }
   return MelReview.anomalies.size+MelReview.samples.size;
 }
 function melSaveLocal(){
@@ -2246,7 +2328,7 @@ function melSaveLocal(){
 }
 function melStartReview(){
   MelReview.scope=melCorpusScope();MelReview.loaded=true;
-  MelReview.anomalies=new Map();MelReview.samples=new Map();MelReview.comments=new Map();MelReview.checks=new Map();
+  MelReview.anomalies=new Map();MelReview.samples=new Map();MelReview.comments=new Map();MelReview.checks=new Map();MelReview.refections=new Map();
   try{
     const saved=localStorage.getItem(MEL_REVIEW_PREFIX+MelReview.scope);
     if(saved){const count=melRestoreReview(JSON.parse(saved));
@@ -2254,6 +2336,7 @@ function melStartReview(){
     else $('reviewInfo').textContent='Nouveau contrôle : sauvegardez régulièrement le suivi JSON.';
   }catch(e){$('reviewInfo').textContent='Aucune sauvegarde compatible retrouvée : utilisez un export JSON.';}
   $('saveReview').disabled=false;
+  refreshRefectionInfo();
 }
 function melReviewRows(){
   const groups=consolidatedAnomalies();
@@ -2299,6 +2382,7 @@ function renderReviewTable(){
     ' · Ac '+esc(sample.isoAccept??'—')+' / Re '+esc(sample.isoReject??'—')+
     ' · TIFF prioritaire, JPEG si absent</div>'+
     melReviewSelect(key,melReviewStatus(key))+
+    melRefectionForm(key)+
     '<textarea class="mel-review-comment" data-key="'+esc(key)+'" placeholder="Contrôle visuel : cadrage, marges, lisibilité, couleur…">'+
     esc(MelReview.comments.get(key)||'')+'</textarea>'+
     '<details class="review-panel"><summary>Huit points du contrôle visuel</summary><div class="review-content">'+
@@ -2319,6 +2403,7 @@ function renderReviewTable(){
         ' · '+g.count+' constat(s)</div></td><td><strong>'+esc(g.nature)+'</strong>'+
         '<div class="small">'+esc(g.details)+'</div></td><td>'+
         melReviewSelect(row.key,melReviewStatus(row.key))+
+        melRefectionForm(row.key)+
         '<textarea class="mel-review-comment" data-key="'+esc(row.key)+'" placeholder="Justification métier, réfection éventuelle, contrôle sur les originaux…">'+
         esc(MelReview.comments.get(row.key)||'')+'</textarea>'+
         (row.samples.length?'<div class="review-subchecks">'+row.samples.map(({sample,key})=>
@@ -2378,7 +2463,7 @@ $('technicalNotice').textContent=lastTechnicalExecuted?
 const consolidatedRows=consolidatedAnomalies();
 $('reportContents').innerHTML=exhaustivitySummaryHtml()+buildReportMetierHtml(rows);
 $('qualityReport').open=false;
-renderReviewTable();
+renderReviewTable();refreshRefectionInfo();
 reportHtml='<!doctype html><meta charset=utf-8><title>MÉLANISOFT — Rapport de contrôle qualité</title><h1>MÉLANISOFT</h1><h2>Rapport de contrôle qualité</h2>'+$('summary').innerHTML+$('rapportMetier').innerHTML+$('controlContents').innerHTML+$('reviewTable').innerHTML;
 GallicaQCState.report.metierHtml=$('reportContents').innerHTML;
 aleaHtml=buildAleaHtml(rows, sample);
@@ -2833,8 +2918,9 @@ $('reviewTable').addEventListener('change',event=>{
   if(!MEL_REVIEW_OPTIONS.includes(value))return;
   const target=key.startsWith('A|')?MelReview.anomalies:MelReview.samples;
   if(value==='Non vérifié')target.delete(key);else target.set(key,value);
-  melSaveLocal();refreshHumanReport();
-  if($('reviewStatus').value)renderReviewTable();
+  if(value!=='Contrôlé — anomalie confirmée')MelReview.refections.delete(key);
+  melSaveLocal();refreshHumanReport();refreshRefectionInfo();renderReviewTable();
+  if(false)renderReviewTable();
   else{
     const rows=melReviewRows();
     $('reviewProgress').textContent=rows.filter(row=>row.kind==='anomaly'&&melReviewStatus(row.key).startsWith('Contrôlé')).length+
@@ -2849,7 +2935,7 @@ $('reviewTable').addEventListener('input',event=>{
   if(!key.startsWith('S|')&&!key.startsWith('A|'))return;
   const value=event.target.value.slice(0,2000);
   if(value)MelReview.comments.set(key,value);else MelReview.comments.delete(key);
-  melSaveLocal();refreshHumanReport();
+  melSaveLocal();refreshHumanReport();refreshRefectionInfo();
 });
 $('reviewTable').addEventListener('change',event=>{
   if(!event.target.matches('.mel-check')||!MelReview.loaded)return;
@@ -2859,6 +2945,31 @@ $('reviewTable').addEventListener('change',event=>{
   if(event.target.checked)values.add(index);else values.delete(index);
   if(values.size)MelReview.checks.set(key,values);else MelReview.checks.delete(key);
   melSaveLocal();refreshHumanReport();
+});
+$('reviewTable').addEventListener('change',event=>{
+  if(!event.target.matches('.mel-refection-decision')||!MelReview.loaded)return;
+  const key=event.target.dataset.key,decision=event.target.value;
+  if(melReviewStatus(key)!=='Contrôlé — anomalie confirmée'||!MEL_REFECTION_OPTIONS.includes(decision))return;
+  const prior=refectionDecision(key);
+  MelReview.refections.set(key,{decision,reason:prior.reason});
+  melSaveLocal();refreshHumanReport();refreshRefectionInfo();
+});
+$('reviewTable').addEventListener('input',event=>{
+  if(!event.target.matches('.mel-refection-reason')||!MelReview.loaded)return;
+  const key=event.target.dataset.key;
+  if(melReviewStatus(key)!=='Contrôlé — anomalie confirmée')return;
+  const prior=refectionDecision(key);
+  MelReview.refections.set(key,{decision:prior.decision,reason:event.target.value.slice(0,2000)});
+  melSaveLocal();refreshHumanReport();refreshRefectionInfo();
+});
+$('exportRefections').addEventListener('click',()=>{
+  try{
+    if(!MelReview.loaded)return;
+    const sum=refectionSummary();
+    if(!sum.requested.length)throw new Error('Aucune demande motivée à exporter.');
+    download('Melanisoft_demandes_refection.csv',buildRefectionsCsv(),'text/csv;charset=utf-8');
+    $('refectionInfo').textContent=sum.requested.length+' demande(s) de réfection exportée(s) au format CSV.';
+  }catch(e){$('refectionInfo').textContent=String(e.message||e);}
 });
 $('saveReview').addEventListener('click',()=>{
   if(!MelReview.loaded)return;
@@ -2872,7 +2983,7 @@ $('loadReview').addEventListener('change',async event=>{
     const previous=aleaRows.map(melSampleKey).join('|');
     const count=melRestoreReview(JSON.parse(await file.text()));
     const sampleChanged=previous!==aleaRows.map(melSampleKey).join('|');
-    melSaveLocal();renderReviewTable();refreshHumanReport();
+    melSaveLocal();renderReviewTable();refreshHumanReport();refreshRefectionInfo();
     $('reviewInfo').textContent=count+' état(s) restauré(s) pour cette livraison. '+
       (sampleChanged?'Le tirage ISO a été repris : relancez « Analyser la livraison » pour que les contrôles techniques portent sur les mêmes vues.':
         'Le tirage ISO est inchangé.');
