@@ -143,12 +143,18 @@ details.review-panel>.review-content{padding:14px}
           <label class="field"><span>Dossier de conservation</span><input id="conservName" type="text" value="TIFF"></label>
         </div>
         <div class="field" style="margin-top:14px"><span>Dossier de livraison</span><input id="folder" type="file" webkitdirectory multiple></div>
-        <div id="recoBox" class="card" style="display:none;background:#fff7fb;margin-top:14px;box-shadow:none">
+        <div id="recoBox" class="card" style="background:#fff;margin-top:14px;box-shadow:none">
           <h3>Fichier de récolement</h3>
-          <p class="small">Sélectionnez le fichier de récolement détecté dans la livraison, puis validez-le.</p>
-          <select id="recoSelect"></select>
-          <button id="validateReco" type="button">Valider ce fichier de récolement</button>
-          <span id="recoStatus" class="small"></span>
+          <p class="small">Choisissez votre fichier de récolement Excel (ou CSV), même s’il se trouve hors du dossier de livraison.</p>
+          <div class="field"><span>Sélectionner un fichier de récolement</span>
+            <input id="recoFile" type="file" accept=".xlsx,.xls,.csv">
+          </div>
+          <div id="recoDetected" style="display:none;margin-top:12px">
+            <p class="small">Ou choisir un récolement détecté dans le dossier de livraison :</p>
+            <select id="recoSelect" aria-label="Récolement détecté dans la livraison"></select>
+            <button id="validateReco" type="button">Valider ce fichier de récolement</button>
+          </div>
+          <p id="recoStatus" class="small" role="status">Aucun récolement sélectionné.</p>
         </div>
       </section>
       <section id="controle" class="card">
@@ -242,7 +248,7 @@ const GallicaQCState = {
   report: { html: '', aleaHtml: '' }
 };
 
-let anomalies=[], files=[], reportHtml='', aleaHtml='', aleaRows=[], recoCandidates=[], validatedReco='', lastIsoPlan=null, lastRecoRead=null, lastRecurrenceSummary=null, lastTechnicalExecuted=false;
+let anomalies=[], files=[], reportHtml='', aleaHtml='', aleaRows=[], recoCandidates=[], validatedReco='', externalRecoFile=null, lastIsoPlan=null, lastRecoRead=null, lastRecurrenceSummary=null, lastTechnicalExecuted=false;
 const MelanisoftPerformance = {
   heartbeatEvery: 200,
   async yieldToBrowser(message){
@@ -528,18 +534,41 @@ function compareJpegTiffRows(jpegRows,tiffRows){
     tiffWithoutJpeg:[...tiffByKey].filter(([key])=>!jpegByKey.has(key)).map(([,row])=>row)
   };
 }
-function populateReco(){
-  files=[...$('folder').files]; validatedReco=''; $('recoStatus').textContent=''; lastIsoPlan=null; updateIsoPreview(null);
-  recoCandidates=files.filter(f=>['.xls','.xlsx','.csv'].includes(ext(f.name))).map(f=>f.webkitRelativePath);
-  const box=$('recoBox'), sel=$('recoSelect'); sel.innerHTML='';
-  if(recoCandidates.length){
-    recoCandidates.forEach(p=>{let o=document.createElement('option');o.value=p;o.textContent=p;sel.appendChild(o);});
-    box.style.display='block';
-  } else { box.style.display='none'; }
+function externalRecoPath(file){return file?'__recolement_externe__/'+file.name:'';}
+function externalRecoRow(){
+  if(!externalRecoFile)return null;
+  const f=externalRecoFile, path=externalRecoPath(f);
+  return {file:f,path,name:f.name,parts:[f.name],ext:ext(f.name),size:f.size,parsed:parseName(f.name)};
 }
-$('folder').addEventListener('change', populateReco);
-$('validateReco').onclick=()=>{validatedReco=$('recoSelect').value||''; $('recoStatus').innerHTML=validatedReco?'<span class="ok">Fichier validé : '+esc(validatedReco)+'</span>':'<span class="warn">Aucun fichier sélectionné</span>';};
-
+function populateReco(){
+  files=[...$('folder').files];
+  lastIsoPlan=null; updateIsoPreview(null);
+  recoCandidates=files.filter(f=>['.xls','.xlsx','.csv'].includes(ext(f.name))).map(f=>f.webkitRelativePath);
+  const detected=$('recoDetected'), sel=$('recoSelect');
+  sel.innerHTML='';
+  recoCandidates.forEach(p=>{const o=document.createElement('option');o.value=p;o.textContent=p;sel.appendChild(o);});
+  detected.style.display=recoCandidates.length?'block':'none';
+  if(externalRecoFile){
+    validatedReco=externalRecoPath(externalRecoFile);
+    $('recoStatus').innerHTML='<span class="ok">Fichier sélectionné : '+esc(externalRecoFile.name)+'</span>';
+  }else{
+    validatedReco='';
+    $('recoStatus').textContent=recoCandidates.length?'Récolement détecté : choisissez-le et validez-le, ou importez un autre fichier.':'Aucun récolement sélectionné. Choisissez un fichier ci-dessus.';
+  }
+}
+$('folder').addEventListener('change',populateReco);
+$('recoFile').addEventListener('change',()=>{
+  const f=$('recoFile').files[0]||null;
+  externalRecoFile=f;
+  validatedReco=externalRecoPath(f);
+  $('recoStatus').innerHTML=f?'<span class="ok">Fichier sélectionné : '+esc(f.name)+'</span>':'Aucun récolement sélectionné.';
+  lastRecoRead=null;
+});
+$('validateReco').onclick=()=>{
+  validatedReco=$('recoSelect').value||'';
+  if(validatedReco){externalRecoFile=null;$('recoFile').value='';}
+  $('recoStatus').innerHTML=validatedReco?'<span class="ok">Fichier validé : '+esc(validatedReco)+'</span>':'<span class="warn">Aucun fichier sélectionné</span>';
+};
 
 // La colonne Nombre doit rester lisible :
 // - pour les contrôles de comptage, elle affiche le total utile ;
@@ -1564,7 +1593,7 @@ const calibrationRows=allImageRows.filter(isCalibrationImageRow);
 const imageRows=allImageRows.filter(r=>!isCalibrationImageRow(r));
 const jpeg=imageRows.filter(r=>['.jpg','.jpeg'].includes(r.ext));
 const tiff=imageRows.filter(r=>['.tif','.tiff'].includes(r.ext));
-const recoRows=rows.filter(r=>recoExts.includes(r.ext));
+const recoRows=rows.filter(r=>recoExts.includes(r.ext)).concat(externalRecoFile?[externalRecoRow()]:[]);
 const annexRows=rows.filter(r=>!imageExts.includes(r.ext) && !recoExts.includes(r.ext));
 setC(11,jpeg.length?'OK':'ERREUR',jpeg.length); setC(12,tiff.length?'OK':'ALERTE',tiff.length);
 if(calibrationRows.length)add('INFO',37,'',calibrationRows.length+' mire(s) ou charte(s) colorimétrique(s) détectée(s). Ces fichiers sont attendus et exclus des contrôles de nommage, de vues et de correspondance JPEG/TIFF.');
@@ -1621,7 +1650,7 @@ let byFascTiff={}; tiff.filter(r=>r.parsed.ok).forEach(r=>{let key=r.parts.slice
 let allImageNameBases=new Set(imageRows.map(r=>normKey(baseNoExt(r.name))));
 const diskLookup=buildDiskLookup(imageRows);
 await MelanisoftPerformance.yieldToBrowser('Nommage contrôlé. Lecture du récolement...');
-let recoViewCounts=await loadRecoViewCounts(rows, validatedReco); lastRecoRead=recoViewCounts;
+let recoViewCounts=await loadRecoViewCounts(externalRecoFile?[...rows,externalRecoRow()]:rows, validatedReco); lastRecoRead=recoViewCounts;
 if(recoViewCounts.status==='ok'){
   for(let recoIndex=0;recoIndex<recoViewCounts.entries.length;recoIndex++){
     const e=recoViewCounts.entries[recoIndex];
