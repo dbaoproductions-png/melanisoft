@@ -28,11 +28,11 @@
     html{scroll-behavior:smooth}
     body{margin:0;background:#ffffff;color:var(--ink);font-family:Arial,Helvetica,sans-serif;line-height:1.55}
     header{background:var(--burgundy);color:#ffffff;padding:36px 26px 32px;border-top:0;border-bottom:1px solid #4d0f22}
-    header .wrap{max-width:1540px;margin:auto;display:flex;align-items:center;gap:14px}
+    header .wrap{max-width:1540px;margin:auto;display:grid;grid-template-columns:46px minmax(0,1fr);align-items:center;column-gap:14px;row-gap:9px}
     header .logo{flex:0 0 46px;width:46px;height:46px;border-radius:4px;background:#fff;color:var(--burgundy);display:grid;place-items:center;font-weight:800;box-shadow:none}
-    header .brand-text{min-width:0}
-    h1{margin:0;color:#ffffff;font-family:Georgia,'Times New Roman',serif;font-weight:400;font-size:clamp(34px,4.5vw,55px);letter-spacing:.11em}
-    header p{max-width:900px;margin:9px 0 0;color:rgba(255,255,255,.9);font-size:15px}
+    header .brand-text{display:contents}
+    h1{margin:0;color:#ffffff;font-family:Georgia,'Times New Roman',serif;font-weight:400;font-size:clamp(34px,4.5vw,55px);letter-spacing:.11em;line-height:1.15}
+    header p{grid-column:2;max-width:900px;margin:0;color:rgba(255,255,255,.9);font-size:15px}
     .app-shell{max-width:1540px;margin:0 auto;padding:30px 22px 65px}
     .layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:30px;align-items:start}
     .sidebar{position:sticky;top:18px;z-index:20;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:none;padding:17px}
@@ -69,9 +69,14 @@
     .sample-size input{width:90px}
     .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
     .followup-actions{align-items:center}
-    .followup-import{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;box-sizing:border-box;width:min(100%,520px);min-width:0;max-width:100%;padding:8px 12px;border:1px solid #bba8b0;border-radius:4px;color:var(--burgundy);background:#fff;cursor:pointer}
-    .followup-import span{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
-    .followup-import input[type=file]{flex:1 1 230px;width:auto;min-width:0;max-width:100%;box-sizing:border-box}
+    .followup-import{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;box-sizing:border-box;flex:0 1 740px;min-width:0;max-width:100%;padding:8px 12px;border:1px solid #bba8b0;border-radius:4px;color:var(--burgundy);background:#fff}
+    .followup-import-title{font-weight:600;min-width:0;overflow-wrap:anywhere}
+    .followup-file-picker{display:flex;flex:1 1 365px;min-width:0;flex-wrap:wrap;align-items:center;gap:8px;padding:5px;border:1px solid #d5cbd0;border-radius:4px;color:var(--ink)}
+    .followup-file-button{position:relative;display:inline-flex;align-items:center;flex:0 0 auto;max-width:100%;padding:5px 10px;border:1px solid #bba8b0;border-radius:3px;background:#fff;color:var(--burgundy);font-weight:600;cursor:pointer}
+    .followup-file-button:focus-within{outline:2px solid var(--burgundy);outline-offset:2px}
+    .followup-file-button:hover{background:var(--vert-soft)}
+    .followup-file-button input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;cursor:pointer}
+    .followup-file-name{flex:1 1 175px;min-width:0;font-weight:400;line-height:1.4;overflow-wrap:anywhere}
     button{border:1px solid var(--burgundy);border-radius:4px;padding:11px 16px;font:inherit;font-weight:600;cursor:pointer;background:var(--burgundy);color:#fff;transition:background .15s}
     button.secondary{background:#fff;color:var(--burgundy);border:1px solid #bba8b0}
     button:disabled{opacity:.48;cursor:not-allowed}
@@ -138,7 +143,7 @@
       .sidebar nav{grid-template-columns:1fr}
       header{padding:25px 18px}
       h1{font-size:clamp(22px,6.6vw,33px);letter-spacing:.08em}
-      header .wrap{gap:10px}
+      header .wrap{grid-template-columns:38px minmax(0,1fr);column-gap:10px;row-gap:9px}
       header .logo{flex-basis:38px;width:38px;height:38px}
     }
     @media print{
@@ -251,7 +256,7 @@
       </div>
       <div class="actions followup-actions">
         <button id="exportFollowup" class="secondary" disabled>Enregistrer le suivi (.json)</button>
-        <label class="followup-import" for="importFollowup"><span>Réimporter un suivi (.json)</span><input id="importFollowup" type="file" accept=".json,application/json"></label>
+        <div class="followup-import"><span id="importFollowupTitle" class="followup-import-title">Réimporter un suivi (.json)</span><div class="followup-file-picker"><label class="followup-file-button" for="importFollowup">Choisir un fichier<input id="importFollowup" type="file" accept=".json,application/json" aria-labelledby="importFollowupTitle" aria-describedby="importFollowupFilename"></label><span id="importFollowupFilename" class="followup-file-name" aria-live="polite">Aucun fichier sélectionné</span></div></div>
       </div>
       <p class="small" id="followupInfo">Les statuts peuvent être conservés dans le navigateur, et exportés dans un fichier de suivi pour reprise ou archivage.</p>
       <div id="followupSummary" class="small"></div>
@@ -2470,7 +2475,9 @@
     $('followupInfo').textContent='Suivi JSON exporté. Conservez-le avec les fichiers source pour reprendre le contrôle sur un autre ordinateur.';
   });
   $('importFollowup').addEventListener('change',async event=>{
-    const file=event.target.files[0];if(!file||!appState.result)return;
+    const file=event.target.files[0];
+    $('importFollowupFilename').textContent=file?file.name:'Aucun fichier sélectionné';
+    if(!file||!appState.result)return;
     try{
       const data=JSON.parse(await file.text());
       const count=restoreFollowup(data,appState.result);
@@ -2478,7 +2485,7 @@
       $('followupInfo').textContent=count+' statut(s) importé(s) pour ce corpus, et sauvegardé(s) localement.';
     }catch(error){
       $('followupInfo').textContent='Import refusé : '+String(error.message||error);
-    }finally{event.target.value='';}
+    }finally{event.target.value='';$('importFollowupFilename').textContent='Aucun fichier sélectionné';}
   });
   $('anomalySearch').addEventListener('input',renderAnomalies);
   $('candidateMatches').addEventListener('change',event=>{
