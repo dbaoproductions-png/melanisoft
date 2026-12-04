@@ -134,6 +134,18 @@ details.review-panel>.review-content{padding:14px}
 #recoBox{background:#fff!important}
 @media(max-width:920px){.topbar{margin:-24px -24px 22px}.layout{grid-template-columns:1fr}.review-toolbar{grid-template-columns:1fr}.sidebar{position:static}}
 @media print{body{background:#fff}.topbar{margin:0}.sidebar{display:none}.layout{display:block}}
+/* Plein écran de l'application entière, accessible dès la page d'accueil. */
+.mel-global-actions{display:flex;align-items:center;margin-left:auto}
+#melAppFullscreen{background:#fff;color:#64162d;border:1px solid rgba(255,255,255,.7);padding:11px 17px;font-size:14px;white-space:nowrap}
+#melAppFullscreen:hover,#melAppFullscreen:focus-visible{background:#f8edf1;filter:none}
+html:fullscreen,html:fullscreen body{background:#fff}
+html:fullscreen{overflow:auto}
+html:fullscreen .app-shell,body.mel-app-wide .app-shell{max-width:none;width:100%;margin:0;padding:24px}
+html:fullscreen .layout,body.mel-app-wide .layout{grid-template-columns:220px minmax(0,1fr)}
+html:fullscreen .main,body.mel-app-wide .main{width:100%;min-width:0}
+html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
+@media(max-width:920px){html:fullscreen .layout,body.mel-app-wide .layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:780px){.topbar{flex-wrap:wrap}.mel-global-actions{margin-left:0}}
 </style>
 </head>
 <body>
@@ -144,8 +156,11 @@ details.review-panel>.review-content{padding:14px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version corrective 04.12.2026 — diagnostic visible n° 4</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 04.12.2026 — plein écran général n° 5</div>
       </div>
+    </div>
+    <div class="mel-global-actions">
+      <button type="button" id="melAppFullscreen" aria-pressed="false" title="Afficher toute l’application en plein écran">⛶ Plein écran</button>
     </div>
   </header>
   <div class="layout">
@@ -250,7 +265,7 @@ details.review-panel>.review-content{padding:14px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-04-domfix-4';
+const MEL_BUILD='2026-12-04-fullscreen-5';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -2505,6 +2520,38 @@ function melReviewSelect(key,status){
 }
 const MEL_REVIEW_EXPANDED=new Set();
 let melReviewWideFallback=false;
+let melAppWideFallback=false;
+function melAppFullscreenActive(){
+  return document.fullscreenElement===document.documentElement||melAppWideFallback;
+}
+function syncMelAppFullscreen(){
+  const button=$('melAppFullscreen');
+  if(!button)return;
+  const active=melAppFullscreenActive();
+  button.textContent=active?'⛶ Quitter le plein écran':'⛶ Plein écran';
+  button.setAttribute('aria-pressed',String(active));
+  document.body.classList.toggle('mel-app-fullscreen',active);
+}
+async function toggleMelAppFullscreen(){
+  const root=document.documentElement;
+  if(document.fullscreenElement===root){
+    try{await document.exitFullscreen();}catch(e){console.warn('Sortie du plein écran impossible',e);}
+    syncMelAppFullscreen();return;
+  }
+  if(melAppWideFallback){
+    melAppWideFallback=false;document.body.classList.remove('mel-app-wide');
+    syncMelAppFullscreen();return;
+  }
+  // Ne pas demander le plein écran sur le tableau seul : tout le document doit rester visible.
+  try{
+    if(document.fullscreenElement&&document.exitFullscreen)await document.exitFullscreen();
+    if(root.requestFullscreen){await root.requestFullscreen();syncMelAppFullscreen();return;}
+  }catch(e){console.warn('Plein écran navigateur indisponible : affichage large activé.',e);}
+  melAppWideFallback=true;document.body.classList.add('mel-app-wide');
+  syncMelAppFullscreen();
+}
+$('melAppFullscreen').addEventListener('click',toggleMelAppFullscreen);
+document.addEventListener('fullscreenchange',syncMelAppFullscreen);
 function melReviewFullScreenActive(){return document.fullscreenElement===$('anomalies')||melReviewWideFallback;}
 function syncMelReviewFullScreen(){
   const active=melReviewFullScreenActive();
