@@ -1124,6 +1124,9 @@ async function recoRowsToMap(table){
       let d=jour.replace(/\D/g,'').padStart(2,'0').slice(-2);
       if(y&&m&&d)date=y+m+d;
     }
+    // Une date absente du récolement initial peut être déduite des références,
+    // mais sa provenance est conservée pour éviter une fausse concordance.
+    const manualDate=validDate(date)?date:'';
     if(!validDate(date)){
       const refs=[repertoire,firstJpeg,firstTiff].join(' ');
       const found=[...refs.matchAll(/(?:^|[^0-9])(\d{8})(?:[^0-9]|$)/g)].map(m=>m[1]).find(validDate);
@@ -1144,7 +1147,7 @@ async function recoRowsToMap(table){
 
     let entry={
       row:i+1,
-      annee, mois, jour, date,
+      annee, mois, jour, date, manualDate, dateSource:manualDate?'récolement initial':'référence prestataire',
       nbPages:idx.nbPages>=0?String(cols[idx.nbPages]||'').trim():'',
       pagination:idx.pagination>=0?String(cols[idx.pagination]||'').trim():'',
       repertoire,
@@ -1434,6 +1437,9 @@ function recoEntryFasciculeIdentity(entry){
   ].find(p=>p&&p.ok);
   return parsed?normKey(parsed.fascicule):'';
 }
+function recoReferenceLookupKey(value){
+  return normKey(baseNoExt(fascLastPart(String(value||'').replace(/\\/g,'/'))));
+}
 function findImageRowByBase(rows, ref){
   const key=normKey(cleanRef(ref));
   if(!key)return null;
@@ -1445,11 +1451,15 @@ function countImagesInFolder(rows, folder, exts){
 }
 function buildDiskLookup(allImageRows){
   const byBase=new Map(), byFolder=new Map(), folderByLast=new Map(), byFascIdentity=new Map();
+  const ambiguousBases=new Set(),ambiguousFolders=new Set();
   for(const r of allImageRows){
     const folder=folderOfPath(r.path);
     const baseKey=normKey(baseNoExt(r.name));
     const pathKey=normKey(cleanRef(r.path));
-    if(baseKey && !byBase.has(baseKey))byBase.set(baseKey,r);
+    if(baseKey){
+      if(byBase.has(baseKey))ambiguousBases.add(baseKey);
+      else byBase.set(baseKey,r);
+    }
     if(pathKey && !byBase.has(pathKey))byBase.set(pathKey,r);
     if(!byFolder.has(folder))byFolder.set(folder,{folder,jpeg:0,tiff:0,total:0});
     const counts=byFolder.get(folder);
@@ -1457,7 +1467,10 @@ function buildDiskLookup(allImageRows){
     if(['.jpg','.jpeg'].includes(r.ext))counts.jpeg++;
     if(['.tif','.tiff'].includes(r.ext))counts.tiff++;
     const last=normKey(fascLastPart(folder));
-    if(last && !folderByLast.has(last))folderByLast.set(last,folder);
+    if(last){
+      if(folderByLast.has(last)&&folderByLast.get(last)!==folder)ambiguousFolders.add(last);
+      else if(!folderByLast.has(last))folderByLast.set(last,folder);
+    }
     const folderIdentity=parseFasciculeIdentity(fascLastPart(folder));
     const identity=imageFasciculeIdentity(r)||(folderIdentity&&folderIdentity.ok?normKey(folderIdentity.fascicule):'');
     if(identity){
@@ -1468,14 +1481,14 @@ function buildDiskLookup(allImageRows){
       if(['.tif','.tiff'].includes(r.ext))fasc.tiff++;
     }
   }
-  return {byBase,byFolder,folderByLast,byFascIdentity};
+  return {byBase,byFolder,folderByLast,byFascIdentity,ambiguousBases,ambiguousFolders};
 }
 function diskCountsForRecoEntry(entry, allImageRows, lookup=null){
   if(!lookup)lookup=buildDiskLookup(allImageRows);
-  const jpgKey=normKey(cleanRef(entry.firstJpeg));
-  const tiffKey=normKey(cleanRef(entry.firstTiff));
-  const jpgRow=jpgKey?lookup.byBase.get(jpgKey):null;
-  const tiffRow=tiffKey?lookup.byBase.get(tiffKey):null;
+  const jpgKey=recoReferenceLookupKey(entry.firstJpeg);
+  const tiffKey=recoReferenceLookupKey(entry.firstTiff);
+  const jpgRow=jpgKey&&!lookup.ambiguousBases.has(jpgKey)?lookup.byBase.get(jpgKey):null;
+  const tiffRow=tiffKey&&!lookup.ambiguousBases.has(tiffKey)?lookup.byBase.get(tiffKey):null;
   const identity=recoEntryFasciculeIdentity(entry);
   const fasc=identity?lookup.byFascIdentity.get(identity):null;
   if(fasc){
@@ -1484,6 +1497,7 @@ function diskCountsForRecoEntry(entry, allImageRows, lookup=null){
       identity,
       firstJpegFound:!entry.firstJpeg||!!jpgRow,
       firstTiffFound:!entry.firstTiff||!!tiffRow,
+      ambiguousReference:!!((jpgKey&&lookup.ambiguousBases.has(jpgKey))||(tiffKey&&lookup.ambiguousBases.has(tiffKey))),
       jpeg:fasc.jpeg,
       tiff:fasc.tiff,
       total:fasc.total
@@ -1494,7 +1508,7 @@ function diskCountsForRecoEntry(entry, allImageRows, lookup=null){
   if(!folder && tiffRow)folder=folderOfPath(tiffRow.path);
   if(!folder){
     const repLast=normKey(fascLastPart(entry.repertoire));
-    if(repLast)folder=lookup.folderByLast.get(repLast)||'';
+    if(repLast&&!lookup.ambiguousFolders.has(repLast))folder=lookup.folderByLast.get(repLast)||'';
   }
   const counts=folder?lookup.byFolder.get(folder):null;
   return {
@@ -1502,6 +1516,7 @@ function diskCountsForRecoEntry(entry, allImageRows, lookup=null){
     identity,
     firstJpegFound: !entry.firstJpeg || !!jpgRow,
     firstTiffFound: !entry.firstTiff || !!tiffRow,
+    ambiguousReference:!!((jpgKey&&lookup.ambiguousBases.has(jpgKey))||(tiffKey&&lookup.ambiguousBases.has(tiffKey))),
     jpeg: counts?counts.jpeg:null,
     tiff: counts?counts.tiff:null,
     total: counts?counts.total:null
@@ -1683,6 +1698,10 @@ if(validatedReco&&recoViewCounts.status!=='ok'){
   add('ERREUR',36,validatedReco,'Impossible d’exploiter le récolement sélectionné : '+recoViewCounts.message);
 }
 if(recoViewCounts.status==='ok'){
+  for(const ignored of (recoViewCounts.ignored||[])){
+    add('ALERTE',36,ignored.repertoire||'Ligne '+ignored.row,
+      'Ligne non exploitable pour la comparaison : '+ignored.reason+'. Vérifier si elle correspond à un fascicule attendu.',ignored.row);
+  }
   for(let recoIndex=0;recoIndex<recoViewCounts.entries.length;recoIndex++){
     const e=recoViewCounts.entries[recoIndex];
     const prestDate=entryDateFromRefs(e);
@@ -1701,14 +1720,14 @@ if(recoViewCounts.status==='ok'){
     // 1. récolement manuel collègue (date, nb de pages),
     // 2. report prestataire dans le tableur (répertoire, réf. 1er JPEG/TIFF, nb fichiers produits),
     // 3. fichiers réellement présents sur le disque.
-    if(e.date && prestDate && e.date!==prestDate){
-      add('ALERTE',36,e.repertoire||e.firstJpeg||'',`Écart date récolement manuel / données prestataire : date manuelle ${e.date}, date déclarée par le prestataire ${prestDate}.`+recoObservationNote(e), e.row);
+    if(!e.manualDate)add('ALERTE',36,e.repertoire||e.firstJpeg||('Ligne '+e.row),
+      'Date initiale absente ou invalide : date déduite des références prestataire ('+e.date+'), concordance chronologique non vérifiable.'+recoObservationNote(e),e.row);
+    if(e.manualDate && prestDate && e.manualDate!==prestDate){
+      add('ALERTE',36,e.repertoire||e.firstJpeg||'',`Écart date récolement manuel / données prestataire : date manuelle ${e.manualDate}, date déclarée par le prestataire ${prestDate}.`+recoObservationNote(e), e.row);
     }
     if(e.date && e.repertoire && !normKey(e.repertoire).includes(e.date))add('ALERTE',36,e.repertoire,'La date Année/Mois/Jour du récolement manuel ('+e.date+') ne semble pas présente dans le champ Répertoire renseigné par le prestataire.'+recoObservationNote(e), e.row);
-    if(e.firstJpeg && !allImageNameBases.has(normKey(cleanRef(e.firstJpeg))))add('ALERTE',36,e.firstJpeg,'Réf. 1er fichier numérique (JPEG) indiquée par le prestataire mais non trouvée dans la livraison.'+recoObservationNote(e), e.row);
-    if(e.firstTiff && !allImageNameBases.has(normKey(cleanRef(e.firstTiff))))add('ALERTE',36,e.firstTiff,'Réf. 1er fichier numérique (TIFF) indiquée par le prestataire mais non trouvée dans la livraison.'+recoObservationNote(e), e.row);
-    const cmpManualPrest=compareDefinedValues('récolement manuel',manualViews,'prestataire',prestViews);
-    if(cmpManualPrest)add('ALERTE',34,e.repertoire||e.firstJpeg||'',`Écart nombre de vues/pages : ${cmpManualPrest}.`+recoObservationNote(e), e.row);
+    // Les références et les écarts de nombres sont contrôlés dans le bilan
+    // tripartite ci-dessous : ne pas produire de doublons ici.
     await MelanisoftPerformance.heartbeat(recoIndex+1,recoViewCounts.entries.length,'Comparaison du récolement : '+(recoIndex+1)+' / '+recoViewCounts.entries.length+' lignes...');
   }
 }
@@ -1750,8 +1769,9 @@ if(recoViewCounts.status==='ok'){
     }
 
     const disk=diskCountsForRecoEntry(entry, imageRows, diskLookup);
-    if(entry.firstJpeg && !disk.firstJpegFound)problems.push('la première image JPEG indiquée par le prestataire n’a pas été retrouvée sur le disque');
-    if(entry.firstTiff && !disk.firstTiffFound)problems.push('la première image TIFF indiquée par le prestataire n’a pas été retrouvée sur le disque');
+    if(disk.ambiguousReference)problems.push('une référence de première image correspond à plusieurs fichiers : rapprochement à confirmer manuellement');
+    if(entry.firstJpeg && !disk.firstJpegFound&&!disk.ambiguousReference)problems.push('la première image JPEG indiquée par le prestataire n’a pas été retrouvée sur le disque');
+    if(entry.firstTiff && !disk.firstTiffFound&&!disk.ambiguousReference)problems.push('la première image TIFF indiquée par le prestataire n’a pas été retrouvée sur le disque');
 
     if(prestExpected!==null && disk.folder){
       if(disk.jpeg!==null&&disk.jpeg!==prestExpected)problems.push(`le nombre de JPEG présents sur le disque (${disk.jpeg}) diffère du nombre indiqué par le prestataire (${prestExpected})`);
@@ -1778,7 +1798,8 @@ if(recoViewCounts.status==='ok'){
 }
 const exhaustivityAudit=buildExhaustivityAudit(imageRows,recoViewCounts);
 recordExhaustivityAudit(exhaustivityAudit);
-if(recoViewCounts.status==='ok' && recoCompared>0 && recoDiff===0 && !exhaustivityAudit.diagnostics.length)add('INFO',34,'','Récolement cohérent pour '+recoOk+' ligne(s) exploitée(s).');
+if(recoViewCounts.status==='ok' && recoCompared>0 && recoDiff===0 && !exhaustivityAudit.diagnostics.length && !(recoViewCounts.ignored||[]).length)
+  add('INFO',34,'','Récolement cohérent pour '+recoOk+' ligne(s) exploitée(s), sous réserve du contrôle visuel.');
 if(recoViewCounts.status!=='ok')add('INFO',34,'',
   'Comparaison avec le récolement NON EFFECTUÉE : '+recoViewCounts.message+
   '. Les contrôles du disque et les statistiques de vues restent disponibles.');
