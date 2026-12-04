@@ -333,7 +333,9 @@ function anomalyBusinessLabel(a){
   const msg=String((a&&a.msg)||'');
   const id=Number(a&&a.control);
   if(id===26 || /Vue\(s\) manquante|vues? manqu/i.test(msg))return 'vues manquantes';
-  if(id===35 || /atypique|en trop|trop de vues|nombre de vues/i.test(msg))return 'vues en trop';
+  if(id===22.5 || /périodicité (quotidienne|hebdomadaire|bimensuelle|mensuelle) atypique/i.test(msg))
+    return 'irrégularité de périodicité';
+  if(id===35 || /nombre de vues atypique|en trop|trop de vues/i.test(msg))return 'nombre de vues atypique';
   if(id===28 || id===29 || /doublon|présent .* fois/i.test(msg))return 'doublon de fichier';
   if(id===32 || /JPEG sans TIFF/i.test(msg))return 'TIFF manquant';
   if(id===33 || /TIFF sans JPEG/i.test(msg))return 'JPEG manquant';
@@ -1495,7 +1497,10 @@ function buildExhaustivityAudit(imageRows,recoResult){
     if(entry)expectedFascicules++;
     if(diskViews.size)foundFascicules++;
     if(entry&&!diskViews.size){missingFascicules++;rec.problems.push('fascicule attendu mais absent du disque');}
-    if(!entry&&diskViews.size){extraFascicules++;rec.problems.push('fascicule présent sur le disque mais absent du récolement');}
+    if(recoResult&&recoResult.status==='ok'&&!entry&&diskViews.size){
+      extraFascicules++;
+      rec.problems.push('fascicule présent sur le disque mais absent du récolement');
+    }
     if(manual!==null&&prest!==null&&manual!==prest)rec.problems.push(`récolement initial ${manual} vues ≠ prestataire ${prest} vues`);
     if(expected!==null){
       expectedViews+=expected;
@@ -1530,7 +1535,10 @@ function recordExhaustivityAudit(audit){
 function exhaustivitySummaryHtml(){
   const s=lastExhaustivitySummary;
   if(!s)return '';
-  return `<div class="report-section"><h3>Bilan d’exhaustivité</h3><table><tr><th>Indicateur</th><th>Résultat</th></tr>`+
+  const preco=(lastRecoRead&&lastRecoRead.status==='ok')?
+    '<p>Comparaison entre les fichiers et le récolement validé.</p>':
+    '<p><strong>Comparaison au récolement : NON EFFECTUÉE.</strong> Aucun récolement exploitable n’a été validé. Les quantités attendues ou supplémentaires ne doivent pas être interprétées comme un défaut de livraison. Seuls les contrôles de cohérence interne des fichiers restent exploitables.</p>';
+  return `<div class="report-section"><h3>Bilan d’exhaustivité</h3>${preco}<table><tr><th>Indicateur</th><th>Résultat</th></tr>`+
     `<tr><td>Fascicules attendus</td><td>${s.expectedFascicules}</td></tr>`+
     `<tr><td>Fascicules retrouvés</td><td>${s.foundFascicules}</td></tr>`+
     `<tr><td>Fascicules manquants</td><td>${s.missingFascicules}</td></tr>`+
@@ -1708,10 +1716,17 @@ if(recoViewCounts.status==='ok'){
     }
   }
 }
-const exhaustivityAudit=buildExhaustivityAudit(imageRows,recoViewCounts); recordExhaustivityAudit(exhaustivityAudit);
+const exhaustivityAudit=buildExhaustivityAudit(imageRows,recoViewCounts);
+recordExhaustivityAudit(exhaustivityAudit);
 if(recoViewCounts.status==='ok' && recoCompared>0 && recoDiff===0 && !exhaustivityAudit.diagnostics.length)add('INFO',34,'','Récolement cohérent pour '+recoOk+' ligne(s) exploitée(s).');
-if(recoViewCounts.status!=='ok')add('INFO',34,'',recoViewCounts.message+' La détection statistique des valeurs atypiques reste utilisée comme aide au contrôle.');
-setC(26,anomalies.some(a=>a.control===26)?'ALERTE':'OK',anomalies.filter(a=>a.control===26).length); setC(27,anomalies.some(a=>a.control===27)?'ALERTE':'OK',anomalies.filter(a=>a.control===27).length); setC(34,anomalies.some(a=>a.control===34&&a.type==='ALERTE')?'ALERTE':'OK',new Set(anomalies.filter(a=>a.control===34&&a.type==='ALERTE').map(a=>a.path+'#'+(a.line||''))).size); setC(35,anomalies.some(a=>a.control===35&&a.type==='ALERTE')?'ALERTE':'OK',anomalies.filter(a=>a.control===35&&a.type==='ALERTE').length);
+if(recoViewCounts.status!=='ok')add('INFO',34,'',
+  'Comparaison avec le récolement NON EFFECTUÉE : '+recoViewCounts.message+
+  '. Les contrôles du disque et les statistiques de vues restent disponibles.');
+setC(26,anomalies.some(a=>a.control===26)?'ALERTE':'OK',anomalies.filter(a=>a.control===26).length); setC(27,anomalies.some(a=>a.control===27)?'ALERTE':'OK',anomalies.filter(a=>a.control===27).length); setC(34,recoViewCounts.status==='ok'?
+  (anomalies.some(a=>a.control===34&&a.type==='ALERTE')?'ALERTE':'OK'):
+  'NON EFFECTUÉ',
+  recoViewCounts.status==='ok'?
+    new Set(anomalies.filter(a=>a.control===34&&a.type==='ALERTE').map(a=>a.path+'#'+(a.line||''))).size:0); setC(35,anomalies.some(a=>a.control===35&&a.type==='ALERTE')?'ALERTE':'OK',anomalies.filter(a=>a.control===35&&a.type==='ALERTE').length);
 const pairComparison=compareJpegTiffRows(jpeg,tiff);
 pairComparison.jpegWithoutTiff.forEach(r=>add('ALERTE',32,r.path,'JPEG sans TIFF correspondant dans le même titre'));
 pairComparison.tiffWithoutJpeg.forEach(r=>add('ALERTE',33,r.path,'TIFF sans JPEG correspondant dans le même titre'));
@@ -1847,7 +1862,8 @@ function getReportStats(rows){
   const imageRows=allImageRows.filter(r=>!isCalibrationImageRow(r));
   const jpegRows=imageRows.filter(r=>['.jpg','.jpeg'].includes(r.ext));
   const tiffRows=imageRows.filter(r=>['.tif','.tiff'].includes(r.ext));
-  const fascicules=new Set(imageRows.map(r=>r.parts.slice(0,-1).join('/')).filter(Boolean));
+  const fascicules=new Set(imageRows.map(r=>
+    exhaustivityIdentityFromRow(r)||anomalyFasciculeKey({path:r.path})).filter(Boolean));
   const nonInfo=anomalies.filter(a=>a.type!=='INFO');
   const errorCount=nonInfo.filter(a=>a.type==='ERREUR').length;
   const alertCount=nonInfo.filter(a=>a.type==='ALERTE').length;
@@ -2157,7 +2173,9 @@ melStartReview();
 sample=aleaRows;
 syncGallicaQCState(); let ok=controls.filter(c=>c.status==='OK').length, al=controls.filter(c=>c.status==='ALERTE').length, er=controls.filter(c=>c.status==='ERREUR').length; $('summary').style.display='block'; $('controls').style.display='block'; $('anomalies').style.display='block'; $('rapportMetier').style.display='block';
 const imageCount=rows.filter(r=>['.jpg','.jpeg','.tif','.tiff'].includes(r.ext)).length;
-const fascCount=new Set(rows.filter(r=>['.jpg','.jpeg','.tif','.tiff'].includes(r.ext)).map(r=>r.parts.slice(0,-1).join('/')).filter(Boolean)).size;
+const fascCount=new Set(rows.filter(r=>['.jpg','.jpeg','.tif','.tiff'].includes(r.ext))
+  .map(r=>exhaustivityIdentityFromRow(r)||anomalyFasciculeKey({path:r.path}))
+  .filter(Boolean)).size;
 const recoLabel=validatedReco?esc(validatedReco):'<span class="warn">Aucun fichier validé</span>';
 const recoRead=(lastRecoRead&&lastRecoRead.status==='ok')?`${lastRecoRead.entries.length} lignes exploitables`:(validatedReco?(lastRecoRead?esc(lastRecoRead.message):'Lecture non réalisée'):'Sélection nécessaire');
 const iso=lastIsoPlan||iso2859Plan(sample.length);
