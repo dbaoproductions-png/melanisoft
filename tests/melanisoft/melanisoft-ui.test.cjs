@@ -10,6 +10,14 @@ assert.match(src,/<details id="automaticChecks"/);
 assert.match(src,/<details id="qualityReport"/);
 assert.match(src,/id="reviewTable"/);
 assert.match(src,/id="saveReview"/);
+assert.match(src,/id="checkTechnicalImages"/,'Option de contrôle technique présente');
+assert.match(src,/<input type="checkbox" id="checkTechnicalImages">/,'Analyse technique désactivée par défaut');
+assert.match(src,/performTechnicalImages=\$\('checkTechnicalImages'\)\.checked/);
+assert.match(src,/NON EFFECTUÉ/,'Les contrôles sautés doivent être explicitement indiqués');
+assert.match(src,/<colgroup><col style="width:13%"><col style="width:26%"><col style="width:34%"><col style="width:27%"><\/colgroup>/,
+  'Quatre colonnes à largeurs garanties');
+assert.match(src,/table-layout:fixed;width:100%;min-width:1150px/,'Ne pas écraser les colonnes sur petits écrans');
+
 assert.match(src,/id="loadReview"/);
 const code=src.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(code,'Le script applicatif est présent.');
