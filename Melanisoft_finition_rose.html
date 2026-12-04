@@ -1450,15 +1450,18 @@ function countImagesInFolder(rows, folder, exts){
   return rows.filter(r=>folderOfPath(r.path)===folder && (!exts || exts.includes(r.ext))).length;
 }
 function buildDiskLookup(allImageRows){
-  const byBase=new Map(), byFolder=new Map(), folderByLast=new Map(), byFascIdentity=new Map();
-  const ambiguousBases=new Set(),ambiguousFolders=new Set();
+  const byBase=new Map(),byImageType=new Map(),byFolder=new Map(),folderByLast=new Map(),byFascIdentity=new Map();
+  const ambiguousBases=new Set(),ambiguousImageTypes=new Set(),ambiguousFolders=new Set();
   for(const r of allImageRows){
     const folder=folderOfPath(r.path);
     const baseKey=normKey(baseNoExt(r.name));
     const pathKey=normKey(cleanRef(r.path));
     if(baseKey){
-      if(byBase.has(baseKey))ambiguousBases.add(baseKey);
-      else byBase.set(baseKey,r);
+      if(!byBase.has(baseKey))byBase.set(baseKey,r);
+      const kind=['.jpg','.jpeg'].includes(r.ext)?'jpeg':'tiff';
+      const typed=kind+'|'+baseKey;
+      if(byImageType.has(typed))ambiguousImageTypes.add(typed);
+      else byImageType.set(typed,r);
     }
     if(pathKey && !byBase.has(pathKey))byBase.set(pathKey,r);
     if(!byFolder.has(folder))byFolder.set(folder,{folder,jpeg:0,tiff:0,total:0});
@@ -1481,14 +1484,15 @@ function buildDiskLookup(allImageRows){
       if(['.tif','.tiff'].includes(r.ext))fasc.tiff++;
     }
   }
-  return {byBase,byFolder,folderByLast,byFascIdentity,ambiguousBases,ambiguousFolders};
+  return {byBase,byImageType,byFolder,folderByLast,byFascIdentity,ambiguousBases,ambiguousImageTypes,ambiguousFolders};
 }
 function diskCountsForRecoEntry(entry, allImageRows, lookup=null){
   if(!lookup)lookup=buildDiskLookup(allImageRows);
   const jpgKey=recoReferenceLookupKey(entry.firstJpeg);
   const tiffKey=recoReferenceLookupKey(entry.firstTiff);
-  const jpgRow=jpgKey&&!lookup.ambiguousBases.has(jpgKey)?lookup.byBase.get(jpgKey):null;
-  const tiffRow=tiffKey&&!lookup.ambiguousBases.has(tiffKey)?lookup.byBase.get(tiffKey):null;
+  const jpgTyped='jpeg|'+jpgKey,tiffTyped='tiff|'+tiffKey;
+  const jpgRow=jpgKey&&!lookup.ambiguousImageTypes.has(jpgTyped)?lookup.byImageType.get(jpgTyped):null;
+  const tiffRow=tiffKey&&!lookup.ambiguousImageTypes.has(tiffTyped)?lookup.byImageType.get(tiffTyped):null;
   const identity=recoEntryFasciculeIdentity(entry);
   const fasc=identity?lookup.byFascIdentity.get(identity):null;
   if(fasc){
@@ -1497,7 +1501,7 @@ function diskCountsForRecoEntry(entry, allImageRows, lookup=null){
       identity,
       firstJpegFound:!entry.firstJpeg||!!jpgRow,
       firstTiffFound:!entry.firstTiff||!!tiffRow,
-      ambiguousReference:!!((jpgKey&&lookup.ambiguousBases.has(jpgKey))||(tiffKey&&lookup.ambiguousBases.has(tiffKey))),
+      ambiguousReference:!!((jpgKey&&lookup.ambiguousImageTypes.has(jpgTyped))||(tiffKey&&lookup.ambiguousImageTypes.has(tiffTyped))),
       jpeg:fasc.jpeg,
       tiff:fasc.tiff,
       total:fasc.total
@@ -1516,7 +1520,7 @@ function diskCountsForRecoEntry(entry, allImageRows, lookup=null){
     identity,
     firstJpegFound: !entry.firstJpeg || !!jpgRow,
     firstTiffFound: !entry.firstTiff || !!tiffRow,
-    ambiguousReference:!!((jpgKey&&lookup.ambiguousBases.has(jpgKey))||(tiffKey&&lookup.ambiguousBases.has(tiffKey))),
+    ambiguousReference:!!((jpgKey&&lookup.ambiguousImageTypes.has(jpgTyped))||(tiffKey&&lookup.ambiguousImageTypes.has(tiffTyped))),
     jpeg: counts?counts.jpeg:null,
     tiff: counts?counts.tiff:null,
     total: counts?counts.total:null
