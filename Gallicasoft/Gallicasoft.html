@@ -242,7 +242,6 @@
       <div id="candidateMatches" class="empty">Correspondances disponibles après analyse.</div>
     </section>
 
-    <section id="manuel" style="display:none" aria-hidden="true"></section>
       <section id="exports">
         <h2>Exporter les résultats</h2>
         <p class="small">Tous les téléchargements sont regroupés ici, après examen des résultats.</p>
@@ -1858,6 +1857,7 @@
         '</tbody></table></div></details>').join('');
     populateAnomalyFilters();
     $('reviewFilter').disabled=false;
+    $('rowOriginFilter').disabled=false;
     renderAnomalies();
     renderCandidates();
     renderSample();
@@ -2403,7 +2403,7 @@
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,
     explainCoverage,explainUncontestedAbsences,dateRangeProblem,
     verifyComparableCollections,
-    REVIEW_STATES,anomalyIdentity,followupScope,makeFollowupData,restoreFollowup,groupAutomaticControls,
+    REVIEW_STATES,anomalyIdentity,sampleIdentity,unifiedReviewRows,followupScope,makeFollowupData,restoreFollowup,groupAutomaticControls,
      suggestOLLCode,buildOLLRepairRows,OLL_HEADERS,OLL_CODES
   };
 
@@ -2419,6 +2419,7 @@
   $('reviewFilter').innerHTML='<option value="">Tous les états de contrôle</option>'+
     REVIEW_STATES.map(status=>'<option value="'+escapeHtml(status)+'">'+escapeHtml(status)+'</option>').join('');
   $('reviewFilter').addEventListener('change',renderAnomalies);
+  $('rowOriginFilter').addEventListener('change',renderAnomalies);
   $('exportFollowup').addEventListener('click',()=>{
     if(!appState.result)return;
     const source=makeFollowupData(appState.result);
@@ -2450,7 +2451,24 @@
        const key=anomalyIdentity(item);
        if(event.target.value==='Non vérifié')appState.reviewStatuses.delete(key);
        else appState.reviewStatuses.set(key,event.target.value);
-       persistFollowup();updateReviewSummary();
+       for(const entry of appState.manualSample){
+         if(overlappingAnomaly(entry,appState.result)===item){
+           const sampleKey=sampleIdentity(entry);
+           if(event.target.value==='Non vérifié')appState.sampleReviews.delete(sampleKey);
+           else appState.sampleReviews.set(sampleKey,event.target.value);
+         }
+       }
+       syncSampleResults();persistFollowup();updateReviewSummary();
+       if($('reviewFilter').value)renderAnomalies();
+       return;
+     }
+     if(event.target.matches('.sample-review-status')){
+       const entry=appState.manualSample.find(a=>a.sampleNumber===Number(event.target.dataset.number));
+       if(!entry||!REVIEW_STATES.includes(event.target.value))return;
+       const key=sampleIdentity(entry);
+       if(event.target.value==='Non vérifié')appState.sampleReviews.delete(key);
+       else appState.sampleReviews.set(key,event.target.value);
+       syncSampleResults();persistFollowup();updateReviewSummary();
        if($('reviewFilter').value)renderAnomalies();
        return;
      }
@@ -2460,11 +2478,19 @@
      if(event.target.checked)appState.repairSelections.add(number);
      else appState.repairSelections.delete(number);
    });
+   $('anomalies').addEventListener('input',event=>{
+     if(!event.target.matches('.sample-review-comment'))return;
+     const item=appState.manualSample.find(row=>sampleIdentity(row)===event.target.dataset.sampleKey);
+     if(!item)return;
+     appState.sampleComments.set(sampleIdentity(item),event.target.value.slice(0,2000));
+     item.comment=event.target.value.slice(0,2000);
+     persistFollowup();
+   });
    $('regenerateSample').addEventListener('click',()=>{
     if(!appState.result)return;
     const size=Math.max(1,Math.min(100,Number($('sampleSize').value)||10));
     appState.manualSample=createManualSample(appState.result.integrated,size);
-    renderSample();
+    syncSampleResults();persistFollowup();renderSample();
   });
   $('exportReport').addEventListener('click',()=>{
     if(appState.result)downloadBlob(reportHtml(appState.result,appState.manualSample),'Gallicasoft_rapport_controle.html','text/html;charset=utf-8');
