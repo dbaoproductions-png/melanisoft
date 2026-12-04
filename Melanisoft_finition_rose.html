@@ -2464,6 +2464,10 @@ async function toggleMelReviewFullScreen(){
   syncMelReviewFullScreen();
 }
 function renderReviewTable(){
+  // Conserver les lignes ouvertes quand un statut déclenche un nouveau rendu.
+  $('reviewTable').querySelectorAll('details.review-simple-details').forEach(el=>{
+    if(el.open)MEL_REVIEW_EXPANDED.add(el.dataset.reviewKey);
+  });
   const rows=melReviewRows();
   const origin=$('reviewOrigin').value,status=$('reviewStatus').value;
   const search=($('reviewSearch').value||'').toLowerCase().trim();
@@ -3061,7 +3065,7 @@ $('reviewCollapseAll').addEventListener('click',()=>{
 });
 $('reviewTable').addEventListener('toggle',event=>{
   const el=event.target;
-  if(!el.matches||!el.matches('details.review-simple-details'))return;
+  if(!el.isConnected||!el.matches||!el.matches('details.review-simple-details'))return;
   if(el.open)MEL_REVIEW_EXPANDED.add(el.dataset.reviewKey);
   else MEL_REVIEW_EXPANDED.delete(el.dataset.reviewKey);
 },true);
