@@ -182,7 +182,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — export consolidé alertes et ISO</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — catégories de contrôles explicites</div>
       </div>
     </div>
     <div class="mel-global-actions">
@@ -303,7 +303,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-complete-iso-export-12';
+const MEL_BUILD='2026-12-07-control-categories-13';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -2716,6 +2716,10 @@ async function toggleMelReviewFullScreen(){
   melReviewWideFallback=true;document.body.classList.add('mel-wide-screen');
   syncMelReviewFullScreen();
 }
+function melReviewCategories(group){
+  const names=[...new Set((group.items||[]).map(item=>controlChapter(item.control)))];
+  return names.length?names.join(' ; '):'6. Autres contrôles';
+}
 function melReviewDetailsHtml(group){
   const items=group.items||[];
   const counts=items.map(item=>{
@@ -2793,10 +2797,10 @@ function renderReviewTable(){
       '<thead><tr><th>Type de vérification</th><th>Fichier / fascicule</th><th>Point à examiner</th><th>Vérification et réfection</th></tr></thead><tbody>'+
       visible.slice(0,5000).map((row,index,shown)=>{
         const isSample=row.kind==='sample',data=isSample?row.sample:row.group;
-        const key=row.key,mainTitle=isSample?'Contrôle visuel ISO':'Signalement'+(row.samples.length?' + vue ISO':'');
+        const key=row.key,mainTitle=isSample?'5. Échantillonnage ISO et restitution':melReviewCategories(data);
         const detail=isSample
           ?sampleBox(data,key,false)
-          :'<div class="review-content"><strong>Signalements rassemblés</strong>'+melReviewDetailsHtml(data)+
+          :'<div class="review-content"><strong>Constats automatiques regroupés</strong>'+melReviewDetailsHtml(data)+
             '<p class="small">Ligne(s) de récolement : '+esc(data.line||'—')+
             ' · '+data.count+' signalement(s) automatiques regroupés</p>'+
             '<label class="small">Contrôle métier</label>'+
@@ -2834,7 +2838,7 @@ function renderReviewTable(){
           '</td><td>'+sampleBox(s,row.key)+'</td></tr>';
       }
       const g=row.group;
-      return '<tr><td class="review-origin">Signalement'+(row.samples.length?' + vue ISO':'')+'</td>'+
+      return '<tr><td class="review-origin">'+esc(melReviewCategories(g))+'</td>'+
         '<td class="review-file">'+esc(g.path)+'<div class="small">Récolement : '+esc(g.line||'—')+
         ' · '+g.count+' constat(s)</div></td><td><strong>'+esc(g.nature)+'</strong>'+
         '<div class="small">'+melReviewDetailsHtml(g)+'</div></td><td>'+
