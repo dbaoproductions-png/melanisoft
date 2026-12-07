@@ -182,7 +182,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — libellés métier et niveaux de preuve clarifiés</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — rapport et export harmonisés</div>
       </div>
     </div>
     <div class="mel-global-actions">
@@ -303,7 +303,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-editorial-overhaul-16b';
+const MEL_BUILD='2026-12-07-editorial-overhaul-16c';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -2295,17 +2295,25 @@ function anomalySentence(a){
   return msg;
 }
 function topAnomalies(limit=8){
+  // On compte les éléments concernés par cause métier, non les répétitions
+  // techniques produites sur différentes images d'un même fascicule.
   const groups=new Map();
   consolidatedAnomalies().forEach(a=>{
-    String(a.nature||'point d’attention métier').split(/\s*;\s*/).filter(Boolean).forEach(nature=>{
-      const cur=groups.get(nature)||{control:nature,count:0,types:new Set(),examples:[]};
-      cur.count+=a.count||1;
+    const countedForGroup=new Set();
+    melConsolidatedFindingBlocks(a).forEach(block=>{
+      const nature=block.category||'Point à examiner';
+      const cur=groups.get(nature)||{control:nature,count:0,occurrences:0,types:new Set(),examples:[]};
+      if(!countedForGroup.has(nature)){cur.count++;countedForGroup.add(nature);}
+      cur.occurrences+=block.occurrences||1;
       String(a.types||a.type||'').split(/\s*,\s*/).filter(Boolean).forEach(t=>cur.types.add(t));
-      if(cur.examples.length<2)cur.examples.push(a.details);
+      const sample=(block.title?block.title+'. ':'')+block.description;
+      if(cur.examples.length<2&&!cur.examples.includes(sample))cur.examples.push(sample);
       groups.set(nature,cur);
     });
   });
-  return [...groups.values()].sort((a,b)=>b.count-a.count).slice(0,limit).map(g=>({control:g.control,count:g.count,types:[...g.types].join(', '),examples:g.examples}));
+  return [...groups.values()].sort((a,b)=>b.count-a.count).slice(0,limit)
+    .map(g=>({control:g.control,count:g.count,occurrences:g.occurrences,
+      types:[...g.types].join(', '),examples:g.examples}));
 }
 function buildRecommendations(stats){
   const rec=[];
@@ -2338,13 +2346,13 @@ function buildReportMetierHtml(rows){
       <div class="report-kpi"><span>Détections automatiques (avant regroupement)</span><b>${stats.nonInfo.length}</b></div>
     </div>
     <div class="report-section"><h3>Résultat du contrôle</h3><table><tr><th>Élément</th><th>Résultat</th></tr>
-      <tr><td>Contrôles conformes</td><td>${stats.ok}</td></tr>
-      <tr><td>Contrôles en alerte</td><td>${stats.al}</td></tr>
-      <tr><td>Contrôles en erreur</td><td>${stats.er}</td></tr>
+      <tr><td>Contrôles sans alerte détectée</td><td>${stats.ok}</td></tr>
+      <tr><td>Contrôles avec point à examiner</td><td>${stats.al}</td></tr>
+      <tr><td>Contrôles avec erreur détectée</td><td>${stats.er}</td></tr>
       <tr><td>Récolement utilisé</td><td>${validatedReco?esc(validatedReco):'Non validé'}</td></tr>
       <tr><td>Plan d’échantillonnage</td><td>${esc(formatIsoPlan(iso))}</td></tr>
     </table></div>
-    <div class="report-section"><h3>Observations principales</h3>${tops.length?'<table><tr><th>Nature métier</th><th>Nombre</th><th>Constat</th></tr>'+tops.map(t=>`<tr><td>${esc(t.control)}</td><td>${t.count}</td><td>${t.examples.map(x=>esc(anomalySentence({msg:x}))).join('<br>')}</td></tr>`).join('')+'</table>':'<p>Aucune observation automatique à signaler.</p>'}</div>
+    <div class="report-section"><h3>Principaux points à examiner</h3>${tops.length?'<table><tr><th>Nature du point</th><th>Éléments concernés</th><th>Explication</th></tr>'+tops.map(t=>`<tr><td>${esc(t.control)}</td><td>${t.count}</td><td>${t.examples.map(x=>esc(x)).join('<br>')}</td></tr>`).join('')+'</table>':'<p>Aucun point à examiner détecté par les contrôles exécutés.</p>'}</div>
     <div class="report-section"><h3>Qualité des images</h3><table><tr><th>Contrôle</th><th>Résultat</th><th>Points signalés</th></tr>${qualityRows.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(melAutomaticStatusLabel(c.status))}</td><td>${countDisplay(c)}</td></tr>`).join('')}</table></div>
     ${buildRecoObservationsHtml()}
     <div class="report-section"><h3>Suites à donner</h3><div class="recommendations">${recos.map(r=>`<div class="recommendation"><strong>${esc(r.title)}</strong><span>${esc(r.text)}</span></div>`).join('')}</div></div>
@@ -2832,12 +2840,13 @@ function melReviewDetailsHtml(group){
       block.paths.map(path=>'<p class="small review-file">'+esc(path)+'</p>').join('')+'</div></details>':'')+
     '</div>').join('')+'</div>';
 }
-function melReviewDetailsPlain(group){
+function melReviewDetailsPlain(group,options={}){
   return melConsolidatedFindingBlocks(group).map(block=>
     (block.title?block.title+' — ':'')+block.description+
     (block.action?'\nAction proposée : '+block.action:'')+
-    (block.lines.length?'\nLigne(s) du récolement : '+block.lines.join(', '):'')+
-    (block.paths.length?'\nRéférence(s) : '+block.paths.join(' ; '):'')
+    (options.withLocations===false?'':
+      (block.lines.length?'\nLigne(s) du récolement : '+block.lines.join(', '):'')+
+      (block.paths.length?'\nRéférence(s) : '+block.paths.join(' ; '):''))
   ).join('\n\n');
 }
 
@@ -3214,15 +3223,15 @@ function buildAleaExcel(){
 }
 
 function buildAttentionExcel(sourceRows){
-  const headers=['N°','Fichier ou fascicule concerné','Nature du problème','Niveau','Ligne(s) du récolement','Constat consolidé','Occurrences regroupées','Observation prestataire'];
+  const headers=['N°','Élément concerné','Point à examiner','Résultat automatique','Ligne(s) du récolement','Constat et action proposée','Détections techniques regroupées','Observation du prestataire'];
   const anomaliesRows=(sourceRows===undefined?consolidatedAnomalies():sourceRows)||[];
   const rows=anomaliesRows.map((a,i)=>[
     i+1,
-    a.path||'',
+    melReferenceIsPlaceholder(a.path)?(a.line?'Ligne '+a.line+' du récolement':a.path):a.path||'',
     a.nature||'',
-    a.types||a.type||'',
+    a.type==='ERREUR'?'Erreur détectée':'Point à vérifier',
     a.line||'',
-    melReviewDetailsPlain(a),
+    melReviewDetailsPlain(a,{withLocations:false}),
     Number.isFinite(Number(a.count))?Number(a.count):'',
     a.observation!==undefined?a.observation:recoObservationForLine(a.line)
   ]);
@@ -3233,17 +3242,17 @@ function buildAttentionExcel(sourceRows){
     i+1,
     sample.path||sample.name||'',
     'Contrôle visuel ISO — '+(sample.isoTitle||titleLabelForRow(sample)),
-    'À contrôler',
+    'Vérification humaine à réaliser',
     '',
-    'Vue tirée au sort selon ISO 2859-1 · '+(sample.isoSourceKind||'TIFF prioritaire, JPEG si absent')+
-      ' · Lettre '+(sample.isoCode||'—')+
-      ' · Ac '+(sample.isoAccept??'—')+' / Re '+(sample.isoReject??'—')+
-      '. Vérifier cadrage, marges, lisibilité, orientation, couleur et conformité au document original.',
+    'Vue sélectionnée selon le plan ISO 2859-1 (format '+(sample.isoSourceKind||'TIFF prioritaire, JPEG si absent')+
+      ', lettre-code '+(sample.isoCode||'—')+
+      ', seuils : Ac '+(sample.isoAccept??'—')+' / Re '+(sample.isoReject??'—')+
+      '). Examiner les huit points : '+MEL_VISUAL_CHECKS.join(' ; ')+'.',
     '',
     ''
   ]);
   // Le séparateur est une ligne Excel autonome et reste visible à l'impression.
-  const sectionRow=['ÉCHANTILLON ISO — CONTRÔLE VISUEL · '+isoRows.length+' vues','','','','','Fin des alertes automatiques · Début des vues du tirage ISO','',''];
+  const sectionRow=['ÉCHANTILLON ISO — '+isoRows.length+' VUES À EXAMINER','','','','','Fin des points repérés automatiquement. Les lignes suivantes concernent les vérifications visuelles.','',''];
   const combinedRows=[...rows,...(isoRows.length?[sectionRow,...isoRows]:[])];
   const widths=[8,38,30,12,18,80,16,52];
   const rowHeight=row=>{
@@ -3344,15 +3353,15 @@ function buildReportTxt(){
   push('Périodicité des fascicules : '+(lastRecurrenceSummary ? lastRecurrenceSummary.label : 'contrôle automatique non lancé'));
   blank();
 
-  push('4. POINTS D’ATTENTION PRIORITAIRES');
+  push('4. PRINCIPAUX POINTS À EXAMINER');
   if(!priorities.length){
     push('Aucun point d’attention prioritaire détecté automatiquement.');
   } else {
     priorities.forEach((p,i)=>{
       push((i+1)+'. '+p.control);
-      push('Type : '+p.types);
-      push('Nombre d’occurrences : '+p.count);
-      if(p.examples.length)push('Exemple : '+p.examples[0]);
+      push('Éléments concernés : '+p.count);
+      push('Détections techniques associées : '+p.occurrences);
+      if(p.examples.length)push('Explication : '+p.examples[0]);
       blank();
     });
   }
@@ -3374,29 +3383,29 @@ function buildReportTxt(){
       blank();
       push('--- '+currentChapter+' ---');
     }
-    push(displayControlNumber(c.id)+'. '+c.name+' — '+c.status+' — Nb : '+countDisplay(c));
+    push(displayControlNumber(c.id)+'. '+c.name+' — '+melAutomaticStatusLabel(c.status)+' — Valeur : '+countDisplay(c));
   });
   blank();
 
-  push('7. POINTS D’ATTENTION DÉTAILLÉS');
+  push('7. DÉTAIL DES POINTS À EXAMINER');
   const rows=consolidatedAnomalies();
   if(!rows.length){
     push('Aucun point d’attention détaillé.');
   } else {
     rows.forEach((a,i)=>{
-      push('Point d’attention '+(i+1));
-      push('Niveau : '+(a.types||a.type));
-      push('Nature métier : '+a.nature);
+      push('Point à examiner '+(i+1));
+      push('Résultat automatique : '+(a.type==='ERREUR'?'Erreur détectée':'À vérifier'));
+      push('Nature : '+a.nature);
       if(a.line)push('Ligne(s) du récolement : '+a.line);
-      if(a.path)push('Fichier ou fascicule concerné : '+a.path);
-      push('Constat consolidé : '+(a.details || ''));
-      push('Occurrences regroupées : '+a.count);
+      if(a.path)push('Élément concerné : '+(melReferenceIsPlaceholder(a.path)?(a.line?'Ligne '+a.line+' du récolement':a.path):a.path));
+      push('Constat et action proposée : '+melReviewDetailsPlain(a,{withLocations:false}));
+      push('Détections techniques regroupées : '+a.count);
       blank();
     });
   }
 
   push('8. NOTE');
-  push('La section Échantillon visuel n’est volontairement pas reproduite dans ce rapport TXT. Elle est exportée dans le fichier ALÉA Excel.');
+  push('Les vues du tirage ISO sont détaillées dans les exports Excel (tableau consolidé et fichier ALÉA), ainsi que dans le bilan des vérifications humaines en fin de ce rapport.');
   return lines.join('\n').replace(/\n{3,}/g,'\n\n').trim()+'\n';
 }
 
