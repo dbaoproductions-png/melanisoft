@@ -190,12 +190,19 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       </section>
       <section id="parametres" class="card">
         <h2>Paramètres de livraison</h2>
-        <p class="small">Indique les noms réels des dossiers de consultation et de conservation, puis sélectionne le dossier complet de livraison.</p>
+        <p class="small">Choisissez le périodique à contrôler. Pour éviter de charger deux grandes collections, sélectionnez directement son sous-dossier (La Démocratie ou Le Télégramme).</p>
         <div class="grid-2">
           <label class="field"><span>Dossier de consultation</span><input id="consultName" type="text" value="JPEG"></label>
           <label class="field"><span>Dossier de conservation</span><input id="conservName" type="text" value="TIFF"></label>
         </div>
-        <div class="field" style="margin-top:14px"><span>Dossier parent contenant les livraisons (ex. BEP_TOULOUSE)</span><input id="folder" type="file" webkitdirectory multiple></div>
+        <div class="field" style="margin-top:14px;border:2px solid #64162d">
+ <span>1 — Choisir le périodique à contrôler (mode rapide)</span>
+ <input id="melSingleTitleFolder" type="file" webkitdirectory multiple>
+ <p class="small">Sélectionnez BEP_TOULOUSE_DEMOCRATIE ou BEP_TOULOUSE_LE_TELEGRAMME, pas BEP_TOULOUSE. Seul ce titre sera chargé.</p>
+ </div>
+ <details style="margin-top:10px"><summary class="small" style="cursor:pointer;font-weight:700">Autre méthode : sélectionner le dossier parent complet (plus lent)</summary>
+ <div class="field" style="margin-top:10px"><span>Dossier parent BEP_TOULOUSE</span><input id="folder" type="file" webkitdirectory multiple></div>
+ </details>
         <p id="melFolderFeedback" class="notice" role="status" aria-live="polite" style="margin-top:10px">Initialisation de Mélanisoft…</p>
         <div class="actions" style="margin:8px 0 0">
           <button type="button" id="melProcessFolder">Afficher les livraisons du dossier sélectionné</button>
@@ -290,7 +297,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-folder-feedback-7';
+const MEL_BUILD='2026-12-07-title-first-8';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -790,6 +797,21 @@ function melRefreshRecoForTitle(){
   }
   if(!files.length)status.textContent='Aucun fichier image repéré pour le titre sélectionné.';
 }
+$('melSingleTitleFolder').addEventListener('change',()=>{
+  try{
+    const input=[...$('melSingleTitleFolder').files];
+    if(!input.length)return;
+    const root=(input[0].webkitRelativePath||'').split('/')[0]||'Périodique';
+    melSelectedTitle=root;allDeliveryFiles=input;
+    externalRecoFile=null;recoFolderSelection='';
+    melRefreshRecoForTitle();
+    $('melTitleBox').style.display='block';
+    const sel=$('melTitleSelect');sel.replaceChildren();
+    const opt=document.createElement('option');opt.value=root;opt.textContent=root;sel.appendChild(opt);sel.value=root;
+    melFolderStatus('Périodique sélectionné : '+root+' — '+input.length+
+      ' fichiers chargés. L’autre collection reste exclue. Choisissez son récolement Excel ci-dessous, puis lancez le contrôle.');
+  }catch(error){melShowDiagnostic(error,'Sélection du périodique');}
+});
 $('folder').addEventListener('change',populateReco);
 $('folder').addEventListener('input',()=>{
   if($('folder').files&&$('folder').files.length)populateReco();
