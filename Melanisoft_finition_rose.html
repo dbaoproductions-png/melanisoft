@@ -2720,11 +2720,9 @@ async function toggleMelReviewFullScreen(){
 }
 function melReviewDetailsHtml(group){
   const items=group.items||[];
-  const viewRe=/récolement initial\s*(\d+)\s*(?:≠|[^\d]{0,30}prestataire\s*)(?:\s*(?:saisie prestataire|prestataire)\s*)?(\d+)/i;
   const counts=items.map(item=>{
     const msg=String(item.msg||'');
-    let m=msg.match(/récolement initial\s*(\d+)\s*≠\s*(?:saisie\s*)?prestataire\s*(\d+)/i);
-    if(!m)m=msg.match(/récolement initial\s*(\d+)\s*≠\s*(?:saisie\s*)?prestataire\s*(\d+)/i);
+    const m=msg.match(/récolement initial\s*(\d+)\s*≠\s*(?:saisie\s*)?prestataire\s*(\d+)/i);
     return m?{item,initial:Number(m[1]),provider:Number(m[2])}:null;
   }).filter(Boolean);
   const repeated=counts.length>0&&counts.every(x=>x.initial===counts[0].initial&&x.provider===counts[0].provider);
@@ -2802,7 +2800,7 @@ function renderReviewTable(){
           ?sampleBox(data,key,false)
           :'<div class="review-content"><strong>Signalements rassemblés</strong>'+melReviewDetailsHtml(data)+
             '<p class="small">Ligne(s) de récolement : '+esc(data.line||'—')+
-            ' · '+data.count+' constat(s)</p>'+
+            ' · '+data.count+' signalement(s) automatiques regroupés</p>'+
             '<label class="small">Contrôle métier</label>'+
             melReviewSelect(key,melReviewStatus(key))+
             melRefectionForm(key)+
