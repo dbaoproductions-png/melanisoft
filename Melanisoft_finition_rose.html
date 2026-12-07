@@ -303,7 +303,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-editorial-overhaul-16h';
+const MEL_BUILD='2026-12-07-editorial-overhaul-16i';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -567,6 +567,16 @@ function melReadableLongDate(value){
 function melCarefulNature(a){
   const msg=String(a&&a.msg||''),ref=String(a&&a.path||'');
   if(/Récolement incomplet/i.test(msg))return 'Information manquante dans le récolement';
+  if(/ICC.*(?:absent|non détecté)/i.test(msg))return 'Profil colorimétrique ICC non détecté';
+  if(/ICC.*non RGB|profil.*non RGB/i.test(msg))return 'Espace colorimétrique à vérifier';
+  if(/EXIF.*(?:absentes?|non détecté)/i.test(msg))return 'Métadonnées EXIF non détectées';
+  if(/IPTC.*(?:absentes?|non détecté)/i.test(msg))return 'Métadonnées IPTC non détectées';
+  if(/DPI/i.test(msg))return 'Résolution de l’image à vérifier';
+  if(/dimensions.*(?:non lues|non détectées)/i.test(msg))return 'Dimensions de l’image non vérifiables';
+  if(/histogramme|très sombre|très claire|surexpos|sous-expos/i.test(msg))
+    return 'Rendu de l’image à examiner';
+  if(/taille nulle|0 octet/i.test(msg))return 'Fichier vide';
+  if(/fichier très petit|taille inhabituelle/i.test(msg))return 'Taille du fichier à examiner';
   if(/IPTC Source non vérifiable|Conformité.*IPTC.*non vérifiable|colonne.*conservation.*vide/i.test(msg))
     return 'Métadonnées IPTC : conformité non vérifiable';
   if(/date.*invalide|Date impossible/i.test(msg)&&/^(?:Ligne(?: de récolement)?\s*\d+|prestataire)$/i.test(ref))
@@ -2284,8 +2294,8 @@ function groupedControlsHtml(){
   return [...groups].sort(([a],[b])=>a.localeCompare(b,'fr')).map(([chapter,items])=>
     '<details class="review-panel"><summary>'+esc(chapter)+' — '+items.length+
     ' contrôles · '+items.filter(c=>c.status==='ALERTE'||c.status==='ERREUR').length+
-    ' contrôle'+(items.filter(c=>c.status==='ALERTE'||c.status==='ERREUR').length>1?'s':'')+
-    ' avec point'+(items.filter(c=>c.status==='ALERTE'||c.status==='ERREUR').length>1?'s':'')+' à examiner</summary><div class="review-content"><table><thead><tr><th>N°</th><th>Contrôle</th><th>Résultat automatique</th><th>Valeur / nombre</th></tr></thead><tbody>'+
+    ' contrôle'+(items.filter(c=>c.status==='ALERTE'||c.status==='ERREUR').length===1?'':'s')+
+    ' nécessitant une vérification</summary><div class="review-content"><table><thead><tr><th>N°</th><th>Contrôle</th><th>Résultat automatique</th><th>Valeur / nombre</th></tr></thead><tbody>'+
     items.map(c=>'<tr><td>'+displayControlNumber(c.id)+'</td><td>'+esc(c.name)+'</td><td class="'+
       (c.status==='OK'?'ok':c.status==='ERREUR'?'err':c.status==='NON APPLICABLE'?'small':'warn')+
       '">'+esc(melAutomaticStatusLabel(c.status))+'</td><td>'+countDisplay(c)+'</td></tr>').join('')+
