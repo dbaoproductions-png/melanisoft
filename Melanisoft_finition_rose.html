@@ -196,7 +196,10 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
           <label class="field"><span>Dossier de conservation</span><input id="conservName" type="text" value="TIFF"></label>
         </div>
         <div class="field" style="margin-top:14px"><span>Dossier parent contenant les livraisons (ex. BEP_TOULOUSE)</span><input id="folder" type="file" webkitdirectory multiple></div>
-        <p id="melFolderFeedback" class="notice" role="status" aria-live="polite" style="margin-top:10px">Aucun dossier sélectionné. Choisissez le dossier parent BEP_TOULOUSE.</p>
+        <p id="melFolderFeedback" class="notice" role="status" aria-live="polite" style="margin-top:10px">Initialisation de Mélanisoft…</p>
+        <div class="actions" style="margin:8px 0 0">
+          <button type="button" id="melProcessFolder">Afficher les livraisons du dossier sélectionné</button>
+        </div>
         <div class="field" id="melTitleBox" style="display:none;margin-top:12px">
           <span>Livraison à contrôler</span>
           <select id="melTitleSelect" style="width:100%;max-width:100%" aria-label="Choisir le titre à contrôler"></select>
@@ -287,7 +290,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-folder-feedback-6';
+const MEL_BUILD='2026-12-07-folder-feedback-7';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -788,7 +791,17 @@ function melRefreshRecoForTitle(){
   if(!files.length)status.textContent='Aucun fichier image repéré pour le titre sélectionné.';
 }
 $('folder').addEventListener('change',populateReco);
-$('folder').addEventListener('click',()=>melFolderStatus('Sélection du dossier en cours. Choisissez BEP_TOULOUSE dans la fenêtre du navigateur.'));
+$('folder').addEventListener('input',()=>{
+  if($('folder').files&&$('folder').files.length)populateReco();
+});
+$('folder').addEventListener('click',()=>melFolderStatus(
+  'Sélection en cours. Choisissez BEP_TOULOUSE puis confirmez, si le navigateur le demande, l’accès aux fichiers.'));
+$('melProcessFolder').addEventListener('click',()=>{
+  const count=$('folder').files?.length||0;
+  if(count)populateReco();
+  else melFolderStatus('Aucun fichier transmis par le navigateur : sélectionnez BEP_TOULOUSE ci-dessus, puis confirmez l’accès aux fichiers.',true);
+});
+melFolderStatus('Interface prête — sélectionnez BEP_TOULOUSE, puis vérifiez que les deux livraisons apparaissent ci-dessous.');
 $('melTitleSelect').addEventListener('change',event=>{
   melSelectedTitle=event.target.value;externalRecoFile=null;recoFolderSelection='';
   melRefreshRecoForTitle();
