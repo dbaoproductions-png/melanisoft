@@ -303,7 +303,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-editorial-overhaul-16e';
+const MEL_BUILD='2026-12-07-editorial-overhaul-16f';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -499,6 +499,13 @@ function melReadableDate(value){
   const v=String(value||'');
   return /^\d{8}$/.test(v)?v.slice(6,8)+'/'+v.slice(4,6)+'/'+v.slice(0,4):v;
 }
+function melReadableLongDate(value){
+  const v=String(value||'');
+  if(!/^\d{8}$/.test(v))return v;
+  const months=['janvier','février','mars','avril','mai','juin','juillet','août',
+    'septembre','octobre','novembre','décembre'];
+  return Number(v.slice(6,8))+' '+(months[Number(v.slice(4,6))-1]||v.slice(4,6))+' '+v.slice(0,4);
+}
 function melCarefulNature(a){
   const msg=String(a&&a.msg||''),ref=String(a&&a.path||'');
   if(/Récolement incomplet/i.test(msg))return 'Information manquante dans le récolement';
@@ -556,7 +563,7 @@ function consolidatedAnomalies(){
       line:[...g.lineSet].sort((a,b)=>Number(a)-Number(b)||a.localeCompare(b)).join(', '),
       path:g.path,
       nature:melGroupNature(g),
-      details:details.join(' | '),
+      details:melReviewDetailsPlain(g,{withLocations:false}),
       count:g.count,
       controls:[...g.controls].join(' ; '),
       items:g.items
@@ -2219,7 +2226,8 @@ function groupedControlsHtml(){
   return [...groups].sort(([a],[b])=>a.localeCompare(b,'fr')).map(([chapter,items])=>
     '<details class="review-panel"><summary>'+esc(chapter)+' — '+items.length+
     ' contrôles · '+items.filter(c=>c.status==='ALERTE'||c.status==='ERREUR').length+
-    ' avec point(s) à examiner</summary><div class="review-content"><table><thead><tr><th>N°</th><th>Contrôle</th><th>Résultat automatique</th><th>Valeur / nombre</th></tr></thead><tbody>'+
+    ' contrôle'+(items.filter(c=>c.status==='ALERTE'||c.status==='ERREUR').length>1?'s':'')+
+    ' avec point'+(items.filter(c=>c.status==='ALERTE'||c.status==='ERREUR').length>1?'s':'')+' à examiner</summary><div class="review-content"><table><thead><tr><th>N°</th><th>Contrôle</th><th>Résultat automatique</th><th>Valeur / nombre</th></tr></thead><tbody>'+
     items.map(c=>'<tr><td>'+displayControlNumber(c.id)+'</td><td>'+esc(c.name)+'</td><td class="'+
       (c.status==='OK'?'ok':c.status==='ERREUR'?'err':c.status==='NON APPLICABLE'?'small':'warn')+
       '">'+esc(melAutomaticStatusLabel(c.status))+'</td><td>'+countDisplay(c)+'</td></tr>').join('')+
@@ -2274,7 +2282,7 @@ function anomalySentence(a){
     if(melReferenceIsPlaceholder(ref))
       return 'Ligne '+(a.line||'à identifier')+' du récolement : Mélanisoft n’a pas reconnu de date de fascicule valide. Vérifier les cellules de date et les références numériques ; cette ligne peut être un en-tête, une ligne récapitulative ou une saisie à corriger.';
     const token=[...ref.matchAll(/(?:^|\D)(\d{8})(?!\d)/g)].map(x=>x[1]).find(x=>!validDate(x));
-    return token?'La référence comporte la date '+melReadableDate(token)+', qui n’est pas une date calendaire valide. Vérifier la date réelle du fascicule et corriger la référence si nécessaire.':
+    return token?'La référence comporte la date '+melReadableLongDate(token)+', qui n’est pas une date calendaire valide. Vérifier la date réelle du fascicule et corriger la référence si nécessaire.':
       'La date extraite de la référence du fichier ou du fascicule est invalide. Vérifier la date réelle du document et la règle de nommage attendue.';
   }
   if(/Plage dynamique non vérifiable.*aucun fichier/i.test(msg))return 'Analyse de l’histogramme non réalisée : aucune image de l’échantillon n’a pu être décodée par le navigateur. Cela ne démontre pas un défaut des images. Vérifier la compatibilité des fichiers et reprendre ce contrôle si nécessaire.';
@@ -2832,8 +2840,8 @@ function melConsolidatedFindingBlocks(group){
     result.push({
       category:'Date du fascicule : discordance entre les sources',
       title:'Discordance de date entre le récolement de l’établissement et les données du prestataire',
-      description:'Le fascicule est daté du '+melReadableDate(dateCase.initial)+' dans le récolement de l’établissement, mais du '+
-        melReadableDate(dateCase.provider)+' dans les données du prestataire.',
+      description:'Le fascicule est daté du '+melReadableLongDate(dateCase.initial)+' dans le récolement de l’établissement, mais du '+
+        melReadableLongDate(dateCase.provider)+' dans les données du prestataire.',
       action:'Vérifier la date réelle du fascicule, puis corriger la source concernée.',
       lines:[...new Set(same.map(x=>String(x.line||'').trim()).filter(Boolean))],
       paths:[...new Set(same.map(x=>x.path).filter(x=>x&&!melReferenceIsPlaceholder(x)))],
@@ -2854,7 +2862,7 @@ function melConsolidatedFindingBlocks(group){
         (melReferenceIsPlaceholder(group.path)?' Vérifier d’abord si cette ligne correspond à un fascicule ou à un total récapitulatif.':''),
       action:'Comparer ces deux valeurs au nombre de vues effectivement livrées et vérifier l’origine de la différence.',
       lines:[...new Set(counts.map(x=>String(x.item.line||'').trim()).filter(Boolean))],
-      paths:[...new Set(counts.map(x=>x.item.path).filter(Boolean))],
+      paths:[...new Set(counts.map(x=>x.item.path).filter(x=>x&&!melReferenceIsPlaceholder(x)))],
       occurrences:counts.length
     });
   }
@@ -2950,7 +2958,8 @@ function renderReviewTable(){
           '<tr class="review-sample-break"><td colspan="4">ÉCHANTILLON ISO — CONTRÔLE VISUEL'+
           '<div class="small">Fin des signalements automatiques · Début des vues sélectionnées pour vérification humaine</div></td></tr>':'')+
           '<tr><td class="review-origin">'+esc(mainTitle)+'</td>'+
-          '<td class="review-file">'+esc(data.path||'')+'</td>'+
+          '<td class="review-file">'+esc((melReferenceIsPlaceholder(data.path)&&data.line)?
+              'Ligne '+data.line+' du récolement':data.path||'')+'</td>'+
           '<td><strong>'+esc(title)+'</strong><div class="review-mini">'+
             (isSample?'Vérifier les huit points du contrôle visuel':melConsolidatedFindingBlocks(data).length+
               ' point'+(melConsolidatedFindingBlocks(data).length>1?'s':'')+' distinct'+
@@ -2977,7 +2986,7 @@ function renderReviewTable(){
       const g=row.group;
       return '<tr><td class="review-origin">'+esc(melReviewCategories(g))+'</td>'+
         '<td class="review-file">'+esc(melReferenceIsPlaceholder(g.path)&&g.line?'Ligne '+g.line+' du récolement':g.path)+
-        (g.line?'<div class="small">Ligne du récolement : '+esc(g.line)+'</div>':'')+
+        (g.line&&!melReferenceIsPlaceholder(g.path)?'<div class="small">Ligne du récolement : '+esc(g.line)+'</div>':'')+
         '</td><td><strong>'+esc(g.nature)+'</strong>'+
         '<div class="small">'+melReviewDetailsHtml(g)+'</div></td><td>'+
         melReviewSelect(row.key,melReviewStatus(row.key))+
