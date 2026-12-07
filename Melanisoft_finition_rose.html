@@ -518,7 +518,7 @@ function melCarefulNature(a){
   if(/périodicité.*atypique/i.test(msg))return 'Périodicité des fascicules à confirmer';
   if(/nombre de vues atypique|valeur la plus fréquente du lot/i.test(msg)||Number(a&&a.control)===35)
     return 'Nombre de vues atypique à vérifier';
-  if(/récolement initial\s*\d+\s*≠/i.test(msg))
+  if(/récolement initial\s*\d+\s*(?:vues?)?\s*≠/i.test(msg))
     return 'Écart sur le nombre de vues déclaré';
   return anomalyBusinessLabel(a);
 }
@@ -2849,7 +2849,7 @@ function melConsolidatedFindingBlocks(group){
     });
   }
   const counts=items.filter(item=>!used.has(item)).map(item=>{
-    const m=String(item.msg||'').match(/récolement initial\s*(\d+)\s*≠\s*(?:saisie\s*)?prestataire\s*(\d+)/i);
+    const m=String(item.msg||'').match(/récolement initial\s*(\d+)\s*(?:vues?)?\s*≠\s*(?:saisie\s*)?prestataire\s*(\d+)/i);
     return m?{item,initial:Number(m[1]),provider:Number(m[2])}:null;
   }).filter(Boolean);
   if(counts.length&&counts.every(x=>x.initial===counts[0].initial&&x.provider===counts[0].provider)){
