@@ -182,7 +182,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — libellés métier revus contrôle par contrôle</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — libellés métier et exports relus</div>
       </div>
     </div>
     <div class="mel-global-actions">
@@ -303,7 +303,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-editorial-overhaul-16g';
+const MEL_BUILD='2026-12-07-editorial-overhaul-16h';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -2409,7 +2409,7 @@ function buildRecommendations(stats){
   if(!validatedReco)rec.push({title:'Valider le récolement',text:'Sélectionner puis valider le fichier de récolement afin de consolider les comparaisons avec la livraison.'});
   if(stats.errorCount>0)rec.push({title:'Corriger les erreurs',text:'Traiter les erreurs avant toute validation de la livraison.'});
   if(stats.alertCount>0)rec.push({title:'Qualifier les points repérés',text:'Pour chaque point, distinguer un défaut confirmé, une information manquante et une vérification non concluante. Ne demander une réfection que si elle est justifiée.'});
-  if(lastIsoPlan)rec.push({title:'Réaliser le contrôle visuel',text:`Contrôler ${lastIsoPlan.sampleSize} vue(s) dans le fichier ALÉA. ${Array.isArray(lastIsoPlan.plans)?'Les seuils d’acceptation et de rejet sont indiqués et doivent être appliqués séparément pour chaque titre.':'Selon le plan ISO 2859-1 : '+isoDecisionText(lastIsoPlan)+'.'}`});
+  if(lastIsoPlan)rec.push({title:'Réaliser le contrôle visuel',text:`Examiner les ${lastIsoPlan.sampleSize} vues sélectionnées dans le fichier ALÉA. ${Array.isArray(lastIsoPlan.plans)?'Les seuils d’acceptation et de rejet sont indiqués et doivent être appliqués séparément pour chaque titre.':'Selon le plan ISO 2859-1 : '+isoDecisionText(lastIsoPlan)+'.'}`});
   if(lastRecurrenceSummary && lastRecurrenceSummary.status==='alert')rec.push({title:'Vérifier la périodicité',text:'Contrôler les dates des fascicules signalés : il peut s’agir d’un numéro manquant, d’un supplément, d’un numéro bis ou d’une erreur de nommage.'});
   if(!rec.length)rec.push({title:'Poursuivre la validation',text:'Les contrôles automatiques sont favorables. Le contrôle visuel de l’échantillon reste à réaliser.'});
   return rec;
@@ -2952,13 +2952,16 @@ function melReviewDetailsHtml(group){
     '</div>').join('')+'</div>';
 }
 function melReviewDetailsPlain(group,options={}){
-  return melConsolidatedFindingBlocks(group).map(block=>
-    (block.title?block.title+' — ':'')+block.description+
-    (block.action?'\nAction proposée : '+block.action:'')+
-    (options.withLocations===false?'':
-      (block.lines.length?'\nLigne(s) du récolement : '+block.lines.join(', '):'')+
-      (block.paths.length?'\nRéférence(s) : '+block.paths.join(' ; '):''))
-  ).join('\n\n');
+  return melConsolidatedFindingBlocks(group).map(block=>{
+    const images=block.paths.filter(path=>/\.(?:jpe?g|tiff?)$/i.test(path));
+    return (block.title?block.title+' — ':'')+block.description+
+      (block.action?'\nAction proposée : '+block.action:'')+
+      (options.withImageList&&images.length?
+        '\nImages examinées ('+images.length+') : '+images.join(' ; '):'')+
+      (options.withLocations===false?'':
+        (block.lines.length?'\nLigne(s) du récolement : '+block.lines.join(', '):'')+
+        (block.paths.length?'\nRéférence(s) : '+block.paths.join(' ; '):''));
+  }).join('\n\n');
 }
 
 function renderReviewTable(){
@@ -3285,8 +3288,8 @@ function buildAleaExcel(){
   const stylesXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts>
-<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFBE185D"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF1F7"/><bgColor indexed="64"/></patternFill></fill></fills>
-<borders count="2"><border/><border><left style="thin"><color rgb="FFF3C5D7"/></left><right style="thin"><color rgb="FFF3C5D7"/></right><top style="thin"><color rgb="FFF3C5D7"/></top><bottom style="thin"><color rgb="FFF3C5D7"/></bottom><diagonal/></border></borders>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF64162D"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF9F4F6"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border/><border><left style="thin"><color rgb="FFE6D5DD"/></left><right style="thin"><color rgb="FFE6D5DD"/></right><top style="thin"><color rgb="FFE6D5DD"/></top><bottom style="thin"><color rgb="FFE6D5DD"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
 <cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf></cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
@@ -3345,7 +3348,7 @@ function buildAttentionExcel(sourceRows){
     a.nature||'',
     a.type==='ERREUR'?'Erreur détectée':'Point à vérifier',
     a.line||'',
-    melReviewDetailsPlain(a,{withLocations:false}),
+    melReviewDetailsPlain(a,{withLocations:false,withImageList:true}),
     Number.isFinite(Number(a.count))?Number(a.count):'',
     a.observation!==undefined?a.observation:recoObservationForLine(a.line)
   ]);
@@ -3355,18 +3358,20 @@ function buildAttentionExcel(sourceRows){
   const isoRows=aleaRows.map((sample,i)=>[
     i+1,
     sample.path||sample.name||'',
-    'Contrôle visuel ISO — '+(sample.isoTitle||titleLabelForRow(sample)),
-    'Vérification humaine à réaliser',
+    'Vue ISO à contrôler — '+(sample.isoTitle||titleLabelForRow(sample)),
+    'Contrôle visuel à réaliser',
     '',
-    'Vue sélectionnée selon le plan ISO 2859-1 (format '+(sample.isoSourceKind||'TIFF prioritaire, JPEG si absent')+
-      ', lettre-code '+(sample.isoCode||'—')+
-      ', seuils : Ac '+(sample.isoAccept??'—')+' / Re '+(sample.isoReject??'—')+
-      '). Examiner les huit points : '+MEL_VISUAL_CHECKS.join(' ; ')+'.',
+    'Format '+(sample.isoSourceKind||'TIFF prioritaire, JPEG si absent')+
+      ' · Lettre '+(sample.isoCode||'—')+
+      ' · Ac '+(sample.isoAccept??'—')+' / Re '+(sample.isoReject??'—')+
+      ' · Examiner les huit critères rappelés dans la ligne de séparation.',
     '',
     ''
   ]);
   // Le séparateur est une ligne Excel autonome et reste visible à l'impression.
-  const sectionRow=['ÉCHANTILLON ISO — '+isoRows.length+' VUES À EXAMINER','','','','','Fin des points repérés automatiquement. Les lignes suivantes concernent les vérifications visuelles.','',''];
+  const sectionRow=['ÉCHANTILLON ISO — '+isoRows.length+' VUES À EXAMINER','','','','',
+    'Contrôle visuel : '+MEL_VISUAL_CHECKS.map((label,i)=>(i+1)+'. '+label).join(' · ')+
+    '. Appliquer les seuils Ac/Re du titre concerné.','',''];
   const combinedRows=[...rows,...(isoRows.length?[sectionRow,...isoRows]:[])];
   const widths=[8,38,30,12,18,80,16,52];
   const rowHeight=row=>{
@@ -3382,7 +3387,7 @@ function buildAttentionExcel(sourceRows){
   const dividerIndex=isoRows.length?rows.length+1:-1;
   const sheetRows=all.map((row,ri)=>{
     const styleId=ri===0||ri===dividerIndex?1:(ri%2===1?3:2);
-    const height=ri===0?32:(ri===dividerIndex?44:rowHeight(row));
+    const height=ri===0?40:(ri===dividerIndex?100:rowHeight(row));
     return `<row r="${ri+1}" ht="${height}" customHeight="1">`+row.map((v,ci)=>xlsxCell(ri+1,ci+1,v,styleId)).join('')+'</row>';
   }).join('');
   const endRow=Math.max(1,combinedRows.length+1);
@@ -3402,8 +3407,8 @@ function buildAttentionExcel(sourceRows){
   const stylesXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts>
-<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFBE185D"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF1F7"/><bgColor indexed="64"/></patternFill></fill></fills>
-<borders count="2"><border/><border><left style="thin"><color rgb="FFF3C5D7"/></left><right style="thin"><color rgb="FFF3C5D7"/></right><top style="thin"><color rgb="FFF3C5D7"/></top><bottom style="thin"><color rgb="FFF3C5D7"/></bottom><diagonal/></border></borders>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF64162D"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF9F4F6"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border/><border><left style="thin"><color rgb="FFE6D5DD"/></left><right style="thin"><color rgb="FFE6D5DD"/></right><top style="thin"><color rgb="FFE6D5DD"/></top><bottom style="thin"><color rgb="FFE6D5DD"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
 <cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf></cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
@@ -3439,7 +3444,7 @@ function buildReportTxt(){
   blank();
 
   push('1. SYNTHÈSE MÉTIER');
-  push('Décision proposée : '+decision.title);
+  push('Appréciation provisoire : '+decision.title);
   push(decision.text);
   blank();
   push('Dossier analysé : '+periodicalFolderName());
