@@ -202,6 +202,11 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
           <div class="field"><span>Sélectionner un fichier de récolement</span>
             <input id="recoFile" type="file" accept=".xlsx,.xls,.csv">
           </div>
+          <div class="field" style="margin-top:10px">
+            <span>Ou autoriser l’accès au dossier contenant les récolements</span>
+            <input id="recoFolder" type="file" webkitdirectory multiple aria-label="Dossier contenant les récolements">
+            <small class="small">Mélanisoft recherche les fichiers Excel et CSV dans ce dossier et ses sous-dossiers. Le navigateur n’autorise pas une recherche sur tout le disque sans sélection préalable.</small>
+          </div>
           <div id="recoDetected" style="display:none;margin-top:12px">
             <p class="small">Récolement(s) repéré(s) dans le dossier de livraison :</p>
             <select id="recoSelect" aria-label="Récolement détecté dans la livraison"></select>
@@ -348,7 +353,7 @@ const GallicaQCState = {
   report: { html: '', aleaHtml: '' }
 };
 
-let anomalies=[], files=[], reportHtml='', aleaHtml='', aleaRows=[], recoCandidates=[], validatedReco='', externalRecoFile=null, lastIsoPlan=null, lastRecoRead=null, lastRecurrenceSummary=null, lastTechnicalExecuted=false;
+let anomalies=[], files=[], reportHtml='', aleaHtml='', aleaRows=[], recoCandidates=[], validatedReco='', externalRecoFile=null, recoFolderFiles=[], recoFolderSelection='', lastIsoPlan=null, lastRecoRead=null, lastRecurrenceSummary=null, lastTechnicalExecuted=false;
 const MelanisoftPerformance = {
   heartbeatEvery: 200,
   async yieldToBrowser(message){
@@ -685,6 +690,30 @@ function recoAutoCandidate(paths){
   });
   return strong.length===1?strong[0]:'';
 }
+function melRecoFolderMatches(){
+  const allowed=new Set(['.xlsx','.xls','.csv']);
+  const candidates=recoFolderFiles.filter(f=>allowed.has(ext(f.name))&&!/^~\$/.test(f.name));
+  if(!candidates.length)return {file:null,reason:'Aucun tableur trouvé dans le dossier des récolements.'};
+  const getName=f=>String(f.name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const strong=candidates.filter(f=>/(^|[_\s-])rec(?:olement)?\d*(?=[_\s.-]|$)/.test(getName(f)) ||
+    /(^|[_\s-])livraison(?=[_\s.-]|$)/.test(getName(f))&&/(rec|oll)/.test(getName(f)));
+  const pool=strong.length?strong:candidates;
+  if(pool.length===1)return {file:pool[0],reason:''};
+  // Préférer un seul fichier lorsque le nom d'ensemble du dossier de livraison
+  // concorde avec celui du récolement, sans en choisir arbitrairement un autre.
+  const deliveryName=($('folder').files?.[0]?.webkitRelativePath||'').split('/')[0]||'';
+  const tokens=deliveryName.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+    .split(/[^a-z0-9]+/).filter(t=>t.length>=4&&!['toulouse','livraison','images','jpeg','tiff'].includes(t));
+  let best=-1,winners=[];
+  for(const file of pool){
+    const name=getName(file);
+    const score=tokens.reduce((sum,t)=>sum+(name.includes(t)?1:0),0);
+    if(score>best){best=score;winners=[file];}
+    else if(score===best)winners.push(file);
+  }
+  if(best>0&&winners.length===1)return {file:winners[0],reason:''};
+  return {file:null,reason:pool.length+' tableurs candidats dans le dossier : sélectionnez le fichier exact ou un dossier plus précis.'};
+}
 function populateReco(){
   files=[...$('folder').files];
   lastIsoPlan=null;updateIsoPreview(null);
@@ -694,34 +723,52 @@ function populateReco(){
   sel.replaceChildren();
   recoCandidates.forEach(p=>{const o=document.createElement('option');o.value=p;o.textContent=p;sel.appendChild(o);});
   detected.style.display=recoCandidates.length?'block':'none';
-  if(externalRecoFile)validatedReco=externalRecoPath(externalRecoFile);
-  else if(previous&&recoCandidates.includes(previous))validatedReco=previous;
-  else validatedReco=recoAutoCandidate(recoCandidates);
+  const folderMatch=recoFolderFiles.length?melRecoFolderMatches():null;
+  if(folderMatch&&folderMatch.file){
+    externalRecoFile=folderMatch.file;
+    recoFolderSelection=folderMatch.file.webkitRelativePath||folderMatch.file.name;
+    validatedReco=externalRecoPath(externalRecoFile);
+  }else if(previous&&recoCandidates.includes(previous)){
+    externalRecoFile=null;recoFolderSelection='';validatedReco=previous;
+  }else if(!externalRecoFile){
+    validatedReco=recoAutoCandidate(recoCandidates);
+  }else{
+    validatedReco=externalRecoPath(externalRecoFile);
+  }
   if(validatedReco&&recoCandidates.includes(validatedReco))sel.value=validatedReco;
   invalidatePreviousAnalysis();
   const status=$('recoStatus');
-  if(externalRecoFile){
+  if(recoFolderSelection&&externalRecoFile){
+    status.innerHTML='<span class="ok">Récolement repéré automatiquement dans le dossier autorisé : '+esc(recoFolderSelection)+'</span>';
+  }else if(externalRecoFile){
     status.innerHTML='<span class="ok">Récolement externe sélectionné : '+esc(externalRecoFile.name)+'</span>';
   }else if(validatedReco){
-    status.innerHTML='<span class="ok">Récolement détecté et sélectionné automatiquement : '+esc(validatedReco)+'</span>'+
-      '<span class="small"> Vérifiez le nom. Vous pouvez choisir un autre fichier dans la liste.</span>';
+    status.innerHTML='<span class="ok">Récolement détecté dans la livraison : '+esc(validatedReco)+'</span>';
+  }else if(folderMatch&&folderMatch.reason){
+    status.textContent=folderMatch.reason;
   }else if(recoCandidates.length){
-    status.innerHTML='<span class="warn">'+recoCandidates.length+' tableurs trouvés : choisissez le récolement dans la liste et validez-le.</span>';
+    status.textContent=recoCandidates.length+' tableurs détectés dans la livraison : sélectionnez le bon dans la liste.';
   }else{
-    status.textContent='Aucun récolement détecté dans le dossier sélectionné. Choisissez-le manuellement s’il se trouve ailleurs.';
+    status.textContent='Aucun récolement visible. Il peut être dans un dossier voisin : autorisez ce dossier ci-dessus.';
   }
 }
 $('folder').addEventListener('change',populateReco);
+$('recoFolder').addEventListener('change',()=>{
+  recoFolderFiles=[...$('recoFolder').files];
+  recoFolderSelection='';
+  if(recoFolderFiles.length)externalRecoFile=null;
+  populateReco();
+});
 $('recoFile').addEventListener('change',()=>{
   const f=$('recoFile').files[0]||null;
-  externalRecoFile=f;
+  externalRecoFile=f;recoFolderSelection='';
   validatedReco=externalRecoPath(f);
   $('recoStatus').innerHTML=f?'<span class="ok">Fichier sélectionné : '+esc(f.name)+'</span>':'Aucun récolement sélectionné.';
   invalidatePreviousAnalysis();
 });
 $('validateReco').onclick=()=>{
   validatedReco=$('recoSelect').value||'';
-  if(validatedReco){externalRecoFile=null;$('recoFile').value='';}
+  if(validatedReco){externalRecoFile=null;recoFolderSelection='';$('recoFile').value='';}
   $('recoStatus').innerHTML=validatedReco?'<span class="ok">Fichier validé : '+esc(validatedReco)+'</span>':'<span class="warn">Aucun fichier sélectionné</span>';
   invalidatePreviousAnalysis();
 };
