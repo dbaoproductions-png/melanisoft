@@ -759,7 +759,7 @@ function populateReco(){
 function melRefreshRecoForTitle(){
   files=melScopedFiles();
   lastIsoPlan=null;updateIsoPreview(null);
-  const candidates=allDeliveryFiles.filter(f=>['.xlsx','.xls','.csv'].includes(ext(f.name))&&!/^~\\$/.test(f.name));
+  const candidates=allDeliveryFiles.filter(f=>['.xlsx','.xls','.csv'].includes(ext(f.name))&&!f.name.startsWith('~$'));
   recoCandidates=candidates.map(f=>f.webkitRelativePath||f.name);
   const sel=$('recoSelect');sel.replaceChildren();
   const placeholder=document.createElement('option');
@@ -1840,6 +1840,16 @@ function exhaustivitySummaryHtml(){
 
 
 $('run').onclick=async()=>{try{
+  if(!melSelectedTitle){
+    melTextTarget('status').textContent='Choisissez d’abord le périodique à contrôler dans les paramètres de livraison.';
+    $('melTitleSelect').focus();
+    return;
+  }
+  if(!validatedReco){
+    melTextTarget('status').textContent='Choisissez et validez un fichier de récolement avant de lancer le contrôle.';
+    $('recoSelect').focus();
+    return;
+  }
   const diag=$('melDiagnostic');if(diag)diag.style.display='none';
   lastTechnicalExecuted=false;files=melScopedFiles(); updateControl1Label(); const C=cfg(); const c3=controls.find(c=>c.id===3); if(c3)c3.name='Arborescence des dossiers conforme ('+C.consult+' / '+C.conserv+')'; anomalies=[]; lastRecurrenceSummary=null; updateRecurrencePreview(null); controls.forEach(c=>{c.status='OK';c.count=0}); lastExhaustivitySummary=null; updateControl1Label(); $('prog').style.display='block'; melTextTarget('status').textContent='Analyse en cours...';
 setC(1,files.length?'OK':'ERREUR'); setC(2,files.length?'OK':'ERREUR',files.length); if(!files.length)return;
