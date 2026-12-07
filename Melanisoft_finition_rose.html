@@ -195,7 +195,12 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
           <label class="field"><span>Dossier de consultation</span><input id="consultName" type="text" value="JPEG"></label>
           <label class="field"><span>Dossier de conservation</span><input id="conservName" type="text" value="TIFF"></label>
         </div>
-        <div class="field" style="margin-top:14px"><span>Dossier de livraison</span><input id="folder" type="file" webkitdirectory multiple></div>
+        <div class="field" style="margin-top:14px"><span>Dossier parent contenant les livraisons (ex. BEP_TOULOUSE)</span><input id="folder" type="file" webkitdirectory multiple></div>
+        <div class="field" id="melTitleBox" style="display:none;margin-top:12px">
+          <span>Livraison à contrôler</span>
+          <select id="melTitleSelect" style="width:100%;max-width:100%" aria-label="Choisir le titre à contrôler"></select>
+          <small class="small">Les contrôles ne portent que sur ce titre ; les récolements au niveau du dossier parent restent accessibles.</small>
+        </div>
         <div id="recoBox" class="card" style="background:#fff;margin-top:14px;box-shadow:none">
           <h3>Fichier de récolement</h3>
           <p class="small">Choisissez votre fichier de récolement Excel (ou CSV), même s’il se trouve hors du dossier de livraison.</p>
@@ -353,7 +358,7 @@ const GallicaQCState = {
   report: { html: '', aleaHtml: '' }
 };
 
-let anomalies=[], files=[], reportHtml='', aleaHtml='', aleaRows=[], recoCandidates=[], validatedReco='', externalRecoFile=null, recoFolderFiles=[], recoFolderSelection='', lastIsoPlan=null, lastRecoRead=null, lastRecurrenceSummary=null, lastTechnicalExecuted=false;
+let anomalies=[], files=[], allDeliveryFiles=[], melSelectedTitle='', reportHtml='', aleaHtml='', aleaRows=[], recoCandidates=[], validatedReco='', externalRecoFile=null, recoFolderFiles=[], recoFolderSelection='', lastIsoPlan=null, lastRecoRead=null, lastRecurrenceSummary=null, lastTechnicalExecuted=false;
 const MelanisoftPerformance = {
   heartbeatEvery: 200,
   async yieldToBrowser(message){
@@ -515,6 +520,7 @@ function consolidatedAnomalies(){
 }
 
 function periodicalFolderName(){
+  if(melSelectedTitle)return melSelectedTitle.split('/').pop();
   if(!files || !files.length)return 'sélectionné';
   const firstPath=files[0].webkitRelativePath || files[0].name || '';
   return firstPath.split('/')[0] || 'sélectionné';
@@ -649,7 +655,7 @@ function externalRecoRow(){
 function updateSourceDiagnostic(){
   const target=$('sourceDiagnostic');
   if(!target)return;
-  const delivery=$('folder').files;
+  const delivery=files;
   const jpeg=[...delivery].filter(f=>['.jpg','.jpeg'].includes(ext(f.name))).length;
   const tiff=[...delivery].filter(f=>['.tif','.tiff'].includes(ext(f.name))).length;
   const selected=validatedReco?('Récolement : '+validatedReco):'Récolement : non sélectionné';
@@ -679,85 +685,99 @@ function invalidatePreviousAnalysis(){
   if(typeof MelReview!=='undefined')MelReview.loaded=false;
   updateSourceDiagnostic();
 }
-function recoAutoCandidate(paths){
-  // Selection automatique uniquement si un seul candidat plausible existe.
-  if(paths.length===1)return paths[0];
-  const normalized=p=>String(p||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-  const strong=paths.filter(p=>{
-    const name=normalized(p.split('/').pop());
-    return /(^|[_\s-])(rec(?:olement)?|recolement)(?=[_\s.-]|\d|$)/.test(name) ||
-      /(^|[_\s-])livraison(?=[_\s.-]|$)/.test(name)&&/\b(rec|oll)\b/.test(name);
-  });
-  return strong.length===1?strong[0]:'';
+function melNormalizeReco(value){
+  return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ');
 }
-function melRecoFolderMatches(){
-  const allowed=new Set(['.xlsx','.xls','.csv']);
-  const candidates=recoFolderFiles.filter(f=>allowed.has(ext(f.name))&&!/^~\$/.test(f.name));
-  if(!candidates.length)return {file:null,reason:'Aucun tableur trouvé dans le dossier des récolements.'};
-  const getName=f=>String(f.name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-  const strong=candidates.filter(f=>/(^|[_\s-])rec(?:olement)?\d*(?=[_\s.-]|$)/.test(getName(f)) ||
-    /(^|[_\s-])livraison(?=[_\s.-]|$)/.test(getName(f))&&/(rec|oll)/.test(getName(f)));
-  const pool=strong.length?strong:candidates;
-  if(pool.length===1)return {file:pool[0],reason:''};
-  // Préférer un seul fichier lorsque le nom d'ensemble du dossier de livraison
-  // concorde avec celui du récolement, sans en choisir arbitrairement un autre.
-  const deliveryName=($('folder').files?.[0]?.webkitRelativePath||'').split('/')[0]||'';
-  const tokens=deliveryName.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
-    .split(/[^a-z0-9]+/).filter(t=>t.length>=4&&!['toulouse','livraison','images','jpeg','tiff'].includes(t));
-  let best=-1,winners=[];
-  for(const file of pool){
-    const name=getName(file);
-    const score=tokens.reduce((sum,t)=>sum+(name.includes(t)?1:0),0);
-    if(score>best){best=score;winners=[file];}
-    else if(score===best)winners.push(file);
+function melTitleTokens(){
+  return melNormalizeReco(melSelectedTitle.split('/').pop()||periodicalFolderName())
+    .split(/\s+/).filter(t=>t.length>=4&&!['bep','toulouse','images','livraison','jpeg','tiff'].includes(t));
+}
+function melPickReco(candidates){
+  if(!candidates.length)return {file:null,reason:'Aucun tableur accessible dans les dossiers sélectionnés.'};
+  const named=candidates.filter(f=>!/^~\$/.test(f.name)&&['.xlsx','.xls','.csv'].includes(ext(f.name)));
+  if(!named.length)return {file:null,reason:'Aucun récolement Excel ou CSV trouvé.'};
+  const tokens=melTitleTokens();
+  if(tokens.length){
+    const scores=named.map(f=>{
+      const name=melNormalizeReco(f.name),words=name.split(/\s+/);
+      return {file:f,score:tokens.reduce((n,t)=>n+(words.includes(t)?3:name.includes(t)?1:0),0)};
+    });
+    const high=Math.max(...scores.map(x=>x.score));
+    const winners=scores.filter(x=>x.score===high);
+    if(high>0&&winners.length===1)return {file:winners[0].file,reason:''};
   }
-  if(best>0&&winners.length===1)return {file:winners[0],reason:''};
-  return {file:null,reason:pool.length+' tableurs candidats dans le dossier : sélectionnez le fichier exact ou un dossier plus précis.'};
+  if(named.length===1)return {file:named[0],reason:''};
+  return {file:null,reason:named.length+' tableurs trouvés ; aucun rapprochement unique avec '+(melSelectedTitle||'le titre sélectionné')+'.'};
+}
+function melDiscoverTitles(){
+  const titles=new Set();
+  for(const f of allDeliveryFiles){
+    const parts=(f.webkitRelativePath||f.name).split('/');
+    // Sélection d'un dossier parent contenant des sous-dossiers titres et images.
+    if(parts.length>=4 && parts.slice(2).some(p=>['jpeg','jpeg07','tiff'].includes(p.toLowerCase()))){
+      titles.add(parts.slice(0,2).join('/'));
+    }
+  }
+  return [...titles].sort((a,b)=>a.localeCompare(b,'fr'));
+}
+function melScopedFiles(){
+  if(!melSelectedTitle)return allDeliveryFiles;
+  return allDeliveryFiles.filter(f=>(f.webkitRelativePath||'').startsWith(melSelectedTitle+'/'));
 }
 function populateReco(){
-  files=[...$('folder').files];
+  allDeliveryFiles=[...$('folder').files];
+  const titles=melDiscoverTitles(),select=$('melTitleSelect'),box=$('melTitleBox');
+  box.style.display=titles.length?'block':'none';
+  if(titles.length){
+    const prior=melSelectedTitle;
+    select.replaceChildren();
+    titles.forEach(t=>{const o=document.createElement('option');o.value=t;o.textContent=t.split('/').pop();select.appendChild(o);});
+    melSelectedTitle=titles.includes(prior)?prior:titles[0];
+    select.value=melSelectedTitle;
+  }else melSelectedTitle='';
+  melRefreshRecoForTitle();
+}
+function melRefreshRecoForTitle(){
+  files=melScopedFiles();
   lastIsoPlan=null;updateIsoPreview(null);
-  recoCandidates=files.filter(f=>['.xls','.xlsx','.csv'].includes(ext(f.name))&&!/^~\$/.test(f.name))
-    .map(f=>f.webkitRelativePath||f.name);
-  const detected=$('recoDetected'),sel=$('recoSelect'),previous=validatedReco;
+  const allCandidates=allDeliveryFiles.filter(f=>['.xls','.xlsx','.csv'].includes(ext(f.name))&&!/^~\$/.test(f.name));
+  recoCandidates=allCandidates.map(f=>f.webkitRelativePath||f.name);
+  const detected=$('recoDetected'),sel=$('recoSelect'),prior=validatedReco;
   sel.replaceChildren();
   recoCandidates.forEach(p=>{const o=document.createElement('option');o.value=p;o.textContent=p;sel.appendChild(o);});
   detected.style.display=recoCandidates.length?'block':'none';
-  const folderMatch=recoFolderFiles.length?melRecoFolderMatches():null;
-  if(folderMatch&&folderMatch.file){
-    externalRecoFile=folderMatch.file;
-    recoFolderSelection=folderMatch.file.webkitRelativePath||folderMatch.file.name;
+  const pool=allCandidates.concat(recoFolderFiles);
+  const pick=melPickReco(pool);
+  // Prioriser le titre sélectionné plutôt qu'une décision antérieure d'un autre titre.
+  if(pick.file){
+    const inParent=allCandidates.includes(pick.file);
+    if(inParent){externalRecoFile=null;recoFolderSelection='';validatedReco=pick.file.webkitRelativePath||pick.file.name;}
+    else{externalRecoFile=pick.file;recoFolderSelection=pick.file.webkitRelativePath||pick.file.name;validatedReco=externalRecoPath(pick.file);}
+  }else if(externalRecoFile&&!recoFolderSelection){
     validatedReco=externalRecoPath(externalRecoFile);
-  }else if(previous&&recoCandidates.includes(previous)){
-    externalRecoFile=null;recoFolderSelection='';validatedReco=previous;
-  }else if(!externalRecoFile){
-    validatedReco=recoAutoCandidate(recoCandidates);
   }else{
-    validatedReco=externalRecoPath(externalRecoFile);
+    externalRecoFile=null;recoFolderSelection='';validatedReco='';
   }
   if(validatedReco&&recoCandidates.includes(validatedReco))sel.value=validatedReco;
   invalidatePreviousAnalysis();
   const status=$('recoStatus');
-  if(recoFolderSelection&&externalRecoFile){
-    status.innerHTML='<span class="ok">Récolement repéré automatiquement dans le dossier autorisé : '+esc(recoFolderSelection)+'</span>';
-  }else if(externalRecoFile){
-    status.innerHTML='<span class="ok">Récolement externe sélectionné : '+esc(externalRecoFile.name)+'</span>';
-  }else if(validatedReco){
-    status.innerHTML='<span class="ok">Récolement détecté dans la livraison : '+esc(validatedReco)+'</span>';
-  }else if(folderMatch&&folderMatch.reason){
-    status.textContent=folderMatch.reason;
-  }else if(recoCandidates.length){
-    status.textContent=recoCandidates.length+' tableurs détectés dans la livraison : sélectionnez le bon dans la liste.';
-  }else{
-    status.textContent='Aucun récolement visible. Il peut être dans un dossier voisin : autorisez ce dossier ci-dessus.';
+  if(validatedReco){
+    status.innerHTML='<span class="ok">Récolement associé à '+esc(periodicalFolderName())+' : '+esc(recoFolderSelection||validatedReco)+'</span>';
+  }else if(pick.reason){
+    status.textContent=pick.reason+' Choisissez le bon fichier dans la liste ou manuellement.';
   }
+  if(!files.length)status.textContent='Aucun fichier image repéré pour le titre sélectionné.';
 }
 $('folder').addEventListener('change',populateReco);
+$('melTitleSelect').addEventListener('change',event=>{
+  melSelectedTitle=event.target.value;externalRecoFile=null;recoFolderSelection='';
+  melRefreshRecoForTitle();
+});
 $('recoFolder').addEventListener('change',()=>{
   recoFolderFiles=[...$('recoFolder').files];
   recoFolderSelection='';
   if(recoFolderFiles.length)externalRecoFile=null;
-  populateReco();
+  melRefreshRecoForTitle();
 });
 $('recoFile').addEventListener('change',()=>{
   const f=$('recoFile').files[0]||null;
@@ -1806,7 +1826,7 @@ function exhaustivitySummaryHtml(){
 
 $('run').onclick=async()=>{try{
   const diag=$('melDiagnostic');if(diag)diag.style.display='none';
-  lastTechnicalExecuted=false;files=[...$('folder').files]; updateControl1Label(); const C=cfg(); const c3=controls.find(c=>c.id===3); if(c3)c3.name='Arborescence des dossiers conforme ('+C.consult+' / '+C.conserv+')'; anomalies=[]; lastRecurrenceSummary=null; updateRecurrencePreview(null); controls.forEach(c=>{c.status='OK';c.count=0}); lastExhaustivitySummary=null; updateControl1Label(); $('prog').style.display='block'; melTextTarget('status').textContent='Analyse en cours...';
+  lastTechnicalExecuted=false;files=melScopedFiles(); updateControl1Label(); const C=cfg(); const c3=controls.find(c=>c.id===3); if(c3)c3.name='Arborescence des dossiers conforme ('+C.consult+' / '+C.conserv+')'; anomalies=[]; lastRecurrenceSummary=null; updateRecurrencePreview(null); controls.forEach(c=>{c.status='OK';c.count=0}); lastExhaustivitySummary=null; updateControl1Label(); $('prog').style.display='block'; melTextTarget('status').textContent='Analyse en cours...';
 setC(1,files.length?'OK':'ERREUR'); setC(2,files.length?'OK':'ERREUR',files.length); if(!files.length)return;
 const rows=files.map(f=>{let parts=f.webkitRelativePath.split('/');return {file:f,path:f.webkitRelativePath,name:f.name,parts,ext:ext(f.name),size:f.size,parsed:parseName(f.name)}});
 await MelanisoftPerformance.yieldToBrowser('Inventaire des fichiers terminé. Classement en cours...');
