@@ -157,6 +157,20 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 #reviewTable .mel-refection-inline select{border-color:#9c7380;background:#fff}
 #reviewTable .review-simple-table td{padding:10px 12px}
 #reviewTable .review-simple-details .review-content{min-width:0;overflow-wrap:anywhere}
+/* Frontière entre les résultats automatiques et la vérification humaine. */
+.review-phase-bar{display:grid;grid-template-columns:66% 34%;border:1px solid #d5cbd0;border-radius:4px 4px 0 0;margin-top:12px;overflow:hidden}
+.review-phase-bar>div{padding:13px 15px;font-weight:700;font-size:14px}
+.review-phase-auto{background:#f6f3f4;color:#49383e}
+.review-phase-human{background:#f5e9ed;color:#64162d;border-left:5px solid #64162d}
+#reviewTable .review-simple-table,#reviewTable .review-table{border-top:0;border-radius:0 0 4px 4px}
+#reviewTable .review-simple-table th:nth-child(4),#reviewTable .review-simple-table td:nth-child(4),
+#reviewTable .review-table th:nth-child(4),#reviewTable .review-table td:nth-child(4){
+ border-left:5px solid #64162d;
+ background-color:#fdfafb;
+}
+#reviewTable .review-simple-table th:nth-child(4),#reviewTable .review-table th:nth-child(4){background:#64162d;color:#fff}
+#reviewTable .review-sample-break td{background:#f5e9ed!important;color:#64162d;font-weight:700;padding:13px 14px;border-top:3px solid #64162d;border-left:0!important}
+@media(max-width:720px){.review-phase-bar{grid-template-columns:60% 40%}.review-phase-bar>div{font-size:12px;padding:10px 8px}}
 </style>
 </head>
 <body>
@@ -167,7 +181,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — sélection simple et récolements</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — séparation contrôles automatique et visuel</div>
       </div>
     </div>
     <div class="mel-global-actions">
@@ -288,7 +302,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-simple-reco-9';
+const MEL_BUILD='2026-12-07-separated-review-10';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -2740,9 +2754,12 @@ function renderReviewTable(){
     MEL_VISUAL_CHECKS.map((label,i)=>'<label class="mel-visual-check"><input type="checkbox" class="mel-check" data-key="'+
       esc(key)+'" data-point="'+i+'"'+(MelReview.checks.get(key)?.has(i)?' checked':'')+'>'+
       esc(label)+'</label>').join('')+'</div></details></div>';
+  const phaseBanner='<div class="review-phase-bar" role="group" aria-label="Séparation entre constats automatiques et vérifications humaines">'+
+    '<div class="review-phase-auto">1 — Constats automatisés par Mélanisoft</div>'+
+    '<div class="review-phase-human">2 — Contrôle humain et visuel · décisions</div></div>';
   if($('reviewView').value==='simple'){
-    $('reviewTable').innerHTML='<div class="table-wrap"><table class="review-simple-table">'+
-      '<thead><tr><th>Type de vérification</th><th>Fichier / fascicule</th><th>Point à examiner</th><th>Vérification et réfection</th></tr></thead><tbody>'+
+    $('reviewTable').innerHTML=phaseBanner+'<div class="table-wrap"><table class="review-simple-table">'+
+      '<thead><tr><th>Type de vérification</th><th>Fichier / fascicule</th><th>Constats automatiques</th><th>Contrôle visuel / décision humaine</th></tr></thead><tbody>'+
       visible.slice(0,5000).map(row=>{
         const isSample=row.kind==='sample',data=isSample?row.sample:row.group;
         const key=row.key,mainTitle=isSample?'Contrôle visuel ISO':'Signalement'+(row.samples.length?' + vue ISO':'');
@@ -2771,8 +2788,8 @@ function renderReviewTable(){
       (visible.length>5000?'<p class="small">Affichage limité aux 5 000 premiers groupes.</p>':'');
     return;
   }
-  $('reviewTable').innerHTML='<div class="table-wrap"><table class="review-table"><colgroup><col style="width:13%"><col style="width:26%"><col style="width:34%"><col style="width:27%"></colgroup><thead><tr>'+
-    '<th>Type</th><th>Fichier / fascicule</th><th>Constats à vérifier</th><th>Décision et observations</th></tr></thead><tbody>'+
+  $('reviewTable').innerHTML=phaseBanner+'<div class="table-wrap"><table class="review-table"><colgroup><col style="width:13%"><col style="width:26%"><col style="width:34%"><col style="width:27%"></colgroup><thead><tr>'+
+    '<th>Type</th><th>Fichier / fascicule</th><th>Constats automatiques</th><th>Contrôle visuel / décision humaine</th></tr></thead><tbody>'+
     visible.slice(0,5000).map(row=>{
       if(row.kind==='sample'){
         const s=row.sample;return '<tr><td class="review-origin">Contrôle visuel ISO</td><td class="review-file">'+
