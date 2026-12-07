@@ -751,7 +751,7 @@ function melRefreshRecoForTitle(){
   // Prioriser le titre sélectionné plutôt qu'une décision antérieure d'un autre titre.
   if(pick.file){
     const inParent=allCandidates.includes(pick.file);
-    if(inParent){externalRecoFile=null;recoFolderSelection='';validatedReco=pick.file.webkitRelativePath||pick.file.name;}
+    if(inParent){externalRecoFile=pick.file;recoFolderSelection=pick.file.webkitRelativePath||pick.file.name;validatedReco=externalRecoPath(pick.file);}
     else{externalRecoFile=pick.file;recoFolderSelection=pick.file.webkitRelativePath||pick.file.name;validatedReco=externalRecoPath(pick.file);}
   }else if(externalRecoFile&&!recoFolderSelection){
     validatedReco=externalRecoPath(externalRecoFile);
