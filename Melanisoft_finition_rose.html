@@ -182,7 +182,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — constats regroupés sans répétitions</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — libellés métier et niveaux de preuve clarifiés</div>
       </div>
     </div>
     <div class="mel-global-actions">
@@ -303,7 +303,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-editorial-overhaul-16a';
+const MEL_BUILD='2026-12-07-editorial-overhaul-16b';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -2196,6 +2196,15 @@ function controlChapter(id){
   if([49,50].includes(n))return '5. Échantillonnage ISO et restitution';
   return '6. Autres contrôles';
 }
+function melAutomaticStatusLabel(value){
+  return ({OK:'Sans alerte détectée',ALERTE:'Point à examiner',ERREUR:'Erreur détectée',
+    'NON APPLICABLE':'Non applicable'})[value]||String(value||'');
+}
+function melTechnicalExecutionLabel(){
+  if(!lastTechnicalExecuted)return 'Non effectuée (option désactivée)';
+  return anomalies.some(a=>/Plage dynamique non vérifiable.*aucun fichier/i.test(String(a.msg||'')))?
+    'Effectuée en partie : histogrammes non concluants':'Effectuée';
+}
 function groupedControlsHtml(){
   const groups=new Map();
   orderedControls().forEach(control=>{
@@ -2205,11 +2214,11 @@ function groupedControlsHtml(){
   });
   return [...groups].sort(([a],[b])=>a.localeCompare(b,'fr')).map(([chapter,items])=>
     '<details class="review-panel"><summary>'+esc(chapter)+' — '+items.length+
-    ' contrôles, '+items.filter(c=>c.status==='ALERTE'||c.status==='ERREUR').length+
-    ' alertes</summary><div class="review-content"><table><thead><tr><th>N°</th><th>Contrôle</th><th>Statut</th><th>Nombre</th></tr></thead><tbody>'+
+    ' contrôles · '+items.filter(c=>c.status==='ALERTE'||c.status==='ERREUR').length+
+    ' avec point(s) à examiner</summary><div class="review-content"><table><thead><tr><th>N°</th><th>Contrôle</th><th>Résultat automatique</th><th>Valeur / nombre</th></tr></thead><tbody>'+
     items.map(c=>'<tr><td>'+displayControlNumber(c.id)+'</td><td>'+esc(c.name)+'</td><td class="'+
       (c.status==='OK'?'ok':c.status==='ERREUR'?'err':c.status==='NON APPLICABLE'?'small':'warn')+
-      '">'+esc(c.status)+'</td><td>'+countDisplay(c)+'</td></tr>').join('')+
+      '">'+esc(melAutomaticStatusLabel(c.status))+'</td><td>'+countDisplay(c)+'</td></tr>').join('')+
     '</tbody></table></div></details>').join('');
 }
 
@@ -2231,14 +2240,14 @@ function getReportStats(rows){
 }
 function buildDecision(stats){
   if(stats.er>0 || stats.errorCount>0){
-    return {level:'err',title:'Contrôle terminé avec erreurs',text:'Des erreurs empêchent de valider la livraison en l’état. Elles doivent être corrigées avant la suite du traitement.'};
+    return {level:'err',title:'Erreurs relevées lors des contrôles automatiques',text:'Des erreurs ont été détectées. Examiner les éléments concernés avant de décider des corrections ou de la réception de la livraison.'};
   }
   if(stats.al>0 || stats.alertCount>0){
-    return {level:'warn',title:'Contrôle terminé avec points d’attention',text:'La livraison a été analysée. Les alertes listées ci-dessous doivent être vérifiées avant la validation définitive.'};
+    return {level:'warn',title:'Contrôles automatiques réalisés : points à examiner',text:'Mélanisoft a repéré des écarts, des données manquantes ou des vérifications non concluantes. Aucun de ces signalements ne vaut, à lui seul, confirmation d’un défaut de numérisation. La vérification humaine reste nécessaire.'};
   }
   if(!lastTechnicalExecuted)return {level:'warn',title:'Contrôle automatique partiel — analyse technique non effectuée',
     text:'Aucun défaut détecté dans les contrôles exécutés. L’analyse technique des images a été volontairement omise ; aucune conformité technique ne peut être conclue. Le contrôle visuel reste à réaliser.'};
-  return {level:'ok',title:'Contrôle terminé sans anomalie automatique',text:'Aucune erreur ni alerte n’a été détectée. Le contrôle visuel de l’échantillon reste à réaliser.'};
+  return {level:'ok',title:'Aucun point à examiner détecté automatiquement',text:'Les contrôles automatiques exécutés n’ont pas relevé de point d’attention. Le contrôle visuel de l’échantillon reste nécessaire avant toute conclusion sur la livraison.'};
 }
 function reportIntroText(stats){
   if(stats.totalFiles===0)return 'Aucun fichier n’a été analysé.';
@@ -2302,7 +2311,7 @@ function buildRecommendations(stats){
   const rec=[];
   if(!validatedReco)rec.push({title:'Valider le récolement',text:'Sélectionner puis valider le fichier de récolement afin de consolider les comparaisons avec la livraison.'});
   if(stats.errorCount>0)rec.push({title:'Corriger les erreurs',text:'Traiter les erreurs avant toute validation de la livraison.'});
-  if(stats.alertCount>0)rec.push({title:'Examiner les alertes',text:'Vérifier les points signalés et décider s’ils nécessitent une correction, une retouche ou une simple mention au rapport.'});
+  if(stats.alertCount>0)rec.push({title:'Qualifier les points repérés',text:'Pour chaque point, distinguer un défaut confirmé, une information manquante et une vérification non concluante. Ne demander une réfection que si elle est justifiée.'});
   if(lastIsoPlan)rec.push({title:'Réaliser le contrôle visuel',text:`Contrôler ${lastIsoPlan.sampleSize} vue(s) dans le fichier ALÉA. ${Array.isArray(lastIsoPlan.plans)?'Les seuils d’acceptation et de rejet sont indiqués et doivent être appliqués séparément pour chaque titre.':'Selon le plan ISO 2859-1 : '+isoDecisionText(lastIsoPlan)+'.'}`});
   if(lastRecurrenceSummary && lastRecurrenceSummary.status==='alert')rec.push({title:'Vérifier la périodicité',text:'Contrôler les dates des fascicules signalés : il peut s’agir d’un numéro manquant, d’un supplément, d’un numéro bis ou d’une erreur de nommage.'});
   if(!rec.length)rec.push({title:'Poursuivre la validation',text:'Les contrôles automatiques sont favorables. Le contrôle visuel de l’échantillon reste à réaliser.'});
@@ -2320,13 +2329,13 @@ function buildReportMetierHtml(rows){
   return `<h2>Rapport de contrôle qualité</h2>
     <div class="decision-box"><h3 class="${cls}">${esc(decision.title)}</h3><p>${esc(decision.text)}</p></div>
     <div class="report-section"><h3>Résumé</h3><p>${esc(reportIntroText(stats))}</p><p>${esc(reportStatusSentence(stats))}</p>
-      <p><strong>Analyse technique des images :</strong> ${lastTechnicalExecuted?'effectuée':'non effectuée (option désactivée)'}.
+      <p><strong>Analyse technique des images :</strong> ${esc(melTechnicalExecutionLabel().toLowerCase())}.
       ${lastTechnicalExecuted?'':'Les métadonnées EXIF/IPTC/ICC, la résolution, les dimensions et les histogrammes n’ont pas été vérifiés.'}</p></div>
     <div class="report-kpis">
       <div class="report-kpi"><span>Fichiers analysés</span><b>${stats.totalFiles}</b></div>
       <div class="report-kpi"><span>Images JPEG</span><b>${stats.jpegCount}</b></div>
       <div class="report-kpi"><span>Images TIFF</span><b>${stats.tiffCount}</b></div>
-      <div class="report-kpi"><span>Points signalés</span><b>${stats.nonInfo.length}</b></div>
+      <div class="report-kpi"><span>Détections automatiques (avant regroupement)</span><b>${stats.nonInfo.length}</b></div>
     </div>
     <div class="report-section"><h3>Résultat du contrôle</h3><table><tr><th>Élément</th><th>Résultat</th></tr>
       <tr><td>Contrôles conformes</td><td>${stats.ok}</td></tr>
@@ -2336,7 +2345,7 @@ function buildReportMetierHtml(rows){
       <tr><td>Plan d’échantillonnage</td><td>${esc(formatIsoPlan(iso))}</td></tr>
     </table></div>
     <div class="report-section"><h3>Observations principales</h3>${tops.length?'<table><tr><th>Nature métier</th><th>Nombre</th><th>Constat</th></tr>'+tops.map(t=>`<tr><td>${esc(t.control)}</td><td>${t.count}</td><td>${t.examples.map(x=>esc(anomalySentence({msg:x}))).join('<br>')}</td></tr>`).join('')+'</table>':'<p>Aucune observation automatique à signaler.</p>'}</div>
-    <div class="report-section"><h3>Qualité des images</h3><table><tr><th>Contrôle</th><th>Résultat</th><th>Points signalés</th></tr>${qualityRows.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.status)}</td><td>${countDisplay(c)}</td></tr>`).join('')}</table></div>
+    <div class="report-section"><h3>Qualité des images</h3><table><tr><th>Contrôle</th><th>Résultat</th><th>Points signalés</th></tr>${qualityRows.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(melAutomaticStatusLabel(c.status))}</td><td>${countDisplay(c)}</td></tr>`).join('')}</table></div>
     ${buildRecoObservationsHtml()}
     <div class="report-section"><h3>Suites à donner</h3><div class="recommendations">${recos.map(r=>`<div class="recommendation"><strong>${esc(r.title)}</strong><span>${esc(r.text)}</span></div>`).join('')}</div></div>
     ${buildHumanReviewHtml()}
@@ -2943,22 +2952,22 @@ $('summary').innerHTML=`<h2>Synthèse du contrôle</h2><div class="summary-grid"
     <div class="metric"><span>Fascicules détectés</span><strong>${fascCount}</strong></div>
   </div></div>
   <div class="summary-card"><h3>Résultat du contrôle</h3><div class="metric-list">
-    <div class="metric"><span>Contrôles conformes</span><strong class="status-ok">${ok}</strong></div>
-    <div class="metric"><span>Contrôles en alerte</span><strong class="status-warn">${al}</strong></div>
+    <div class="metric"><span>Contrôles sans alerte détectée</span><strong class="status-ok">${ok}</strong></div>
+    <div class="metric"><span>Contrôles avec point à examiner</span><strong class="status-warn">${al}</strong></div>
     <div class="metric"><span>Contrôles en erreur</span><strong class="status-err">${er}</strong></div>
-    <div class="metric"><span>Fascicules avec anomalie</span><strong>${consolidatedAnomalies().length}</strong></div>
+    <div class="metric"><span>Éléments à examiner (regroupés)</span><strong>${consolidatedAnomalies().length}</strong></div>
   </div></div>
   <div class="summary-card"><h3>Périmètre du contrôle</h3><div class="metric-list">
     <div class="metric"><span>Inventaire, récolement, dates et noms</span><strong>Effectués</strong></div>
-    <div class="metric"><span>Analyse technique de l’échantillon</span><strong class="${lastTechnicalExecuted?'status-ok':'status-warn'}">${lastTechnicalExecuted?'Effectuée':'Non effectuée'}</strong></div>
-    <div class="metric"><span>Contrôle visuel humain</span><strong>À compléter</strong></div>
+    <div class="metric"><span>Analyse technique des images</span><strong class="${!lastTechnicalExecuted||/partie/i.test(melTechnicalExecutionLabel())?'status-warn':'status-ok'}">${esc(melTechnicalExecutionLabel())}</strong></div>
+    <div class="metric"><span>Contrôle visuel de l’échantillon</span><strong>Vérification humaine nécessaire</strong></div>
   </div></div>
   <div class="summary-card"><h3>Échantillonnage ISO 2859-1</h3><div class="metric-list">
     <div class="metric"><span>Lot de référence</span><strong>${iso.lotSize} vues</strong></div>
     <div class="metric"><span>Niveau / NQA</span><strong>${iso.level} / ${iso.nqa}</strong></div>
     <div class="metric"><span>Lettre-code</span><strong>${iso.code}</strong></div>
-    <div class="metric"><span>Échantillon à contrôler</span><strong>${iso.sampleSize} vues</strong></div>
-    <div class="metric"><span>Décision</span><strong>${esc(isoDecisionText(iso))}</strong></div>
+    <div class="metric"><span>Vues retenues pour le contrôle visuel</span><strong>${iso.sampleSize} vues</strong></div>
+    <div class="metric"><span>Seuils d’acceptation / rejet</span><strong>${esc(isoDecisionText(iso))}</strong></div>
   </div></div>
   <div class="summary-card"><h3>Récolement</h3><div class="metric-list">
     <div class="metric"><span>Fichier utilisé</span><strong>${recoLabel}</strong></div>
@@ -2971,8 +2980,10 @@ $('summary').innerHTML=`<h2>Synthèse du contrôle</h2><div class="summary-grid"
 </div>`;
 $('controlContents').innerHTML=groupedControlsHtml();$('automaticChecks').open=false;
 melTextTarget('technicalNotice').textContent=lastTechnicalExecuted?
-  'Analyse technique des images exécutée sur l’échantillon ISO.':
-  'Analyse technique non effectuée. Les métadonnées, DPI, dimensions et histogrammes restent à vérifier si nécessaire.';
+  (/partie/i.test(melTechnicalExecutionLabel())?
+    'Analyse technique partiellement non concluante : le navigateur n’a pas pu décoder d’image pour les histogrammes. Cette limite ne démontre pas un défaut des fichiers.':
+    'Analyse technique des images exécutée sur l’échantillon ISO.') :
+  'Analyse technique non effectuée : les vérifications de métadonnées, résolution, dimensions et histogrammes ne peuvent pas être conclues.';
 const consolidatedRows=consolidatedAnomalies();
 $('reportContents').innerHTML=exhaustivitySummaryHtml()+buildReportMetierHtml(rows);
 $('qualityReport').open=false;
@@ -3313,8 +3324,9 @@ function buildReportTxt(){
   push('Images JPEG : '+stats.jpegCount);
   push('Images TIFF : '+stats.tiffCount);
   push('Fascicules détectés : '+stats.fascCount);
-  push('Anomalies signalées : '+stats.nonInfo.length);
-  push('Analyse technique des images : '+(lastTechnicalExecuted?'effectuée':'NON EFFECTUÉE (option désactivée)'));
+  push('Détections automatiques (avant regroupement) : '+stats.nonInfo.length);
+  push('Éléments à examiner (après regroupement) : '+consolidatedAnomalies().length);
+  push('Analyse technique des images : '+melTechnicalExecutionLabel());
   push('Alertes : '+stats.alertCount);
   push('Erreurs : '+stats.errorCount);
   blank();
