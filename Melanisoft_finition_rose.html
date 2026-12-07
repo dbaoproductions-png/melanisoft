@@ -182,7 +182,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — césure alertes / échantillon ISO</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — export consolidé alertes et ISO</div>
       </div>
     </div>
     <div class="mel-global-actions">
@@ -253,7 +253,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
         <p class="technical-notice" id="technicalNotice">Mode rapide par défaut : qualité technique des images non examinée. Les vérifications visuelles restent à faire.</p>
         <div class="actions">
           <button id="run">Analyser la livraison</button>
-          <button id="exportAttentionExcel" disabled>Exporter les points d’attention détaillés (Excel)</button>
+          <button id="exportAttentionExcel" disabled>Exporter le tableau consolidé : alertes + échantillon ISO (Excel)</button>
           <button id="exportHtml" disabled>Exporter le rapport général (TXT)</button>
           <button id="exportAleaExcel" disabled>Exporter le fichier d’échantillonnage ALÉA (Excel)</button>
         </div>
@@ -303,7 +303,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-iso-divider-11';
+const MEL_BUILD='2026-12-07-complete-iso-export-12';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -2650,15 +2650,13 @@ function melStartReview(){
   refreshRefectionInfo();
 }
 function melReviewRows(){
+  // Deux sections distinctes : TOUS les signalements, puis TOUTES les vues ISO.
+  // Une vue ISO sélectionnée dans un fascicule en anomalie doit aussi être
+  // visible dans la section ISO (et non seulement cachée dans l'alerte).
   const groups=consolidatedAnomalies();
   const rows=groups.map(group=>({kind:'anomaly',group,key:melAnomalyKey(group),samples:[]}));
-  const byFascicule=new Map(rows.map(row=>[melPath(row.group.path),row]));
   for(const sample of aleaRows){
-    const key=melSampleKey(sample);
-    const fascicule=melPath(anomalyFasciculeKey({path:sample.path}));
-    const parent=byFascicule.get(fascicule);
-    if(parent)parent.samples.push({sample,key});
-    else rows.push({kind:'sample',sample,key,samples:[]});
+    rows.push({kind:'sample',sample,key:melSampleKey(sample),samples:[]});
   }
   return rows;
 }
@@ -2826,9 +2824,12 @@ function renderReviewTable(){
   }
   $('reviewTable').innerHTML='<div class="table-wrap"><table class="review-table"><colgroup><col style="width:13%"><col style="width:26%"><col style="width:34%"><col style="width:27%"></colgroup><thead><tr>'+
     '<th>Type</th><th>Fichier / fascicule</th><th>Constats à vérifier</th><th>Décision et observations</th></tr></thead><tbody>'+
-    visible.slice(0,5000).map(row=>{
+    visible.slice(0,5000).map((row,index,shown)=>{
       if(row.kind==='sample'){
-        const s=row.sample;return '<tr><td class="review-origin">Contrôle visuel ISO</td><td class="review-file">'+
+        const s=row.sample;return (index===0||shown[index-1].kind!=='sample'?
+          '<tr class="review-sample-break"><td colspan="4">ÉCHANTILLON ISO — CONTRÔLE VISUEL'+
+          '<div class="small">Toutes les vues du tirage ISO sont présentées ci-dessous, même si leur fascicule comporte déjà une alerte</div></td></tr>':'')+
+          '<tr><td class="review-origin">Contrôle visuel ISO</td><td class="review-file">'+
           esc(s.path)+'</td><td>Contrôle visuel d’une vue. '+esc(s.isoTitle||'')+
           '</td><td>'+sampleBox(s,row.key)+'</td></tr>';
       }
@@ -3137,6 +3138,25 @@ function buildAttentionExcel(sourceRows){
     Number.isFinite(Number(a.count))?Number(a.count):'',
     a.observation!==undefined?a.observation:recoObservationForLine(a.line)
   ]);
+  // La liste consolidée sert à la fois de suivi des alertes et de liste
+  // d'échantillonnage. L'export inclut chaque vue ALÉA, même quand son
+  // fascicule figure déjà parmi les anomalies automatiques.
+  const isoRows=aleaRows.map((sample,i)=>[
+    i+1,
+    sample.path||sample.name||'',
+    'Contrôle visuel ISO — '+(sample.isoTitle||titleLabelForRow(sample)),
+    'À contrôler',
+    '',
+    'Vue tirée au sort selon ISO 2859-1 · '+(sample.isoSourceKind||'TIFF prioritaire, JPEG si absent')+
+      ' · Lettre '+(sample.isoCode||'—')+
+      ' · Ac '+(sample.isoAccept??'—')+' / Re '+(sample.isoReject??'—')+
+      '. Vérifier cadrage, marges, lisibilité, orientation, couleur et conformité au document original.',
+    '',
+    ''
+  ]);
+  // Le séparateur est une ligne Excel autonome et reste visible à l'impression.
+  const sectionRow=['ÉCHANTILLON ISO — CONTRÔLE VISUEL · '+isoRows.length+' vues','','','','','Fin des alertes automatiques · Début des vues du tirage ISO','',''];
+  const combinedRows=[...rows,...(isoRows.length?[sectionRow,...isoRows]:[])];
   const widths=[8,38,30,12,18,80,16,52];
   const rowHeight=row=>{
     const lines=row.reduce((max,v,i)=>{
@@ -3147,13 +3167,14 @@ function buildAttentionExcel(sourceRows){
     },1);
     return Math.min(409,Math.max(24,lines*15));
   };
-  const all=[headers,...rows];
+  const all=[headers,...combinedRows];
+  const dividerIndex=isoRows.length?rows.length+1:-1;
   const sheetRows=all.map((row,ri)=>{
-    const styleId=ri===0?1:(ri%2===1?3:2);
-    const height=ri===0?32:rowHeight(row);
+    const styleId=ri===0||ri===dividerIndex?1:(ri%2===1?3:2);
+    const height=ri===0?32:(ri===dividerIndex?44:rowHeight(row));
     return `<row r="${ri+1}" ht="${height}" customHeight="1">`+row.map((v,ci)=>xlsxCell(ri+1,ci+1,v,styleId)).join('')+'</row>';
   }).join('');
-  const endRow=Math.max(1,rows.length+1);
+  const endRow=Math.max(1,combinedRows.length+1);
   const created=new Date().toISOString();
   const sheetXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
@@ -3458,7 +3479,7 @@ $('melCopyDiagnostic').addEventListener('click',async()=>{
     $('melDiagnosticIntro').textContent='Sélectionnez le texte et utilisez Ctrl+C.';
   }
 });
-$('exportAttentionExcel').onclick=()=>{syncGallicaQCState();download('Melanisoft_points_attention_detailles.xlsx',buildAttentionExcel(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');};
+$('exportAttentionExcel').onclick=()=>{syncGallicaQCState();download('Melanisoft_controle_consolide_alertes_et_ISO.xlsx',buildAttentionExcel(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');};
 $('exportHtml').onclick=()=>{syncGallicaQCState();download('Melanisoft_rapport_general_reception.txt',buildGeneralReportTxt(),'text/plain;charset=utf-8');};
 $('exportAleaExcel').onclick=()=>{syncGallicaQCState();download('Melanisoft_echantillon_controle_visuel.xlsx',buildAleaExcel(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');};
 </script>
