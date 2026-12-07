@@ -2733,7 +2733,7 @@ function melReviewDetailsHtml(group){
     const lines=[...new Set(counts.map(x=>x.item.line).filter(Boolean))];
     shown.push('<div class="review-signal"><strong>Discordance sur le nombre de vues du fascicule</strong>'+
       '<p>Le récolement de l’établissement indique <strong>'+c.initial+' vues</strong>, tandis que le prestataire en déclare <strong>'+c.provider+' vues</strong>. '+
-      'Écart : <strong>'+Math.abs(diff)+' vue(s)</strong>.</p>'+
+      'Écart : <strong>'+Math.abs(diff)+(Math.abs(diff)>1?' vues':' vue')+'</strong>.</p>'+
       '<p><strong>Référence :</strong> '+esc(refs.join(', ')||group.path)+
       (lines.length?' · <strong>Ligne du récolement :</strong> '+esc(lines.join(', ')):'')+'</p>'+
       '<p><strong>À vérifier :</strong> comparer le nombre de vues attendu, le nombre déclaré et les images réellement livrées afin de déterminer s’il manque des vues ou s’il s’agit d’une erreur de saisie.</p></div>');
