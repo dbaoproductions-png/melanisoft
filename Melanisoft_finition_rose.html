@@ -196,6 +196,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
           <label class="field"><span>Dossier de conservation</span><input id="conservName" type="text" value="TIFF"></label>
         </div>
         <div class="field" style="margin-top:14px"><span>Dossier parent contenant les livraisons (ex. BEP_TOULOUSE)</span><input id="folder" type="file" webkitdirectory multiple></div>
+        <p id="melFolderFeedback" class="notice" role="status" aria-live="polite" style="margin-top:10px">Aucun dossier sélectionné. Choisissez le dossier parent BEP_TOULOUSE.</p>
         <div class="field" id="melTitleBox" style="display:none;margin-top:12px">
           <span>Livraison à contrôler</span>
           <select id="melTitleSelect" style="width:100%;max-width:100%" aria-label="Choisir le titre à contrôler"></select>
@@ -286,7 +287,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-04-fullscreen-5';
+const MEL_BUILD='2026-12-07-folder-feedback-6';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -712,30 +713,48 @@ function melPickReco(candidates){
 function melDiscoverTitles(){
   const titles=new Set();
   for(const f of allDeliveryFiles){
+    if(!['.jpg','.jpeg','.tif','.tiff'].includes(ext(f.name)))continue;
     const parts=(f.webkitRelativePath||f.name).split('/');
-    // Sélection d'un dossier parent contenant des sous-dossiers titres et images.
-    if(parts.length>=4 && parts.slice(2).some(p=>['jpeg','jpeg07','tiff'].includes(p.toLowerCase()))){
-      titles.add(parts.slice(0,2).join('/'));
-    }
+    // Ne pas se fonder sur un nom rigide comme JPEG / JPEG07 :
+    // repérer les sous-dossiers de titre qui contiennent effectivement des images.
+    if(parts.length>=3)titles.add(parts.slice(0,2).join('/'));
   }
   return [...titles].sort((a,b)=>a.localeCompare(b,'fr'));
+}
+function melFolderStatus(message,issue=false){
+  const el=$('melFolderFeedback');
+  if(el){el.textContent=message;el.style.borderLeftColor=issue?'#b00020':'#64162d';}
 }
 function melScopedFiles(){
   if(!melSelectedTitle)return allDeliveryFiles;
   return allDeliveryFiles.filter(f=>(f.webkitRelativePath||'').startsWith(melSelectedTitle+'/'));
 }
 function populateReco(){
-  allDeliveryFiles=[...$('folder').files];
-  const titles=melDiscoverTitles(),select=$('melTitleSelect'),box=$('melTitleBox');
-  box.style.display=titles.length?'block':'none';
-  if(titles.length){
-    const prior=melSelectedTitle;
-    select.replaceChildren();
-    titles.forEach(t=>{const o=document.createElement('option');o.value=t;o.textContent=t.split('/').pop();select.appendChild(o);});
-    melSelectedTitle=titles.includes(prior)?prior:titles[0];
-    select.value=melSelectedTitle;
-  }else melSelectedTitle='';
-  melRefreshRecoForTitle();
+  try{
+    allDeliveryFiles=[...$('folder').files];
+    melFolderStatus('Dossier reçu : '+allDeliveryFiles.length+' fichier(s). Identification des titres…');
+    const titles=melDiscoverTitles(),select=$('melTitleSelect'),box=$('melTitleBox');
+    box.style.display=titles.length?'block':'none';
+    if(titles.length){
+      const prior=melSelectedTitle;
+      select.replaceChildren();
+      titles.forEach(t=>{const o=document.createElement('option');o.value=t;o.textContent=t.split('/').pop();select.appendChild(o);});
+      melSelectedTitle=titles.includes(prior)?prior:titles[0];
+      select.value=melSelectedTitle;
+    }else melSelectedTitle='';
+    melRefreshRecoForTitle();
+    const images=files.filter(f=>['.jpg','.jpeg','.tif','.tiff'].includes(ext(f.name))).length;
+    melFolderStatus(allDeliveryFiles.length+
+      ' fichiers accessibles ; '+titles.length+' titre(s) identifié(s). '+
+      (melSelectedTitle?'Livraison active : '+melSelectedTitle.split('/').pop()+'. ':'')+
+      images+' image(s) dans la livraison active. '+
+      (validatedReco?'Récolement associé : '+(recoFolderSelection||validatedReco)+'. Cliquez sur « Analyser la livraison ».':
+        'Récolement non associé : vérifiez la zone « Fichier de récolement ».')+
+      (!titles.length?' Vérifiez que le dossier parent BEP_TOULOUSE contient bien les deux sous-dossiers et les images.':''));
+  }catch(error){
+    melFolderStatus('Erreur lors de la sélection du dossier : '+String(error&&error.message||error),true);
+    melShowDiagnostic(error,'Sélection du dossier de livraison');
+  }
 }
 function melRefreshRecoForTitle(){
   files=melScopedFiles();
@@ -769,9 +788,13 @@ function melRefreshRecoForTitle(){
   if(!files.length)status.textContent='Aucun fichier image repéré pour le titre sélectionné.';
 }
 $('folder').addEventListener('change',populateReco);
+$('folder').addEventListener('click',()=>melFolderStatus('Sélection du dossier en cours. Choisissez BEP_TOULOUSE dans la fenêtre du navigateur.'));
 $('melTitleSelect').addEventListener('change',event=>{
   melSelectedTitle=event.target.value;externalRecoFile=null;recoFolderSelection='';
   melRefreshRecoForTitle();
+  melFolderStatus('Livraison active : '+melSelectedTitle.split('/').pop()+
+    ' — '+files.length+' fichier(s) ; récolement : '+(recoFolderSelection||validatedReco||'non identifié')+
+    '. Cliquez sur « Analyser la livraison ».');
 });
 $('recoFolder').addEventListener('change',()=>{
   recoFolderFiles=[...$('recoFolder').files];
