@@ -182,7 +182,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — rapport et export harmonisés</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — tableau et contrôles visuels simplifiés</div>
       </div>
     </div>
     <div class="mel-global-actions">
@@ -271,7 +271,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       </div>
       <section id="anomalies" class="card" style="display:none">
         <h2>Tableau de contrôle consolidé</h2>
-        <p class="small">Une ligne par fascicule signalé, avec les vues de l’échantillon ISO associées lorsque c’est possible. Les alertes automatiques sont des points à vérifier, pas des défauts confirmés. Pour chaque ligne, vous pouvez décider manuellement de demander ou non une réfection.</p>
+        <p class="small">Deux parties : les points repérés automatiquement, puis les vues du tirage ISO. Une alerte n'est pas un défaut confirmé : vérifiez le constat avant de décider s'il faut demander une réfection. Chaque vue ISO est présentée même si son fascicule est déjà cité plus haut.</p>
         <div class="actions">
           <button type="button" id="saveReview" disabled>Enregistrer le suivi (JSON)</button>
           <button type="button" id="exportRefections" disabled>Exporter les demandes de réfection (Excel)</button>
@@ -288,7 +288,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
           <button type="button" id="reviewCollapseAll">Tout replier</button>
         </div>
         <div class="review-toolbar">
-          <select id="reviewOrigin"><option value="">Tous les éléments</option><option value="anomaly">Anomalies automatiques</option><option value="sample">Échantillon ISO</option></select>
+          <select id="reviewOrigin"><option value="">Tous les éléments</option><option value="anomaly">Points repérés automatiquement</option><option value="sample">Vues du contrôle visuel ISO</option></select>
           <select id="reviewStatus"><option value="">Tous les statuts</option></select>
           <input id="reviewSearch" type="search" placeholder="Rechercher un fascicule, fichier ou contrôle…">
         </div>
@@ -303,7 +303,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-editorial-overhaul-16c';
+const MEL_BUILD='2026-12-07-editorial-overhaul-16d';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -2872,70 +2872,72 @@ function renderReviewTable(){
   const n=aleaRows.length;
   const doneA=rows.filter(row=>row.kind==='anomaly'&&melReviewStatus(row.key).startsWith('Contrôlé')).length;
   const doneS=aleaRows.filter(row=>melReviewStatus(melSampleKey(row)).startsWith('Contrôlé')).length;
-  melTextTarget('reviewProgress').textContent=doneA+' / '+a+' fascicules avec anomalie contrôlés ; '+
-    doneS+' / '+n+' vues de l’échantillon ISO contrôlées. Les décisions restent indépendantes.';
-  const sampleBox=(sample,key,showDecision=true)=>'<div class="review-sample"><span class="review-origin">Vue ISO · '+
-    esc(sample.isoTitle||titleLabelForRow(sample))+'</span> — '+esc(sample.path)+
-    '<div class="small">Lettre '+esc(sample.isoCode||'—')+
-    ' · Ac '+esc(sample.isoAccept??'—')+' / Re '+esc(sample.isoReject??'—')+
-    ' · TIFF prioritaire, JPEG si absent</div>'+
-    melReviewSelect(key,melReviewStatus(key))+
+  melTextTarget('reviewProgress').textContent=doneA+' / '+a+' points automatiques vérifiés · '+
+    doneS+' / '+n+' vues de l’échantillon ISO vérifiées. Les deux vérifications restent indépendantes.';
+  const sampleBox=(sample,key,showDecision=true,showStatus=true)=>'<div class="review-sample">'+
+    '<div class="small">Échantillon ISO · lettre-code '+esc(sample.isoCode||'—')+
+    ' · seuils Ac '+esc(sample.isoAccept??'—')+' / Re '+esc(sample.isoReject??'—')+
+    ' · TIFF retenu en priorité, JPEG si absent</div>'+
+    (showStatus?melReviewSelect(key,melReviewStatus(key)):'')+
     (showDecision?melRefectionSelect(key):'')+melRefectionForm(key)+
     '<textarea class="mel-review-comment" data-key="'+esc(key)+'" placeholder="Contrôle visuel : cadrage, marges, lisibilité, couleur…">'+
     esc(MelReview.comments.get(key)||'')+'</textarea>'+
-    '<details class="review-panel"><summary>Huit points du contrôle visuel</summary><div class="review-content">'+
+    '<details class="review-panel"><summary>Les 8 points à contrôler sur cette vue</summary><div class="review-content">'+
     MEL_VISUAL_CHECKS.map((label,i)=>'<label class="mel-visual-check"><input type="checkbox" class="mel-check" data-key="'+
       esc(key)+'" data-point="'+i+'"'+(MelReview.checks.get(key)?.has(i)?' checked':'')+'>'+
       esc(label)+'</label>').join('')+'</div></details></div>';
   if($('reviewView').value==='simple'){
     $('reviewTable').innerHTML='<div class="table-wrap"><table class="review-simple-table">'+
-      '<thead><tr><th>Type de vérification</th><th>Fichier / fascicule</th><th>Point à examiner</th><th>Vérification et réfection</th></tr></thead><tbody>'+
+      '<thead><tr><th>Catégorie de contrôle</th><th>Élément concerné</th><th>Point à examiner</th><th>Vérification et décision</th></tr></thead><tbody>'+
       visible.slice(0,5000).map((row,index,shown)=>{
         const isSample=row.kind==='sample',data=isSample?row.sample:row.group;
         const key=row.key,mainTitle=isSample?'5. Échantillonnage ISO et restitution':melReviewCategories(data);
         const detail=isSample
-          ?sampleBox(data,key,false)
+          ?sampleBox(data,key,false,false)
           :'<div class="review-content"><strong>Détail des constats</strong>'+melReviewDetailsHtml(data)+
             melRefectionForm(key)+
             '<textarea class="mel-review-comment" data-key="'+esc(key)+'" placeholder="Précisez votre vérification, les éléments consultés ou la justification de votre décision…">'+
             esc(MelReview.comments.get(key)||'')+'</textarea>'+
             (row.samples.length?'<div class="review-subchecks"><strong>Vues ISO liées</strong>'+
               row.samples.map(({sample,key:sampleKey})=>sampleBox(sample,sampleKey)).join('')+'</div>':'')+'</div>';
-        const title=isSample?'Contrôle visuel : '+(data.isoTitle||''):data.nature||'';
+        const title=isSample?'Vue retenue pour le contrôle visuel':data.nature||'';
         return (isSample&&(index===0||shown[index-1].kind!=='sample')?
           '<tr class="review-sample-break"><td colspan="4">ÉCHANTILLON ISO — CONTRÔLE VISUEL'+
           '<div class="small">Fin des signalements automatiques · Début des vues sélectionnées pour vérification humaine</div></td></tr>':'')+
           '<tr><td class="review-origin">'+esc(mainTitle)+'</td>'+
           '<td class="review-file">'+esc(data.path||'')+'</td>'+
           '<td><strong>'+esc(title)+'</strong><div class="review-mini">'+
-            (isSample?'Vue tirée au sort pour le contrôle visuel':data.count+' constat'+(data.count>1?'s':'')+' automatique'+(data.count>1?'s':'')+' regroupé'+(data.count>1?'s':''))+'</div></td>'+
+            (isSample?'Vérifier les huit points du contrôle visuel':melConsolidatedFindingBlocks(data).length+
+              ' point'+(melConsolidatedFindingBlocks(data).length>1?'s':'')+' distinct'+
+              (melConsolidatedFindingBlocks(data).length>1?'s':'')+' à examiner')+'</div></td>'+
           '<td>'+melReviewSelect(key,melReviewStatus(key))+
           melRefectionSelect(key)+
           '<details class="review-simple-details" data-review-key="'+esc(key)+'"'+(MEL_REVIEW_EXPANDED.has(key)?' open':'')+'>'+
-          '<summary>Consulter les détails et ajouter une observation</summary>'+detail+'</details></td></tr>';
+          '<summary>Détails et observations</summary>'+detail+'</details></td></tr>';
       }).join('')+'</tbody></table></div>'+
       (visible.length>5000?'<p class="small">Affichage limité aux 5 000 premiers groupes.</p>':'');
     return;
   }
   $('reviewTable').innerHTML='<div class="table-wrap"><table class="review-table"><colgroup><col style="width:13%"><col style="width:26%"><col style="width:34%"><col style="width:27%"></colgroup><thead><tr>'+
-    '<th>Type</th><th>Fichier / fascicule</th><th>Constats à vérifier</th><th>Décision et observations</th></tr></thead><tbody>'+
+    '<th>Catégorie de contrôle</th><th>Élément concerné</th><th>Point à examiner</th><th>Vérification et décision</th></tr></thead><tbody>'+
     visible.slice(0,5000).map((row,index,shown)=>{
       if(row.kind==='sample'){
         const s=row.sample;return (index===0||shown[index-1].kind!=='sample'?
           '<tr class="review-sample-break"><td colspan="4">ÉCHANTILLON ISO — CONTRÔLE VISUEL'+
           '<div class="small">Toutes les vues du tirage ISO sont présentées ci-dessous, même si leur fascicule comporte déjà une alerte</div></td></tr>':'')+
           '<tr><td class="review-origin">Contrôle visuel ISO</td><td class="review-file">'+
-          esc(s.path)+'</td><td>Contrôle visuel d’une vue. '+esc(s.isoTitle||'')+
+          esc(s.path)+'</td><td>Vue retenue pour le contrôle visuel · '+esc(s.isoTitle||'')+
           '</td><td>'+sampleBox(s,row.key)+'</td></tr>';
       }
       const g=row.group;
       return '<tr><td class="review-origin">'+esc(melReviewCategories(g))+'</td>'+
-        '<td class="review-file">'+esc(g.path)+'<div class="small">Récolement : '+esc(g.line||'—')+
-        ' · '+g.count+' constat(s)</div></td><td><strong>'+esc(g.nature)+'</strong>'+
+        '<td class="review-file">'+esc(melReferenceIsPlaceholder(g.path)&&g.line?'Ligne '+g.line+' du récolement':g.path)+
+        (g.line?'<div class="small">Ligne du récolement : '+esc(g.line)+'</div>':'')+
+        '</td><td><strong>'+esc(g.nature)+'</strong>'+
         '<div class="small">'+melReviewDetailsHtml(g)+'</div></td><td>'+
         melReviewSelect(row.key,melReviewStatus(row.key))+
         melRefectionSelect(row.key)+melRefectionForm(row.key)+
-        '<textarea class="mel-review-comment" data-key="'+esc(row.key)+'" placeholder="Justification métier, réfection éventuelle, contrôle sur les originaux…">'+
+        '<textarea class="mel-review-comment" data-key="'+esc(row.key)+'" placeholder="Notez les éléments vérifiés, les justificatifs consultés ou la raison de votre décision…">'+
         esc(MelReview.comments.get(row.key)||'')+'</textarea>'+
         (row.samples.length?'<div class="review-subchecks">'+row.samples.map(({sample,key})=>
           sampleBox(sample,key)).join('')+'</div>':'')+'</td></tr>';
@@ -3462,8 +3464,8 @@ window.GallicaQC = GallicaQC;
 
 /* Le suivi de vérification reste un état métier séparé des résultats ISO. */
 $('reviewOrigin').addEventListener('change',renderReviewTable);
-$('reviewStatus').innerHTML='<option value="">Tous les statuts</option>'+
-  MEL_REVIEW_OPTIONS.map(status=>'<option value="'+esc(status)+'">'+esc(status)+'</option>').join('');
+$('reviewStatus').innerHTML='<option value="">Tous les états de vérification</option>'+
+  MEL_REVIEW_OPTIONS.map(status=>'<option value="'+esc(status)+'">'+esc(melReviewLabel(status))+'</option>').join('');
 $('reviewStatus').addEventListener('change',renderReviewTable);
 $('reviewView').addEventListener('change',renderReviewTable);
 $('reviewFullScreen').addEventListener('click',toggleMelReviewFullScreen);
