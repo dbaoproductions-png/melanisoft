@@ -167,7 +167,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — sélection rapide par périodique</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — sélection simple et récolements</div>
       </div>
     </div>
     <div class="mel-global-actions">
@@ -190,54 +190,35 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       </section>
       <section id="parametres" class="card">
         <h2>Paramètres de livraison</h2>
-        <p class="small">Choisissez le périodique à contrôler. Pour éviter de charger deux grandes collections, sélectionnez directement son sous-dossier (La Démocratie ou Le Télégramme).</p>
+        <p class="small">Sélectionnez le dossier de livraison. Mélanisoft répertorie les fichiers Excel ou CSV qu’il contient et vous laisse choisir le récolement dans la liste.</p>
         <div class="grid-2">
           <label class="field"><span>Dossier de consultation</span><input id="consultName" type="text" value="JPEG"></label>
           <label class="field"><span>Dossier de conservation</span><input id="conservName" type="text" value="TIFF"></label>
         </div>
-        <div class="field" style="margin-top:14px;border:2px solid #64162d">
- <span>Mode recommandé : sélectionner d'abord le titre dans le dossier parent</span>
- <button type="button" id="melParentQuick">Ouvrir BEP_TOULOUSE (sans charger les images)</button>
- <div id="melQuickTitleBox" style="display:none;margin-top:12px">
-  <label for="melQuickTitle" class="small">Périodique à contrôler aujourd'hui</label>
-  <select id="melQuickTitle" style="width:100%;max-width:100%"></select>
-  <button type="button" id="melQuickLoad" style="margin-top:8px">Charger ce périodique uniquement</button>
- </div>
- <p id="melQuickMessage" class="small" role="status">Fonction disponible sur les versions compatibles d'Edge et Chrome.</p>
- </div>
- <div class="field" style="margin-top:14px;border:1px solid #e4dfe2">
- <span>1 — Choisir le périodique à contrôler (mode rapide)</span>
- <input id="melSingleTitleFolder" type="file" webkitdirectory multiple>
- <p class="small">Sélectionnez BEP_TOULOUSE_DEMOCRATIE ou BEP_TOULOUSE_LE_TELEGRAMME, pas BEP_TOULOUSE. Seul ce titre sera chargé.</p>
- </div>
- <details style="margin-top:10px"><summary class="small" style="cursor:pointer;font-weight:700">Autre méthode : sélectionner le dossier parent complet (plus lent)</summary>
- <div class="field" style="margin-top:10px"><span>Dossier parent BEP_TOULOUSE</span><input id="folder" type="file" webkitdirectory multiple></div>
- </details>
-        <p id="melFolderFeedback" class="notice" role="status" aria-live="polite" style="margin-top:10px">Initialisation de Mélanisoft…</p>
-        <div class="actions" style="margin:8px 0 0">
-          <button type="button" id="melProcessFolder">Afficher les livraisons du dossier sélectionné</button>
+        <div class="field" style="margin-top:14px">
+          <span>1. Dossier à contrôler</span>
+          <input id="folder" type="file" webkitdirectory multiple aria-label="Sélectionner un dossier de livraison">
+          <p class="small">Exemple : BEP_TOULOUSE. Les sous-dossiers sont inclus.</p>
         </div>
+        <p id="melFolderFeedback" class="notice" role="status" aria-live="polite" style="margin-top:10px">Aucun dossier sélectionné.</p>
         <div class="field" id="melTitleBox" style="display:none;margin-top:12px">
-          <span>Livraison à contrôler</span>
-          <select id="melTitleSelect" style="width:100%;max-width:100%" aria-label="Choisir le titre à contrôler"></select>
-          <small class="small">Les contrôles ne portent que sur ce titre ; les récolements au niveau du dossier parent restent accessibles.</small>
+          <label for="melTitleSelect" class="small"><strong>2. Périodique à contrôler</strong></label>
+          <select id="melTitleSelect" style="width:100%;max-width:100%" aria-label="Périodique à contrôler"></select>
+          <p class="small">Si le dossier contient plusieurs périodiques, choisissez celui du contrôle. Les images des autres périodiques ne seront pas analysées.</p>
         </div>
         <div id="recoBox" class="card" style="background:#fff;margin-top:14px;box-shadow:none">
-          <h3>Fichier de récolement</h3>
-          <p class="small">Choisissez votre fichier de récolement Excel (ou CSV), même s’il se trouve hors du dossier de livraison.</p>
-          <div class="field"><span>Sélectionner un fichier de récolement</span>
+          <h3>3. Fichier de récolement</h3>
+          <p class="small">Les tableurs présents dans le dossier sélectionné et ses sous-dossiers sont proposés automatiquement. Choisissez celui à utiliser.</p>
+          <div id="recoDetected" style="display:none;margin-top:12px">
+            <label for="recoSelect" class="small"><strong>Récolement Excel ou CSV</strong></label>
+            <select id="recoSelect" aria-label="Récolement détecté" style="width:100%;max-width:100%"></select>
+            <button id="validateReco" type="button" style="margin-top:8px">Utiliser ce récolement</button>
+          </div>
+          <div class="field" style="margin-top:12px">
+            <label class="small" for="recoFile">Ou choisir un fichier Excel situé hors du dossier sélectionné</label>
             <input id="recoFile" type="file" accept=".xlsx,.xls,.csv">
           </div>
-          <div class="field" style="margin-top:10px">
-            <span>Ou autoriser l’accès au dossier contenant les récolements</span>
-            <input id="recoFolder" type="file" webkitdirectory multiple aria-label="Dossier contenant les récolements">
-            <small class="small">Mélanisoft recherche les fichiers Excel et CSV dans ce dossier et ses sous-dossiers. Le navigateur n’autorise pas une recherche sur tout le disque sans sélection préalable.</small>
-          </div>
-          <div id="recoDetected" style="display:none;margin-top:12px">
-            <p class="small">Récolement(s) repéré(s) dans le dossier de livraison :</p>
-            <select id="recoSelect" aria-label="Récolement détecté dans la livraison"></select>
-            <button id="validateReco" type="button">Choisir ce récolement</button>
-          </div>
+          <input id="recoFolder" type="file" webkitdirectory multiple style="display:none" aria-hidden="true">
           <p id="recoStatus" class="small" role="status">Aucun récolement sélectionné.</p>
           <div id="sourceDiagnostic" class="small" role="status" style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">Sélectionnez le dossier de livraison et le fichier de récolement pour préparer le contrôle.</div>
         </div>
@@ -307,7 +288,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-title-first-8';
+const MEL_BUILD='2026-12-07-simple-reco-9';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -735,9 +716,12 @@ function melDiscoverTitles(){
   for(const f of allDeliveryFiles){
     if(!['.jpg','.jpeg','.tif','.tiff'].includes(ext(f.name)))continue;
     const parts=(f.webkitRelativePath||f.name).split('/');
-    // Ne pas se fonder sur un nom rigide comme JPEG / JPEG07 :
-    // repérer les sous-dossiers de titre qui contiennent effectivement des images.
-    if(parts.length>=3)titles.add(parts.slice(0,2).join('/'));
+    if(parts.length<3)continue;
+    const second=(parts[1]||'').toLowerCase();
+    // Si l'utilisateur choisit directement un périodique, JPEG/TIFF est au niveau 2.
+    if(['jpeg','jpeg07','tiff',cfg().consultNorm,cfg().conservNorm].includes(second))
+      titles.add(parts[0]);
+    else titles.add(parts.slice(0,2).join('/'));
   }
   return [...titles].sort((a,b)=>a.localeCompare(b,'fr'));
 }
@@ -752,184 +736,77 @@ function melScopedFiles(){
 function populateReco(){
   try{
     allDeliveryFiles=[...$('folder').files];
-    melFolderStatus('Dossier reçu : '+allDeliveryFiles.length+' fichier(s). Identification des titres…');
     const titles=melDiscoverTitles(),select=$('melTitleSelect'),box=$('melTitleBox');
-    box.style.display=titles.length?'block':'none';
+    select.replaceChildren();
     if(titles.length){
-      const prior=melSelectedTitle;
-      select.replaceChildren();
-      titles.forEach(t=>{const o=document.createElement('option');o.value=t;o.textContent=t.split('/').pop();select.appendChild(o);});
-      melSelectedTitle=titles.includes(prior)?prior:titles[0];
-      select.value=melSelectedTitle;
-    }else melSelectedTitle='';
+      const o=document.createElement('option');o.value='';o.textContent='— Choisir le périodique —';select.appendChild(o);
+      titles.forEach(t=>{const opt=document.createElement('option');opt.value=t;opt.textContent=t.split('/').pop();select.appendChild(opt);});
+    }
+    box.style.display=titles.length>0?'block':'none';
+    melSelectedTitle=titles.length===1?titles[0]:'';
+    select.value=melSelectedTitle;
+    externalRecoFile=null;recoFolderSelection='';validatedReco='';
     melRefreshRecoForTitle();
-    const images=files.filter(f=>['.jpg','.jpeg','.tif','.tiff'].includes(ext(f.name))).length;
-    melFolderStatus(allDeliveryFiles.length+
-      ' fichiers accessibles ; '+titles.length+' titre(s) identifié(s). '+
-      (melSelectedTitle?'Livraison active : '+melSelectedTitle.split('/').pop()+'. ':'')+
-      images+' image(s) dans la livraison active. '+
-      (validatedReco?'Récolement associé : '+(recoFolderSelection||validatedReco)+'. Cliquez sur « Analyser la livraison ».':
-        'Récolement non associé : vérifiez la zone « Fichier de récolement ».')+
-      (!titles.length?' Vérifiez que le dossier parent BEP_TOULOUSE contient bien les deux sous-dossiers et les images.':''));
+    const images=allDeliveryFiles.filter(f=>['.jpg','.jpeg','.tif','.tiff'].includes(ext(f.name))).length;
+    melFolderStatus(allDeliveryFiles.length+' fichiers accessibles, '+images+' images, '+titles.length+
+      ' périodique(s) détecté(s). '+(titles.length>1?'Choisissez le périodique à contrôler. ': '')+
+      recoCandidates.length+' récolement(s) potentiel(s) listé(s).');
   }catch(error){
-    melFolderStatus('Erreur lors de la sélection du dossier : '+String(error&&error.message||error),true);
-    melShowDiagnostic(error,'Sélection du dossier de livraison');
+    melFolderStatus('Impossible d’examiner le dossier : '+String(error&&error.message||error),true);
+    melShowDiagnostic(error,'Sélection du dossier');
   }
 }
 function melRefreshRecoForTitle(){
   files=melScopedFiles();
   lastIsoPlan=null;updateIsoPreview(null);
-  const allCandidates=allDeliveryFiles.filter(f=>['.xls','.xlsx','.csv'].includes(ext(f.name))&&!/^~\$/.test(f.name));
-  recoCandidates=allCandidates.map(f=>f.webkitRelativePath||f.name);
-  const detected=$('recoDetected'),sel=$('recoSelect'),prior=validatedReco;
-  sel.replaceChildren();
-  recoCandidates.forEach(p=>{const o=document.createElement('option');o.value=p;o.textContent=p;sel.appendChild(o);});
-  detected.style.display=recoCandidates.length?'block':'none';
-  const pool=allCandidates.concat(recoFolderFiles);
-  const pick=melPickReco(pool);
-  // Prioriser le titre sélectionné plutôt qu'une décision antérieure d'un autre titre.
-  if(pick.file){
-    const inParent=allCandidates.includes(pick.file);
-    if(inParent){externalRecoFile=pick.file;recoFolderSelection=pick.file.webkitRelativePath||pick.file.name;validatedReco=externalRecoPath(pick.file);}
-    else{externalRecoFile=pick.file;recoFolderSelection=pick.file.webkitRelativePath||pick.file.name;validatedReco=externalRecoPath(pick.file);}
-  }else if(externalRecoFile&&!recoFolderSelection){
-    validatedReco=externalRecoPath(externalRecoFile);
-  }else{
-    externalRecoFile=null;recoFolderSelection='';validatedReco='';
+  const candidates=allDeliveryFiles.filter(f=>['.xlsx','.xls','.csv'].includes(ext(f.name))&&!/^~\\$/.test(f.name));
+  recoCandidates=candidates.map(f=>f.webkitRelativePath||f.name);
+  const sel=$('recoSelect');sel.replaceChildren();
+  const placeholder=document.createElement('option');
+  placeholder.value='';placeholder.textContent='— Choisir le récolement —';sel.appendChild(placeholder);
+  for(const path of recoCandidates){
+    const option=document.createElement('option');option.value=path;option.textContent=path;
+    sel.appendChild(option);
   }
-  if(validatedReco&&recoCandidates.includes(validatedReco))sel.value=validatedReco;
+  $('recoDetected').style.display=recoCandidates.length?'block':'none';
+  // Proposer, sans imposer, le tableur portant le nom du périodique sélectionné.
+  const matched=melSelectedTitle?melPickReco(candidates).file:null;
+  if(matched)sel.value=matched.webkitRelativePath||matched.name;
+  validatedReco='';externalRecoFile=null;recoFolderSelection='';
   invalidatePreviousAnalysis();
-  const status=$('recoStatus');
-  if(validatedReco){
-    status.innerHTML='<span class="ok">Récolement associé à '+esc(periodicalFolderName())+' : '+esc(recoFolderSelection||validatedReco)+'</span>';
-  }else if(pick.reason){
-    status.textContent=pick.reason+' Choisissez le bon fichier dans la liste ou manuellement.';
-  }
-  if(!files.length)status.textContent='Aucun fichier image repéré pour le titre sélectionné.';
+  $('recoStatus').textContent=recoCandidates.length?
+    recoCandidates.length+' fichier(s) de récolement proposé(s). Vérifiez la liste, puis cliquez sur « Utiliser ce récolement ».':
+    'Aucun tableur trouvé dans le dossier sélectionné. Choisissez un fichier externe si nécessaire.';
 }
 
-function melQuickMessage(message){$('melQuickMessage').textContent=message;}
-function melQuickFile(file,path){
-  Object.defineProperty(file,'webkitRelativePath',{value:path,configurable:true});
-  return file;
-}
-async function melQuickOpen(){
-  if(!window.showDirectoryPicker){
-    melQuickMessage('Ce navigateur ne permet pas ce mode. Utilisez le sélecteur d’un seul périodique ci-dessous.');
-    return;
-  }
-  try{
-    const h=await window.showDirectoryPicker({mode:'read'}),dirs=new Map(),recos=[];
-    for await(const [name,item] of h.entries()){
-      if(item.kind==='directory')dirs.set(name,item);
-      if(item.kind==='file'&&/\.(xlsx|xls|csv)$/i.test(name))
-        recos.push(melQuickFile(await item.getFile(),h.name+'/'+name));
-    }
-    melQuickParent=h;melQuickDirs=dirs;melQuickReco=recos;
-    const sel=$('melQuickTitle');sel.replaceChildren();
-    const placeholder=document.createElement('option');
-    placeholder.value='';placeholder.textContent='Choisissez un titre';
-    sel.appendChild(placeholder);
-    [...dirs.keys()].sort().forEach(name=>{
-      const o=document.createElement('option');o.value=name;o.textContent=name;sel.appendChild(o);
-    });
-    $('melQuickTitleBox').style.display=dirs.size?'block':'none';
-    melQuickMessage(dirs.size+' sous-dossiers disponibles, '+recos.length+
-      ' récolements repérés. Aucune image chargée : choisissez votre titre.');
-  }catch(e){if(e.name!=='AbortError')melQuickMessage('Sélection avancée impossible : '+e.message);}
-}
-async function melQuickLoad(){
-  const name=$('melQuickTitle').value;
-  if(!name||!melQuickDirs.has(name)){melQuickMessage('Choisissez un titre dans la liste.');return;}
-  const button=$('melQuickLoad');button.disabled=true;
-  try{
-    const stack=[{handle:melQuickDirs.get(name),path:melQuickParent.name+'/'+name}],selected=[];
-    melQuickMessage('Lecture des fichiers de '+name+' uniquement…');
-    while(stack.length){
-      const current=stack.pop();
-      for await(const [part,item] of current.handle.entries()){
-        const path=current.path+'/'+part;
-        if(item.kind==='directory')stack.push({handle:item,path});
-        else{
-          selected.push(melQuickFile(await item.getFile(),path));
-          if(selected.length%200===0){
-            melQuickMessage(name+' : '+selected.length+' fichiers repérés…');
-            await new Promise(resolve=>requestAnimationFrame(resolve));
-          }
-        }
-      }
-    }
-    allDeliveryFiles=melQuickReco.concat(selected);
-    melSelectedTitle=melQuickParent.name+'/'+name;
-    externalRecoFile=null;recoFolderSelection='';
-    melRefreshRecoForTitle();
-    const sel=$('melTitleSelect');sel.replaceChildren();
-    const opt=document.createElement('option');opt.value=melSelectedTitle;opt.textContent=name;
-    sel.appendChild(opt);sel.value=melSelectedTitle;
-    $('melTitleBox').style.display='block';
-    melQuickMessage(name+' : '+selected.length+' fichiers chargés. '+
-      (validatedReco?'Récolement associé : '+(recoFolderSelection||validatedReco)+'.':'Choisissez le récolement manuellement.')+
-      ' L’autre collection n’a pas été parcourue.');
-    melFolderStatus(name+' sélectionné, '+selected.length+' fichiers. Lancez le contrôle.');
-  }catch(e){melQuickMessage('Chargement impossible : '+e.message);melShowDiagnostic(e,'Chargement du titre');}
-  finally{button.disabled=false;}
-}
-
-$('melParentQuick').addEventListener('click',melQuickOpen);
-$('melQuickLoad').addEventListener('click',melQuickLoad);
-$('melSingleTitleFolder').addEventListener('change',()=>{
-  try{
-    const input=[...$('melSingleTitleFolder').files];
-    if(!input.length)return;
-    const root=(input[0].webkitRelativePath||'').split('/')[0]||'Périodique';
-    melSelectedTitle=root;allDeliveryFiles=input;
-    externalRecoFile=null;recoFolderSelection='';
-    melRefreshRecoForTitle();
-    $('melTitleBox').style.display='block';
-    const sel=$('melTitleSelect');sel.replaceChildren();
-    const opt=document.createElement('option');opt.value=root;opt.textContent=root;sel.appendChild(opt);sel.value=root;
-    melFolderStatus('Périodique sélectionné : '+root+' — '+input.length+
-      ' fichiers chargés. L’autre collection reste exclue. Choisissez son récolement Excel ci-dessous, puis lancez le contrôle.');
-  }catch(error){melShowDiagnostic(error,'Sélection du périodique');}
-});
 $('folder').addEventListener('change',populateReco);
-$('folder').addEventListener('input',()=>{
-  if($('folder').files&&$('folder').files.length)populateReco();
-});
-$('folder').addEventListener('click',()=>melFolderStatus(
-  'Sélection en cours. Choisissez BEP_TOULOUSE puis confirmez, si le navigateur le demande, l’accès aux fichiers.'));
-$('melProcessFolder').addEventListener('click',()=>{
-  const count=$('folder').files?.length||0;
-  if(count)populateReco();
-  else melFolderStatus('Aucun fichier transmis par le navigateur : sélectionnez BEP_TOULOUSE ci-dessus, puis confirmez l’accès aux fichiers.',true);
-});
-melFolderStatus('Interface prête — sélectionnez BEP_TOULOUSE, puis vérifiez que les deux livraisons apparaissent ci-dessous.');
 $('melTitleSelect').addEventListener('change',event=>{
-  melSelectedTitle=event.target.value;externalRecoFile=null;recoFolderSelection='';
+  melSelectedTitle=event.target.value;
   melRefreshRecoForTitle();
-  melFolderStatus('Livraison active : '+melSelectedTitle.split('/').pop()+
-    ' — '+files.length+' fichier(s) ; récolement : '+(recoFolderSelection||validatedReco||'non identifié')+
-    '. Cliquez sur « Analyser la livraison ».');
-});
-$('recoFolder').addEventListener('change',()=>{
-  recoFolderFiles=[...$('recoFolder').files];
-  recoFolderSelection='';
-  if(recoFolderFiles.length)externalRecoFile=null;
-  melRefreshRecoForTitle();
+  melFolderStatus(melSelectedTitle?'Périodique choisi : '+periodicalFolderName()+
+    ' — '+files.length+' fichiers. Choisissez maintenant le récolement.':
+    'Choisissez le périodique à contrôler.');
 });
 $('recoFile').addEventListener('change',()=>{
   const f=$('recoFile').files[0]||null;
+  if(!f)return;
   externalRecoFile=f;recoFolderSelection='';
   validatedReco=externalRecoPath(f);
-  $('recoStatus').innerHTML=f?'<span class="ok">Fichier sélectionné : '+esc(f.name)+'</span>':'Aucun récolement sélectionné.';
+  $('recoStatus').textContent='Récolement externe choisi : '+f.name;
   invalidatePreviousAnalysis();
 });
-$('validateReco').onclick=()=>{
-  validatedReco=$('recoSelect').value||'';
-  if(validatedReco){externalRecoFile=null;recoFolderSelection='';$('recoFile').value='';}
-  $('recoStatus').innerHTML=validatedReco?'<span class="ok">Fichier validé : '+esc(validatedReco)+'</span>':'<span class="warn">Aucun fichier sélectionné</span>';
+$('validateReco').addEventListener('click',()=>{
+  const path=$('recoSelect').value;
+  if(!path){$('recoStatus').textContent='Choisissez un récolement dans la liste.';return;}
+  const f=allDeliveryFiles.find(f=>(f.webkitRelativePath||f.name)===path);
+  if(!f){$('recoStatus').textContent='Fichier introuvable : sélectionnez de nouveau le dossier.';return;}
+  externalRecoFile=f;recoFolderSelection=path;
+  validatedReco=externalRecoPath(f);
+  $('recoFile').value='';
   invalidatePreviousAnalysis();
-};
+  $('recoStatus').innerHTML='<span class="ok">Récolement sélectionné : '+esc(path)+'</span>';
+});
+melFolderStatus('Interface prête : sélectionnez un dossier puis choisissez le récolement dans la liste.');
 
 // La colonne Nombre doit rester lisible :
 // - pour les contrôles de comptage, elle affiche le total utile ;
