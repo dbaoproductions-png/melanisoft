@@ -203,9 +203,9 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
             <input id="recoFile" type="file" accept=".xlsx,.xls,.csv">
           </div>
           <div id="recoDetected" style="display:none;margin-top:12px">
-            <p class="small">Ou choisir un récolement détecté dans le dossier de livraison :</p>
+            <p class="small">Récolement(s) repéré(s) dans le dossier de livraison :</p>
             <select id="recoSelect" aria-label="Récolement détecté dans la livraison"></select>
-            <button id="validateReco" type="button">Valider ce fichier de récolement</button>
+            <button id="validateReco" type="button">Choisir ce récolement</button>
           </div>
           <p id="recoStatus" class="small" role="status">Aucun récolement sélectionné.</p>
           <div id="sourceDiagnostic" class="small" role="status" style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">Sélectionnez le dossier de livraison et le fichier de récolement pour préparer le contrôle.</div>
@@ -674,22 +674,42 @@ function invalidatePreviousAnalysis(){
   if(typeof MelReview!=='undefined')MelReview.loaded=false;
   updateSourceDiagnostic();
 }
+function recoAutoCandidate(paths){
+  // Selection automatique uniquement si un seul candidat plausible existe.
+  if(paths.length===1)return paths[0];
+  const normalized=p=>String(p||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const strong=paths.filter(p=>{
+    const name=normalized(p.split('/').pop());
+    return /(^|[_\s-])(rec(?:olement)?|recolement)(?=[_\s.-]|\d|$)/.test(name) ||
+      /(^|[_\s-])livraison(?=[_\s.-]|$)/.test(name)&&/\b(rec|oll)\b/.test(name);
+  });
+  return strong.length===1?strong[0]:'';
+}
 function populateReco(){
   files=[...$('folder').files];
-  lastIsoPlan=null; updateIsoPreview(null);
-  recoCandidates=files.filter(f=>['.xls','.xlsx','.csv'].includes(ext(f.name))).map(f=>f.webkitRelativePath);
-  const detected=$('recoDetected'), sel=$('recoSelect');
-  sel.innerHTML='';
+  lastIsoPlan=null;updateIsoPreview(null);
+  recoCandidates=files.filter(f=>['.xls','.xlsx','.csv'].includes(ext(f.name))&&!/^~\$/.test(f.name))
+    .map(f=>f.webkitRelativePath||f.name);
+  const detected=$('recoDetected'),sel=$('recoSelect'),previous=validatedReco;
+  sel.replaceChildren();
   recoCandidates.forEach(p=>{const o=document.createElement('option');o.value=p;o.textContent=p;sel.appendChild(o);});
   detected.style.display=recoCandidates.length?'block':'none';
-  if(externalRecoFile){
-    validatedReco=externalRecoPath(externalRecoFile);
-    $('recoStatus').innerHTML='<span class="ok">Fichier sélectionné : '+esc(externalRecoFile.name)+'</span>';
-  }else{
-    validatedReco='';
-    melTextTarget('recoStatus').textContent=recoCandidates.length?'Récolement détecté : choisissez-le et validez-le, ou importez un autre fichier.':'Aucun récolement sélectionné. Choisissez un fichier ci-dessus.';
-  }
+  if(externalRecoFile)validatedReco=externalRecoPath(externalRecoFile);
+  else if(previous&&recoCandidates.includes(previous))validatedReco=previous;
+  else validatedReco=recoAutoCandidate(recoCandidates);
+  if(validatedReco&&recoCandidates.includes(validatedReco))sel.value=validatedReco;
   invalidatePreviousAnalysis();
+  const status=$('recoStatus');
+  if(externalRecoFile){
+    status.innerHTML='<span class="ok">Récolement externe sélectionné : '+esc(externalRecoFile.name)+'</span>';
+  }else if(validatedReco){
+    status.innerHTML='<span class="ok">Récolement détecté et sélectionné automatiquement : '+esc(validatedReco)+'</span>'+
+      '<span class="small"> Vérifiez le nom. Vous pouvez choisir un autre fichier dans la liste.</span>';
+  }else if(recoCandidates.length){
+    status.innerHTML='<span class="warn">'+recoCandidates.length+' tableurs trouvés : choisissez le récolement dans la liste et validez-le.</span>';
+  }else{
+    status.textContent='Aucun récolement détecté dans le dossier sélectionné. Choisissez-le manuellement s’il se trouve ailleurs.';
+  }
 }
 $('folder').addEventListener('change',populateReco);
 $('recoFile').addEventListener('change',()=>{
