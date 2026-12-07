@@ -303,7 +303,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-deduplicated-findings-15';
+const MEL_BUILD='2026-12-07-editorial-overhaul-16a';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -495,6 +495,29 @@ function anomalyFasciculeKey(a){
   if(raw)return raw;
   return line ? 'Ligne de récolement '+line : 'Livraison';
 }
+function melCarefulNature(a){
+  const msg=String(a&&a.msg||''),ref=String(a&&a.path||'');
+  if(/Récolement incomplet/i.test(msg))return 'Information manquante dans le récolement';
+  if(/IPTC Source non vérifiable|Conformité.*IPTC.*non vérifiable|colonne.*conservation.*vide/i.test(msg))
+    return 'Métadonnées IPTC : conformité non vérifiable';
+  if(/date.*invalide|Date impossible/i.test(msg)&&/^(?:Ligne(?: de récolement)?\s*\d+|prestataire)$/i.test(ref))
+    return 'Date ou référence à vérifier dans le récolement';
+  if(/Plage dynamique non vérifiable.*aucun fichier/i.test(msg))
+    return 'Analyse de l’histogramme non concluante';
+  if(/périodicité.*atypique/i.test(msg))return 'Périodicité des fascicules à confirmer';
+  if(/nombre de vues atypique|valeur la plus fréquente du lot/i.test(msg)||Number(a&&a.control)===35)
+    return 'Nombre de vues atypique à vérifier';
+  if(/récolement initial\s*\d+\s*≠/i.test(msg))
+    return 'Écart sur le nombre de vues déclaré';
+  return anomalyBusinessLabel(a);
+}
+function melReferenceIsPlaceholder(path){
+  return /^(?:Ligne(?: de récolement)?\s*\d+|Livraison|prestataire)$/i.test(String(path||'').trim());
+}
+function melGroupNature(group){
+  const names=melConsolidatedFindingBlocks(group).map(b=>b.category).filter(Boolean);
+  return [...new Set(names)].join(' ; ')||'Point à examiner';
+}
 function anomalyDetailText(a){
   const nature=anomalyBusinessLabel(a);
   const msg=anomalySentence(a);
@@ -528,7 +551,7 @@ function consolidatedAnomalies(){
       types:types.join(', '),
       line:[...g.lineSet].sort((a,b)=>Number(a)-Number(b)||a.localeCompare(b)).join(', '),
       path:g.path,
-      nature:natures.join(' ; '),
+      nature:melGroupNature(g),
       details:details.join(' | '),
       count:g.count,
       controls:[...g.controls].join(' ; '),
@@ -2235,11 +2258,18 @@ function anomalySentence(a){
   if(/TIFF sans JPEG/i.test(msg))return 'Une image TIFF ne possède pas d’image JPEG correspondante.';
   if(/Date impossible|date.*invalide/i.test(msg)){
     const ref=String(a.path||'');
-    if(!/\.(?:jpe?g|tiff?)$/i.test(ref)&&!/^FR[A-Z0-9_]+\d{8}(?:_bis)?$/i.test(ref))
-      return 'Date non valide dans les données du récolement : la valeur « '+ref+' » n’a pas pu être interprétée comme une référence de fascicule datée. Vérifier la cellule correspondante (ligne '+(a.line||'à identifier')+') ; il peut s’agir d’un en-tête ou d’une erreur de saisie.';
+    if(melReferenceIsPlaceholder(ref))
+      return 'Ligne '+(a.line||'à identifier')+' du récolement : Mélanisoft n’a pas reconnu de date de fascicule valide. Vérifier les cellules de date et les références numériques ; cette ligne peut être un en-tête, une ligne récapitulative ou une saisie à corriger.';
     return 'La date extraite de la référence du fichier ou du fascicule n’est pas valide. Contrôler la référence et la date réelle du document.';
   }
   if(/Plage dynamique non vérifiable.*aucun fichier/i.test(msg))return 'Analyse de l’histogramme non réalisée : aucune image de l’échantillon n’a pu être décodée par le navigateur. Cela ne démontre pas un défaut des images. Vérifier la compatibilité des fichiers et reprendre ce contrôle si nécessaire.';
+  if(/Périodicité.*atypique\s*:\s*(\d+)\s*jours entre\s*(\d{8})\s*et\s*(\d{8})/i.test(msg)){
+    const m=msg.match(/Périodicité.*atypique\s*:\s*(\d+)\s*jours entre\s*(\d{8})\s*et\s*(\d{8})/i);
+    const date=v=>v.slice(6,8)+'/'+v.slice(4,6)+'/'+v.slice(0,4);
+    return 'Un intervalle de '+m[1]+' jours sépare les fascicules datés des '+date(m[2])+' et '+date(m[3])+', alors que la périodicité estimée est hebdomadaire. Vérifier les numéros voisins : fascicule absent, publication exceptionnelle ou date à corriger.';
+  }
+  if(/fascicule contient\s*\d+\s*vues?.*valeur la plus fréquente/i.test(msg))
+    return msg.replace(/Vérification conseillée\.?/i,'Ce décalage statistique ne constitue pas à lui seul un défaut : vérifier le fascicule et son récolement.');
   if(/DPI/i.test(msg))return 'La résolution indiquée dans l’image ne correspond pas à la valeur attendue.';
   if(/IPTC.*absent/i.test(msg))return 'Les métadonnées IPTC sont absentes ou illisibles.';
   if(/EXIF.*absent/i.test(msg))return 'Les métadonnées EXIF sont absentes ou illisibles.';
@@ -2739,9 +2769,10 @@ function melConsolidatedFindingBlocks(group){
   if(sourceItems.length){
     sourceItems.forEach(item=>used.add(item));
     result.push({
-      title:'Établissement de conservation non renseigné dans le récolement',
-      description:'Le champ « Établissement de conservation » est vide dans le récolement de l’établissement. Il est donc impossible de vérifier la conformité du champ IPTC Source des images concernées. Il ne s’agit pas, à ce stade, d’une non-conformité IPTC démontrée.',
-      action:'Renseigner ou confirmer l’établissement de conservation dans le récolement, puis reprendre la comparaison IPTC Source.',
+      category:'Information manquante dans le récolement',
+      title:'Établissement de conservation non renseigné',
+      description:'La colonne « Établissement de conservation » n’est pas renseignée pour ce fascicule. Sans cette information de référence, Mélanisoft ne peut pas déterminer si le champ IPTC Source des images est conforme. Aucune erreur IPTC n’est démontrée par ce seul constat.',
+      action:'Compléter ou confirmer la valeur attendue dans le récolement, puis relancer la comparaison avec les métadonnées IPTC Source.',
       lines:[...new Set(sourceItems.map(i=>String(i.line||'').trim()).filter(Boolean))],
       paths:[...new Set(sourceItems.filter(i=>/\.(?:tiff?|jpe?g)$/i.test(i.path||'')).map(i=>i.path))],
       occurrences:sourceItems.length
@@ -2755,9 +2786,11 @@ function melConsolidatedFindingBlocks(group){
     counts.forEach(x=>used.add(x.item));
     const a=counts[0],diff=Math.abs(a.initial-a.provider);
     result.push({
-      title:'Discordance sur le nombre de vues du fascicule',
-      description:'Le récolement de l’établissement indique '+a.initial+' vues, tandis que le prestataire en déclare '+a.provider+' vues (écart : '+diff+(diff>1?' vues':' vue')+').',
-      action:'Comparer les nombres de vues attendues, déclarées et réellement livrées pour déterminer si une vue manque ou si une saisie est erronée.',
+      category:'Écart sur le nombre de vues déclaré',
+      title:melReferenceIsPlaceholder(group.path)?'Écart de vues sur une ligne du récolement':'Écart sur le nombre de vues du fascicule',
+      description:'Le récolement de l’établissement indique '+a.initial+' vues, tandis que les données du prestataire en indiquent '+a.provider+' (écart de '+diff+(diff>1?' vues':' vue')+').'+
+        (melReferenceIsPlaceholder(group.path)?' Vérifier d’abord si cette ligne correspond à un fascicule ou à un total récapitulatif.':''),
+      action:'Comparer ces deux valeurs au nombre de vues effectivement livrées et vérifier l’origine de la différence.',
       lines:[...new Set(counts.map(x=>String(x.item.line||'').trim()).filter(Boolean))],
       paths:[...new Set(counts.map(x=>x.item.path).filter(Boolean))],
       occurrences:counts.length
@@ -2768,11 +2801,11 @@ function melConsolidatedFindingBlocks(group){
     if(used.has(item))continue;
     const message=anomalySentence(item);
     const signature=message+'||'+String(item.line||'');
-    if(!others.has(signature))others.set(signature,{title:'',description:message,action:'',lines:[],paths:[],occurrences:0});
+    if(!others.has(signature))others.set(signature,{category:melCarefulNature(item),title:'',description:message,action:'',lines:[],paths:[],occurrences:0});
     const block=others.get(signature);
     block.occurrences++;
     if(item.line&&!block.lines.includes(String(item.line)))block.lines.push(String(item.line));
-    if(item.path&&!block.paths.includes(item.path))block.paths.push(item.path);
+    if(item.path&&!melReferenceIsPlaceholder(item.path)&&!block.paths.includes(item.path))block.paths.push(item.path);
   }
   result.push(...others.values());
   return result;
@@ -2783,7 +2816,7 @@ function melReviewDetailsHtml(group){
     '<div class="review-signal">'+
     (block.title?'<strong>'+esc(block.title)+'</strong>':'')+
     '<p>'+esc(block.description)+'</p>'+
-    (block.action?'<p><strong>À vérifier :</strong> '+esc(block.action)+'</p>':'')+
+    (block.action?'<p><strong>Action proposée :</strong> '+esc(block.action)+'</p>':'')+
     (block.lines.length?'<p class="small"><strong>Ligne'+(block.lines.length>1?'s':'')+' du récolement :</strong> '+esc(block.lines.join(', '))+'</p>':'')+
     (block.paths.length===1?'<p class="small"><strong>Référence :</strong> '+esc(block.paths[0])+'</p>':'')+
     (block.paths.length>1?'<details class="review-panel"><summary>'+block.paths.length+' références concernées (afficher)</summary><div class="review-content">'+
@@ -2793,7 +2826,7 @@ function melReviewDetailsHtml(group){
 function melReviewDetailsPlain(group){
   return melConsolidatedFindingBlocks(group).map(block=>
     (block.title?block.title+' — ':'')+block.description+
-    (block.action?'\nÀ vérifier : '+block.action:'')+
+    (block.action?'\nAction proposée : '+block.action:'')+
     (block.lines.length?'\nLigne(s) du récolement : '+block.lines.join(', '):'')+
     (block.paths.length?'\nRéférence(s) : '+block.paths.join(' ; '):'')
   ).join('\n\n');
