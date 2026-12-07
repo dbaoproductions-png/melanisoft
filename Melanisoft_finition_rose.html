@@ -182,7 +182,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — tableau et contrôles visuels simplifiés</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — libellés métier revus contrôle par contrôle</div>
       </div>
     </div>
     <div class="mel-global-actions">
@@ -303,7 +303,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-editorial-overhaul-16f';
+const MEL_BUILD='2026-12-07-editorial-overhaul-16g';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -444,6 +444,64 @@ const controls=[
 [31,'Vérification de la correspondance entre JPEG et TIFF'],[32,'Recherche de JPEG sans TIFF correspondant'],[33,'Recherche de TIFF sans JPEG correspondant'],[34,'Cohérence entre récolement initial, saisie prestataire et fichiers livrés'],[35,'Repérage des fascicules avec un nombre de vues atypique'],[36,'Vérification du fichier de récolement sélectionné'],[37,'Inventaire des documents annexes livrés'],[38,'Nombre de titres ou ensembles documentaires détectés'],[39,'Synthèse des contrôles par titre ou ensemble documentaire'],
 [41,'Vérification de l’ouverture des JPEG de l’échantillon'],[42,'Lecture des dimensions des JPEG de l’échantillon'],[43,'Présence et lecture du DPI des JPEG et TIFF de l’échantillon'],[44,'Signalement des images dont le DPI diffère de 400'],[45,'Vérification de l’ouverture des TIFF de l’échantillon'],[46,'Lecture des dimensions des TIFF de l’échantillon'],[47,'Signalement des images de très petite dimension'],[48,'Signalement des fichiers de taille inhabituelle'],[51,'Présence des métadonnées EXIF sur les JPEG et TIFF de l’échantillon'],[52,'Présence et conformité des métadonnées IPTC JPEG/TIFF avec le récolement'],[53,'Vérification du profil colorimétrique ICC en RGB sur les JPEG et TIFF'],[49,'Génération d’un échantillon ISO distinct par titre, TIFF prioritaire'],[50,'Disponibilité du rapport de contrôle']
 ].map(x=>({id:x[0],name:x[1],status:'Non lancé',count:0}));
+// Libellés métier affichés : ils décrivent la vérification, non une conformité acquise.
+const MEL_CONTROL_READABLE_NAMES={
+  1:'Accès au dossier de livraison sélectionné',
+  2:'Inventaire des fichiers de la livraison',
+  3:'Présence et organisation des dossiers JPEG et TIFF',
+  7:'Format des dossiers d’année : AAAA',
+  8:'Format des dossiers de fascicule : AAAAMMJJ',
+  9:'Emplacement du suffixe « _bis » dans les noms de dossier',
+  10:'Format des dossiers de fascicule avec cote et date',
+  11:'Images JPEG de consultation recensées',
+  12:'Images TIFF de conservation recensées',
+  13:'Extension attendue des JPEG : .jpg',
+  14:'Extension attendue des TIFF : .tif',
+  15:'Espaces présents dans les noms de fichier',
+  16:'Séparateurs « _ » dans les noms de fichier',
+  17:'Conformité des noms de fichier au modèle attendu',
+  18:'Fichiers appartenant à des fascicules « bis »',
+  19:'Numéros de vue écrits sur quatre chiffres',
+  20:'Recherche de vues numérotées 0000',
+  21:'Validité calendaire des dates intégrées aux noms de fichier',
+  22:'Bilan des dates impossibles (reprend le contrôle précédent)',
+  22.5:'Régularité des dates de fascicule selon la périodicité estimée',
+  23:'Correspondance entre l’année du fichier et son dossier',
+  24:'Correspondance entre la date du fichier et celle du dossier',
+  25:'Correspondance du suffixe « bis » entre dossier et fichier',
+  26:'Recherche de numéros de vue manquants dans les fascicules',
+  27:'Premier numéro de vue d’un fascicule : 0001',
+  28:'Noms de fichier présents plusieurs fois',
+  29:'Chemins complets de fichier présents plusieurs fois',
+  30:'Recherche de fichiers vides (0 octet)',
+  30.5:'Analyse des histogrammes des images décodables',
+  31:'Synthèse des correspondances JPEG / TIFF manquantes',
+  32:'JPEG sans TIFF de conservation correspondant',
+  33:'TIFF sans JPEG de consultation correspondant',
+  34:'Comparaison des vues attendues, déclarées et livrées',
+  35:'Nombre de vues atypique par rapport aux autres fascicules',
+  36:'Récolement : lisibilité, champs manquants et références',
+  37:'Inventaire des documents annexes à la livraison',
+  38:'Nombre de titres documentaires identifiés',
+  39:'Bilan des contrôles par titre documentaire',
+  41:'Décodage des JPEG retenus pour l’échantillon',
+  42:'Dimensions des JPEG retenus pour l’échantillon',
+  43:'Lecture de la résolution (DPI) dans l’échantillon',
+  44:'Résolution différente des 400 DPI attendus',
+  45:'Décodage des TIFF retenus pour l’échantillon',
+  46:'Dimensions des TIFF retenus pour l’échantillon',
+  47:'Images dont les dimensions sont inhabituellement faibles',
+  48:'Fichiers dont la taille est inhabituellement faible',
+  51:'Présence des métadonnées EXIF dans l’échantillon',
+  52:'Vérification des métadonnées IPTC au regard du récolement',
+  53:'Présence du profil ICC et identification de l’espace RGB',
+  49:'Constitution de l’échantillon ISO par titre (TIFF prioritaire)',
+  50:'Disponibilité des exports de contrôle'
+};
+controls.forEach(control=>{
+  const label=MEL_CONTROL_READABLE_NAMES[control.id];
+  if(label)control.name=label;
+});
 const controlDisplayOrder=[1,2,3,36,37,38,39,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,22.5,23,24,25,26,27,28,29,30,31,32,33,41,42,43,44,45,46,47,48,30.5,51,52,53,34,35,49,50];
 function orderedControls(){
   const byId=new Map(controls.map(c=>[String(c.id),c]));
@@ -579,7 +637,7 @@ function periodicalFolderName(){
 }
 function updateControl1Label(){
   const c=controls.find(x=>x.id===1);
-  if(c)c.name='Dossier du périodique '+periodicalFolderName()+' accessible';
+  if(c)c.name='Accès au dossier du périodique « '+periodicalFolderName()+' »';
 }
 function cfg(){
   const consult=($('consultName').value.trim()||'JPEG');
