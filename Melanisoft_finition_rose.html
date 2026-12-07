@@ -182,7 +182,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — libellés métier et exports relus</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — révision éditoriale complète</div>
       </div>
     </div>
     <div class="mel-global-actions">
@@ -303,7 +303,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-editorial-overhaul-16i';
+const MEL_BUILD='2026-12-07-editorial-overhaul-16j';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -2512,7 +2512,7 @@ function melRefectionForm(key){
 }
 function refectionItems(){
   const v=humanReviewSummary();
-  return [...v.anomaliesReviewed.map(x=>({...x,source:'Signalement automatique'})),
+  return [...v.anomaliesReviewed.map(x=>({...x,source:'Point repéré automatiquement'})),
     ...v.samplesReviewed.map(x=>({...x,source:'Échantillon visuel ISO'}))].map(x=>({
       ...x,decision:(x.refection||{}).decision||'À instruire',
       reason:(x.refection||{}).reason||'',
@@ -2611,7 +2611,7 @@ function buildRefectionsHtml(){
 function buildHumanReviewHtml(){
   if(!MelReview.loaded)return '<div class="report-section"><h3>Validation métier</h3><p>Aucun suivi humain chargé.</p></div>';
   const v=humanReviewSummary();
-  const confirmed=[...v.confirmedAnomalies.map(x=>({...x,source:'Anomalie automatique'})),
+  const confirmed=[...v.confirmedAnomalies.map(x=>({...x,source:'Point repéré automatiquement'})),
     ...v.confirmedSamples.map(x=>({...x,source:'Vue ISO'}))];
   const decision=confirmed.length?'Non-conformités confirmées à examiner pour une éventuelle réfection':
     v.pendingAnomalies.length||v.pendingSamples.length?'Vérifications humaines encore nécessaires':
@@ -2619,7 +2619,7 @@ function buildHumanReviewHtml(){
   return '<div class="report-section"><h3>Bilan des vérifications humaines</h3>'+
     '<p><strong>'+esc(decision)+'</strong>. Il ne s’agit pas d’une décision de réception automatique.</p>'+
     '<table><tr><th>Catégorie</th><th>Contrôlés</th><th>À vérifier</th><th>Anomalies confirmées</th></tr>'+
-    '<tr><td>Fascicules signalés</td><td>'+v.anomalyDone+' / '+v.anomaliesReviewed.length+'</td><td>'+v.pendingAnomalies.length+'</td><td>'+v.confirmedAnomalies.length+'</td></tr>'+
+    '<tr><td>Points repérés automatiquement</td><td>'+v.anomalyDone+' / '+v.anomaliesReviewed.length+'</td><td>'+v.pendingAnomalies.length+'</td><td>'+v.confirmedAnomalies.length+'</td></tr>'+
     '<tr><td>Vues de l’échantillon ISO</td><td>'+v.sampleDone+' / '+v.samplesReviewed.length+'</td><td>'+v.pendingSamples.length+'</td><td>'+v.confirmedSamples.length+'</td></tr></table>'+
     '<h3>Non-conformités confirmées — à instruire</h3>'+
     (confirmed.length?'<table><tr><th>Origine</th><th>Élément</th><th>Décision et justification</th></tr>'+
@@ -2640,13 +2640,13 @@ function buildGeneralReportTxt(){
   const lines=[buildReportTxt(),'','============================================================',
     'BILAN DES VÉRIFICATIONS HUMAINES',
     '============================================================',
-    'Fascicules signalés contrôlés : '+v.anomalyDone+' / '+v.anomaliesReviewed.length,
+    'Points automatiques vérifiés : '+v.anomalyDone+' / '+v.anomaliesReviewed.length,
     'Vues ISO contrôlées : '+v.sampleDone+' / '+v.samplesReviewed.length,
     'À contrôler : '+(v.pendingAnomalies.length+v.pendingSamples.length),
     'Anomalies confirmées : '+(v.confirmedAnomalies.length+v.confirmedSamples.length),''];
-  for(const [label,items] of [['ANOMALIES AUTOMATIQUES',v.anomaliesReviewed],['ÉCHANTILLON ISO',v.samplesReviewed]]){
+  for(const [label,items] of [['POINTS REPÉRÉS AUTOMATIQUEMENT',v.anomaliesReviewed],['VUES DU TIRAGE ISO',v.samplesReviewed]]){
     lines.push(label);
-    items.forEach(item=>{lines.push('- '+item.path+' | '+item.status);
+    items.forEach(item=>{lines.push('- '+item.path+' | '+melReviewLabel(item.status));
       if(item.comment)lines.push('  Commentaire : '+item.comment);
     });
     lines.push('');
