@@ -182,7 +182,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — catégories de contrôles explicites</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — tableau synthétique clarifié</div>
       </div>
     </div>
     <div class="mel-global-actions">
@@ -303,7 +303,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-control-categories-13';
+const MEL_BUILD='2026-12-07-clarified-review-14';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -475,6 +475,7 @@ function anomalyBusinessLabel(a){
   if(id===52)return 'métadonnées IPTC non conformes';
   if(id===34 || /récolement|prestataire/i.test(msg))return 'incohérence récolement/prestataire';
   if([23,24,25].includes(id) || /dossier d’année|dossier de fascicule|inventaire|disque/i.test(msg))return 'incohérence inventaire/disque';
+  if(/Date impossible|date.*invalide/i.test(msg) && /^(?:Ligne\s*\d+|prestataire)$/i.test(String(a.path||'').trim()))return 'date du récolement à vérifier';
   if([7,8,9,10,13,14,15,16,17,19,20,21,22,22.5].includes(id) || /nommage|Date impossible|date.*invalide|underscore|espace|0000|périodicité/i.test(msg))return 'erreur de nommage';
   if(id===3 || /arborescence/i.test(msg))return 'anomalie d’arborescence';
   if([30,30.5,41,42,43,44,45,46,47,48,51,52,53].includes(id))return 'anomalie technique image';
@@ -2232,7 +2233,13 @@ function anomalySentence(a){
   const msg=String(a.msg||'');
   if(/JPEG sans TIFF/i.test(msg))return 'Une image JPEG ne possède pas d’image TIFF correspondante.';
   if(/TIFF sans JPEG/i.test(msg))return 'Une image TIFF ne possède pas d’image JPEG correspondante.';
-  if(/Date impossible|date.*invalide/i.test(msg))return 'La date contenue dans le nom du fichier est invalide.';
+  if(/Date impossible|date.*invalide/i.test(msg)){
+    const ref=String(a.path||'');
+    if(!/\.(?:jpe?g|tiff?)$/i.test(ref)&&!/^FR[A-Z0-9_]+\d{8}(?:_bis)?$/i.test(ref))
+      return 'Date non valide dans les données du récolement : la valeur « '+ref+' » n’a pas pu être interprétée comme une référence de fascicule datée. Vérifier la cellule correspondante (ligne '+(a.line||'à identifier')+') ; il peut s’agir d’un en-tête ou d’une erreur de saisie.';
+    return 'La date extraite de la référence du fichier ou du fascicule n’est pas valide. Contrôler la référence et la date réelle du document.';
+  }
+  if(/Plage dynamique non vérifiable.*aucun fichier/i.test(msg))return 'Analyse de l’histogramme non réalisée : aucune image de l’échantillon n’a pu être décodée par le navigateur. Cela ne démontre pas un défaut des images. Vérifier la compatibilité des fichiers et reprendre ce contrôle si nécessaire.';
   if(/DPI/i.test(msg))return 'La résolution indiquée dans l’image ne correspond pas à la valeur attendue.';
   if(/IPTC.*absent/i.test(msg))return 'Les métadonnées IPTC sont absentes ou illisibles.';
   if(/EXIF.*absent/i.test(msg))return 'Les métadonnées EXIF sont absentes ou illisibles.';
@@ -2337,7 +2344,7 @@ function refectionDecision(key){
 }
 function melRefectionSelect(key){
   const value=refectionDecision(key);
-  return '<label class="mel-refection-inline"><span class="small">Demander une réfection ?</span>'+
+  return '<label class="mel-refection-inline"><span class="small">Décision de réfection</span>'+
     '<select class="mel-refection-decision" data-key="'+esc(key)+'" aria-label="Demander une réfection pour cet élément">'+
     MEL_REFECTION_OPTIONS.map(x=>'<option value="'+esc(x)+'"'+(x===value.decision?' selected':'')+'>'+esc(MEL_REFECTION_LABELS[x])+'</option>').join('')+
     '</select></label>';
@@ -2354,7 +2361,7 @@ function melRefectionForm(key){
     '<textarea class="mel-refection-reason" data-key="'+esc(key)+'" maxlength="2000" placeholder="Décrire le défaut constaté et la reprise demandée…">'+esc(value.reason)+'</textarea>'+
     (melReviewStatus(key)==='Contrôlé — anomalie confirmée'
       ?'<p class="small">Cette demande sera exportable une fois la catégorie et le motif renseignés.</p>'
-      :'<p class="small warn">Demande préparée mais non exportable : confirmer d’abord le défaut dans « Résultat de vérification ».</p>')+
+      :'<p class="small warn">Demande préparée : confirmez le défaut dans « Vérification du constat » pour pouvoir l’exporter.</p>')+
     '</div>';
 }
 function refectionItems(){
@@ -2515,8 +2522,8 @@ const MEL_VISUAL_CHECKS=['Page entière / double page','Cadrage et marges','Sens
   'Redressement','Lisibilité','Date et numéro de fascicule','Colorimétrie et rendu',
   'Taille conforme à l’original (100 %)'];
 const MEL_REFECTION_OPTIONS=['À instruire','Réfection à demander','Sans réfection'];
-const MEL_REFECTION_LABELS={'À instruire':'À décider','Réfection à demander':'Oui — demander une réfection','Sans réfection':'Non — aucune réfection'};
-const MEL_REVIEW_LABELS={'Non vérifié':'Non vérifié','À contrôler':'À vérifier','Contrôlé — conforme':'Vérifié — conforme','Contrôlé — anomalie confirmée':'Vérifié — défaut confirmé','Contrôlé — sans suite':'Vérifié — sans suite'};
+const MEL_REFECTION_LABELS={'À instruire':'Décision en attente','Réfection à demander':'Oui, demander une réfection','Sans réfection':'Non, sans réfection'};
+const MEL_REVIEW_LABELS={'Non vérifié':'À vérifier','À contrôler':'Contrôle en cours','Contrôlé — conforme':'Vérifié — conforme','Contrôlé — anomalie confirmée':'Défaut confirmé','Contrôlé — sans suite':'Vérifié — sans suite'};
 function melReviewLabel(value){return MEL_REVIEW_LABELS[value]||value;}
 const MEL_REFECTION_CATEGORIES=['À qualifier','Défaut de numérisation','Métadonnées','Exhaustivité / vues manquantes','Nommage / arborescence','Autre défaut'];
 const MelReview={anomalies:new Map(),samples:new Map(),comments:new Map(),checks:new Map(),refections:new Map(),scope:'',loaded:false};
@@ -2661,7 +2668,7 @@ function melReviewRows(){
   return rows;
 }
 function melReviewSelect(key,status){
-  return '<label class="mel-review-status-label"><span class="small">Résultat de vérification</span>'+
+  return '<label class="mel-review-status-label"><span class="small">Vérification du constat</span>'+
     '<select class="mel-review-status" data-key="'+esc(key)+'" aria-label="Résultat de vérification">'+
     MEL_REVIEW_OPTIONS.map(choice=>'<option value="'+esc(choice)+'"'+(choice===status?' selected':'')+'>'+
     esc(melReviewLabel(choice))+'</option>').join('')+'</select></label>';
@@ -2800,13 +2807,9 @@ function renderReviewTable(){
         const key=row.key,mainTitle=isSample?'5. Échantillonnage ISO et restitution':melReviewCategories(data);
         const detail=isSample
           ?sampleBox(data,key,false)
-          :'<div class="review-content"><strong>Constats automatiques regroupés</strong>'+melReviewDetailsHtml(data)+
-            '<p class="small">Ligne(s) de récolement : '+esc(data.line||'—')+
-            ' · '+data.count+' signalement(s) automatiques regroupés</p>'+
-            '<label class="small">Contrôle métier</label>'+
-            melReviewSelect(key,melReviewStatus(key))+
+          :'<div class="review-content"><strong>Détail des constats</strong>'+melReviewDetailsHtml(data)+
             melRefectionForm(key)+
-            '<textarea class="mel-review-comment" data-key="'+esc(key)+'" placeholder="Justification métier, réfection éventuelle, contrôle sur les originaux…">'+
+            '<textarea class="mel-review-comment" data-key="'+esc(key)+'" placeholder="Précisez votre vérification, les éléments consultés ou la justification de votre décision…">'+
             esc(MelReview.comments.get(key)||'')+'</textarea>'+
             (row.samples.length?'<div class="review-subchecks"><strong>Vues ISO liées</strong>'+
               row.samples.map(({sample,key:sampleKey})=>sampleBox(sample,sampleKey)).join('')+'</div>':'')+'</div>';
@@ -2817,11 +2820,11 @@ function renderReviewTable(){
           '<tr><td class="review-origin">'+esc(mainTitle)+'</td>'+
           '<td class="review-file">'+esc(data.path||'')+'</td>'+
           '<td><strong>'+esc(title)+'</strong><div class="review-mini">'+
-            (isSample?'Vue sélectionnée selon ISO 2859-1':data.count+' signalement(s) rassemblé(s)')+'</div></td>'+
-          '<td><div class="review-status-summary">'+esc(melReviewLabel(melReviewStatus(key)))+'</div>'+
+            (isSample?'Vue tirée au sort pour le contrôle visuel':data.count+' constat'+(data.count>1?'s':'')+' automatique'+(data.count>1?'s':'')+' regroupé'+(data.count>1?'s':''))+'</div></td>'+
+          '<td>'+melReviewSelect(key,melReviewStatus(key))+
           melRefectionSelect(key)+
           '<details class="review-simple-details" data-review-key="'+esc(key)+'"'+(MEL_REVIEW_EXPANDED.has(key)?' open':'')+'>'+
-          '<summary>Voir / modifier</summary>'+detail+'</details></td></tr>';
+          '<summary>Consulter les détails et ajouter une observation</summary>'+detail+'</details></td></tr>';
       }).join('')+'</tbody></table></div>'+
       (visible.length>5000?'<p class="small">Affichage limité aux 5 000 premiers groupes.</p>':'');
     return;
