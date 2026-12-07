@@ -196,6 +196,16 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
           <label class="field"><span>Dossier de conservation</span><input id="conservName" type="text" value="TIFF"></label>
         </div>
         <div class="field" style="margin-top:14px;border:2px solid #64162d">
+ <span>Mode recommandé : sélectionner d'abord le titre dans le dossier parent</span>
+ <button type="button" id="melParentQuick">Ouvrir BEP_TOULOUSE (sans charger les images)</button>
+ <div id="melQuickTitleBox" style="display:none;margin-top:12px">
+  <label for="melQuickTitle" class="small">Périodique à contrôler aujourd'hui</label>
+  <select id="melQuickTitle" style="width:100%;max-width:100%"></select>
+  <button type="button" id="melQuickLoad" style="margin-top:8px">Charger ce périodique uniquement</button>
+ </div>
+ <p id="melQuickMessage" class="small" role="status">Fonction disponible sur les versions compatibles d'Edge et Chrome.</p>
+ </div>
+ <div class="field" style="margin-top:14px;border:1px solid #e4dfe2">
  <span>1 — Choisir le périodique à contrôler (mode rapide)</span>
  <input id="melSingleTitleFolder" type="file" webkitdirectory multiple>
  <p class="small">Sélectionnez BEP_TOULOUSE_DEMOCRATIE ou BEP_TOULOUSE_LE_TELEGRAMME, pas BEP_TOULOUSE. Seul ce titre sera chargé.</p>
@@ -369,7 +379,7 @@ const GallicaQCState = {
   report: { html: '', aleaHtml: '' }
 };
 
-let anomalies=[], files=[], allDeliveryFiles=[], melSelectedTitle='', reportHtml='', aleaHtml='', aleaRows=[], recoCandidates=[], validatedReco='', externalRecoFile=null, recoFolderFiles=[], recoFolderSelection='', lastIsoPlan=null, lastRecoRead=null, lastRecurrenceSummary=null, lastTechnicalExecuted=false;
+let anomalies=[], files=[], allDeliveryFiles=[], melSelectedTitle='', melQuickParent=null,melQuickDirs=new Map(),melQuickReco=[], reportHtml='', aleaHtml='', aleaRows=[], recoCandidates=[], validatedReco='', externalRecoFile=null, recoFolderFiles=[], recoFolderSelection='', lastIsoPlan=null, lastRecoRead=null, lastRecurrenceSummary=null, lastTechnicalExecuted=false;
 const MelanisoftPerformance = {
   heartbeatEvery: 200,
   async yieldToBrowser(message){
@@ -797,6 +807,76 @@ function melRefreshRecoForTitle(){
   }
   if(!files.length)status.textContent='Aucun fichier image repéré pour le titre sélectionné.';
 }
+
+function melQuickMessage(message){$('melQuickMessage').textContent=message;}
+function melQuickFile(file,path){
+  Object.defineProperty(file,'webkitRelativePath',{value:path,configurable:true});
+  return file;
+}
+async function melQuickOpen(){
+  if(!window.showDirectoryPicker){
+    melQuickMessage('Ce navigateur ne permet pas ce mode. Utilisez le sélecteur d’un seul périodique ci-dessous.');
+    return;
+  }
+  try{
+    const h=await window.showDirectoryPicker({mode:'read'}),dirs=new Map(),recos=[];
+    for await(const [name,item] of h.entries()){
+      if(item.kind==='directory')dirs.set(name,item);
+      if(item.kind==='file'&&/\.(xlsx|xls|csv)$/i.test(name))
+        recos.push(melQuickFile(await item.getFile(),h.name+'/'+name));
+    }
+    melQuickParent=h;melQuickDirs=dirs;melQuickReco=recos;
+    const sel=$('melQuickTitle');sel.replaceChildren();
+    const placeholder=document.createElement('option');
+    placeholder.value='';placeholder.textContent='Choisissez un titre';
+    sel.appendChild(placeholder);
+    [...dirs.keys()].sort().forEach(name=>{
+      const o=document.createElement('option');o.value=name;o.textContent=name;sel.appendChild(o);
+    });
+    $('melQuickTitleBox').style.display=dirs.size?'block':'none';
+    melQuickMessage(dirs.size+' sous-dossiers disponibles, '+recos.length+
+      ' récolements repérés. Aucune image chargée : choisissez votre titre.');
+  }catch(e){if(e.name!=='AbortError')melQuickMessage('Sélection avancée impossible : '+e.message);}
+}
+async function melQuickLoad(){
+  const name=$('melQuickTitle').value;
+  if(!name||!melQuickDirs.has(name)){melQuickMessage('Choisissez un titre dans la liste.');return;}
+  const button=$('melQuickLoad');button.disabled=true;
+  try{
+    const stack=[{handle:melQuickDirs.get(name),path:melQuickParent.name+'/'+name}],selected=[];
+    melQuickMessage('Lecture des fichiers de '+name+' uniquement…');
+    while(stack.length){
+      const current=stack.pop();
+      for await(const [part,item] of current.handle.entries()){
+        const path=current.path+'/'+part;
+        if(item.kind==='directory')stack.push({handle:item,path});
+        else{
+          selected.push(melQuickFile(await item.getFile(),path));
+          if(selected.length%200===0){
+            melQuickMessage(name+' : '+selected.length+' fichiers repérés…');
+            await new Promise(resolve=>requestAnimationFrame(resolve));
+          }
+        }
+      }
+    }
+    allDeliveryFiles=melQuickReco.concat(selected);
+    melSelectedTitle=melQuickParent.name+'/'+name;
+    externalRecoFile=null;recoFolderSelection='';
+    melRefreshRecoForTitle();
+    const sel=$('melTitleSelect');sel.replaceChildren();
+    const opt=document.createElement('option');opt.value=melSelectedTitle;opt.textContent=name;
+    sel.appendChild(opt);sel.value=melSelectedTitle;
+    $('melTitleBox').style.display='block';
+    melQuickMessage(name+' : '+selected.length+' fichiers chargés. '+
+      (validatedReco?'Récolement associé : '+(recoFolderSelection||validatedReco)+'.':'Choisissez le récolement manuellement.')+
+      ' L’autre collection n’a pas été parcourue.');
+    melFolderStatus(name+' sélectionné, '+selected.length+' fichiers. Lancez le contrôle.');
+  }catch(e){melQuickMessage('Chargement impossible : '+e.message);melShowDiagnostic(e,'Chargement du titre');}
+  finally{button.disabled=false;}
+}
+
+$('melParentQuick').addEventListener('click',melQuickOpen);
+$('melQuickLoad').addEventListener('click',melQuickLoad);
 $('melSingleTitleFolder').addEventListener('change',()=>{
   try{
     const input=[...$('melSingleTitleFolder').files];
