@@ -157,20 +157,21 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 #reviewTable .mel-refection-inline select{border-color:#9c7380;background:#fff}
 #reviewTable .review-simple-table td{padding:10px 12px}
 #reviewTable .review-simple-details .review-content{min-width:0;overflow-wrap:anywhere}
-/* Frontière entre les résultats automatiques et la vérification humaine. */
-.review-phase-bar{display:grid;grid-template-columns:66% 34%;border:1px solid #d5cbd0;border-radius:4px 4px 0 0;margin-top:12px;overflow:hidden}
-.review-phase-bar>div{padding:13px 15px;font-weight:700;font-size:14px}
-.review-phase-auto{background:#f6f3f4;color:#49383e}
-.review-phase-human{background:#f5e9ed;color:#64162d;border-left:5px solid #64162d}
-#reviewTable .review-simple-table,#reviewTable .review-table{border-top:0;border-radius:0 0 4px 4px}
-#reviewTable .review-simple-table th:nth-child(4),#reviewTable .review-simple-table td:nth-child(4),
-#reviewTable .review-table th:nth-child(4),#reviewTable .review-table td:nth-child(4){
- border-left:5px solid #64162d;
- background-color:#fdfafb;
+/* Césure horizontale entre les alertes et l'échantillon ISO dans la liste. */
+#reviewTable .review-sample-break td{
+  background:#f6edf1!important;
+  color:#64162d;
+  border-top:4px solid #64162d;
+  border-bottom:2px solid #d5bdc6;
+  padding:15px 16px;
+  font-size:14px;
+  font-weight:700;
+  letter-spacing:.01em;
 }
-#reviewTable .review-simple-table th:nth-child(4),#reviewTable .review-table th:nth-child(4){background:#64162d;color:#fff}
-#reviewTable .review-sample-break td{background:#f5e9ed!important;color:#64162d;font-weight:700;padding:13px 14px;border-top:3px solid #64162d;border-left:0!important}
-@media(max-width:720px){.review-phase-bar{grid-template-columns:60% 40%}.review-phase-bar>div{font-size:12px;padding:10px 8px}}
+#reviewTable .review-sample-break .small{font-weight:400;color:#625c61;margin-top:3px}
+#reviewTable .review-signals{display:grid;gap:12px;margin:9px 0}
+#reviewTable .review-signal{border-left:3px solid #d5bdc6;padding:6px 12px;background:#fff}
+#reviewTable .review-signal p{margin:6px 0;line-height:1.55}
 </style>
 </head>
 <body>
@@ -181,7 +182,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — séparation contrôles automatique et visuel</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — césure alertes / échantillon ISO</div>
       </div>
     </div>
     <div class="mel-global-actions">
@@ -302,7 +303,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-separated-review-10';
+const MEL_BUILD='2026-12-07-iso-divider-11';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -2717,6 +2718,43 @@ async function toggleMelReviewFullScreen(){
   melReviewWideFallback=true;document.body.classList.add('mel-wide-screen');
   syncMelReviewFullScreen();
 }
+function melReviewDetailsHtml(group){
+  const items=group.items||[];
+  const viewRe=/récolement initial\s*(\d+)\s*(?:≠|[^\d]{0,30}prestataire\s*)(?:\s*(?:saisie prestataire|prestataire)\s*)?(\d+)/i;
+  const counts=items.map(item=>{
+    const msg=String(item.msg||'');
+    let m=msg.match(/récolement initial\s*(\d+)\s*≠\s*(?:saisie\s*)?prestataire\s*(\d+)/i);
+    if(!m)m=msg.match(/récolement initial\s*(\d+)\s*≠\s*(?:saisie\s*)?prestataire\s*(\d+)/i);
+    return m?{item,initial:Number(m[1]),provider:Number(m[2])}:null;
+  }).filter(Boolean);
+  const repeated=counts.length>0&&counts.every(x=>x.initial===counts[0].initial&&x.provider===counts[0].provider);
+  const shown=[];
+  if(repeated){
+    const c=counts[0],diff=c.initial-c.provider;
+    const refs=[...new Set(counts.map(x=>String(x.item.path||'').split('/').pop()).filter(Boolean))];
+    const lines=[...new Set(counts.map(x=>x.item.line).filter(Boolean))];
+    shown.push('<div class="review-signal"><strong>Discordance sur le nombre de vues du fascicule</strong>'+
+      '<p>Le récolement de l’établissement indique <strong>'+c.initial+' vues</strong>, tandis que le prestataire en déclare <strong>'+c.provider+' vues</strong>. '+
+      'Écart : <strong>'+Math.abs(diff)+' vue(s)</strong>.</p>'+
+      '<p><strong>Référence :</strong> '+esc(refs.join(', ')||group.path)+
+      (lines.length?' · <strong>Ligne du récolement :</strong> '+esc(lines.join(', ')):'')+'</p>'+
+      '<p><strong>À vérifier :</strong> comparer le nombre de vues attendu, le nombre déclaré et les images réellement livrées afin de déterminer s’il manque des vues ou s’il s’agit d’une erreur de saisie.</p></div>');
+  }
+  const remainder=items.filter(item=>!repeated||!counts.some(c=>c.item===item));
+  const distinct=new Set();
+  for(const item of remainder){
+    const message=anomalySentence(item);
+    const signature=[message,item.line||'',item.path||''].join('|');
+    if(distinct.has(signature))continue;
+    distinct.add(signature);
+    shown.push('<div class="review-signal"><p>'+esc(message)+'</p>'+
+      (item.path?'<p class="small"><strong>Référence :</strong> '+esc(item.path)+'</p>':'')+
+      (item.line?'<p class="small"><strong>Ligne du récolement :</strong> '+esc(item.line)+'</p>':'')+
+      '</div>');
+  }
+  return '<div class="review-signals">'+shown.join('')+'</div>';
+}
+
 function renderReviewTable(){
   // Conserver les lignes ouvertes quand un statut déclenche un nouveau rendu.
   $('reviewTable').querySelectorAll('details.review-simple-details').forEach(el=>{
@@ -2754,18 +2792,15 @@ function renderReviewTable(){
     MEL_VISUAL_CHECKS.map((label,i)=>'<label class="mel-visual-check"><input type="checkbox" class="mel-check" data-key="'+
       esc(key)+'" data-point="'+i+'"'+(MelReview.checks.get(key)?.has(i)?' checked':'')+'>'+
       esc(label)+'</label>').join('')+'</div></details></div>';
-  const phaseBanner='<div class="review-phase-bar" role="group" aria-label="Séparation entre constats automatiques et vérifications humaines">'+
-    '<div class="review-phase-auto">1 — Constats automatisés par Mélanisoft</div>'+
-    '<div class="review-phase-human">2 — Contrôle humain et visuel · décisions</div></div>';
   if($('reviewView').value==='simple'){
-    $('reviewTable').innerHTML=phaseBanner+'<div class="table-wrap"><table class="review-simple-table">'+
-      '<thead><tr><th>Type de vérification</th><th>Fichier / fascicule</th><th>Constats automatiques</th><th>Contrôle visuel / décision humaine</th></tr></thead><tbody>'+
-      visible.slice(0,5000).map(row=>{
+    $('reviewTable').innerHTML='<div class="table-wrap"><table class="review-simple-table">'+
+      '<thead><tr><th>Type de vérification</th><th>Fichier / fascicule</th><th>Point à examiner</th><th>Vérification et réfection</th></tr></thead><tbody>'+
+      visible.slice(0,5000).map((row,index,shown)=>{
         const isSample=row.kind==='sample',data=isSample?row.sample:row.group;
         const key=row.key,mainTitle=isSample?'Contrôle visuel ISO':'Signalement'+(row.samples.length?' + vue ISO':'');
         const detail=isSample
           ?sampleBox(data,key,false)
-          :'<div class="review-content"><strong>Constats détaillés</strong><p>'+esc(data.details||'')+'</p>'+
+          :'<div class="review-content"><strong>Signalements rassemblés</strong>'+melReviewDetailsHtml(data)+
             '<p class="small">Ligne(s) de récolement : '+esc(data.line||'—')+
             ' · '+data.count+' constat(s)</p>'+
             '<label class="small">Contrôle métier</label>'+
@@ -2776,7 +2811,10 @@ function renderReviewTable(){
             (row.samples.length?'<div class="review-subchecks"><strong>Vues ISO liées</strong>'+
               row.samples.map(({sample,key:sampleKey})=>sampleBox(sample,sampleKey)).join('')+'</div>':'')+'</div>';
         const title=isSample?'Contrôle visuel : '+(data.isoTitle||''):data.nature||'';
-        return '<tr><td class="review-origin">'+esc(mainTitle)+'</td>'+
+        return (isSample&&(index===0||shown[index-1].kind!=='sample')?
+          '<tr class="review-sample-break"><td colspan="4">ÉCHANTILLON ISO — CONTRÔLE VISUEL'+
+          '<div class="small">Fin des signalements automatiques · Début des vues sélectionnées pour vérification humaine</div></td></tr>':'')+
+          '<tr><td class="review-origin">'+esc(mainTitle)+'</td>'+
           '<td class="review-file">'+esc(data.path||'')+'</td>'+
           '<td><strong>'+esc(title)+'</strong><div class="review-mini">'+
             (isSample?'Vue sélectionnée selon ISO 2859-1':data.count+' signalement(s) rassemblé(s)')+'</div></td>'+
@@ -2788,8 +2826,8 @@ function renderReviewTable(){
       (visible.length>5000?'<p class="small">Affichage limité aux 5 000 premiers groupes.</p>':'');
     return;
   }
-  $('reviewTable').innerHTML=phaseBanner+'<div class="table-wrap"><table class="review-table"><colgroup><col style="width:13%"><col style="width:26%"><col style="width:34%"><col style="width:27%"></colgroup><thead><tr>'+
-    '<th>Type</th><th>Fichier / fascicule</th><th>Constats automatiques</th><th>Contrôle visuel / décision humaine</th></tr></thead><tbody>'+
+  $('reviewTable').innerHTML='<div class="table-wrap"><table class="review-table"><colgroup><col style="width:13%"><col style="width:26%"><col style="width:34%"><col style="width:27%"></colgroup><thead><tr>'+
+    '<th>Type</th><th>Fichier / fascicule</th><th>Constats à vérifier</th><th>Décision et observations</th></tr></thead><tbody>'+
     visible.slice(0,5000).map(row=>{
       if(row.kind==='sample'){
         const s=row.sample;return '<tr><td class="review-origin">Contrôle visuel ISO</td><td class="review-file">'+
@@ -2800,7 +2838,7 @@ function renderReviewTable(){
       return '<tr><td class="review-origin">Signalement'+(row.samples.length?' + vue ISO':'')+'</td>'+
         '<td class="review-file">'+esc(g.path)+'<div class="small">Récolement : '+esc(g.line||'—')+
         ' · '+g.count+' constat(s)</div></td><td><strong>'+esc(g.nature)+'</strong>'+
-        '<div class="small">'+esc(g.details)+'</div></td><td>'+
+        '<div class="small">'+melReviewDetailsHtml(g)+'</div></td><td>'+
         melReviewSelect(row.key,melReviewStatus(row.key))+
         melRefectionSelect(row.key)+melRefectionForm(row.key)+
         '<textarea class="mel-review-comment" data-key="'+esc(row.key)+'" placeholder="Justification métier, réfection éventuelle, contrôle sur les originaux…">'+
