@@ -303,7 +303,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-editorial-overhaul-16d';
+const MEL_BUILD='2026-12-07-editorial-overhaul-16e';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -494,6 +494,10 @@ function anomalyFasciculeKey(a){
   if(dateMatch)return dateMatch[1];
   if(raw)return raw;
   return line ? 'Ligne de récolement '+line : 'Livraison';
+}
+function melReadableDate(value){
+  const v=String(value||'');
+  return /^\d{8}$/.test(v)?v.slice(6,8)+'/'+v.slice(4,6)+'/'+v.slice(0,4):v;
 }
 function melCarefulNature(a){
   const msg=String(a&&a.msg||''),ref=String(a&&a.path||'');
@@ -2263,13 +2267,15 @@ function reportStatusSentence(stats){
 }
 function anomalySentence(a){
   const msg=String(a.msg||'');
-  if(/JPEG sans TIFF/i.test(msg))return 'Une image JPEG ne possède pas d’image TIFF correspondante.';
-  if(/TIFF sans JPEG/i.test(msg))return 'Une image TIFF ne possède pas d’image JPEG correspondante.';
+  if(/JPEG sans TIFF/i.test(msg))return 'Cette image JPEG ne possède pas de fichier TIFF correspondant dans la livraison. Vérifier le fichier de conservation attendu et l’appariement des références.';
+  if(/TIFF sans JPEG/i.test(msg))return 'Cette image TIFF ne possède pas de fichier JPEG correspondant dans la livraison. Vérifier le fichier de consultation attendu et l’appariement des références.';
   if(/Date impossible|date.*invalide/i.test(msg)){
     const ref=String(a.path||'');
     if(melReferenceIsPlaceholder(ref))
       return 'Ligne '+(a.line||'à identifier')+' du récolement : Mélanisoft n’a pas reconnu de date de fascicule valide. Vérifier les cellules de date et les références numériques ; cette ligne peut être un en-tête, une ligne récapitulative ou une saisie à corriger.';
-    return 'La date extraite de la référence du fichier ou du fascicule n’est pas valide. Contrôler la référence et la date réelle du document.';
+    const token=[...ref.matchAll(/(?:^|\D)(\d{8})(?!\d)/g)].map(x=>x[1]).find(x=>!validDate(x));
+    return token?'La référence comporte la date '+melReadableDate(token)+', qui n’est pas une date calendaire valide. Vérifier la date réelle du fascicule et corriger la référence si nécessaire.':
+      'La date extraite de la référence du fichier ou du fascicule est invalide. Vérifier la date réelle du document et la règle de nommage attendue.';
   }
   if(/Plage dynamique non vérifiable.*aucun fichier/i.test(msg))return 'Analyse de l’histogramme non réalisée : aucune image de l’échantillon n’a pu être décodée par le navigateur. Cela ne démontre pas un défaut des images. Vérifier la compatibilité des fichiers et reprendre ce contrôle si nécessaire.';
   if(/Périodicité.*atypique\s*:\s*(\d+)\s*jours entre\s*(\d{8})\s*et\s*(\d{8})/i.test(msg)){
@@ -2279,19 +2285,36 @@ function anomalySentence(a){
   }
   if(/fascicule contient\s*\d+\s*vues?.*valeur la plus fréquente/i.test(msg))
     return msg.replace(/Vérification conseillée\.?/i,'Ce décalage statistique ne constitue pas à lui seul un défaut : vérifier le fascicule et son récolement.');
-  if(/DPI/i.test(msg))return 'La résolution indiquée dans l’image ne correspond pas à la valeur attendue.';
+  if(/DPI.*(?:absent|manquant|illisible|non détecté)/i.test(msg))
+    return 'La résolution en points par pouce (DPI) n’a pas pu être lue dans les métadonnées de cette image. La conformité à la résolution attendue doit être vérifiée autrement.';
+  if(/DPI\s+(\d+).*attendu\s+(\d+)/i.test(msg)){
+    const m=msg.match(/DPI\s+(\d+).*attendu\s+(\d+)/i);
+    return 'La résolution indiquée dans les métadonnées est de '+m[1]+' DPI, au lieu des '+m[2]+' DPI attendus. Vérifier l’image et les spécifications de livraison avant toute décision.';
+  }
+  if(/DPI/i.test(msg))return msg;
   if(/IPTC.*absent/i.test(msg))return 'Les métadonnées IPTC sont absentes ou illisibles.';
   if(/EXIF.*absent/i.test(msg))return 'Les métadonnées EXIF sont absentes ou illisibles.';
   if(/IPTC.*(?:non conforme|non vérifiable)|Conformité.*IPTC/i.test(msg))return msg;
   if(/Headline.*absent/i.test(msg))return 'Le champ IPTC Headline, attendu pour la cote du document, est absent.';
   if(/Source.*absent/i.test(msg))return 'Le champ IPTC Source, attendu pour l’établissement de conservation, est absent.';
-  if(/ICC.*absent/i.test(msg))return 'Le profil colorimétrique ICC est absent.';
-  if(/non RGB/i.test(msg))return 'Le profil colorimétrique n’est pas identifié comme un profil RGB.';
+  if(/ICC.*absent/i.test(msg))return 'Aucun profil colorimétrique ICC n’a pu être détecté dans le fichier. Vérifier si un profil intégré était exigé pour ce type d’image.';
+  if(/non RGB/i.test(msg))return 'Le profil ICC détecté ne décrit pas un espace RGB. Vérifier l’espace colorimétrique requis par les spécifications du lot.';
   if(/très sombre|sous-expos/i.test(msg))return 'L’histogramme indique une image probablement trop sombre.';
   if(/très claire|surexpos|cram/i.test(msg))return 'L’histogramme indique une image probablement trop claire.';
   if(/contraste|uniforme|plage utile/i.test(msg))return 'L’histogramme indique une plage dynamique ou un contraste insuffisant.';
-  if(/taille nulle/i.test(msg))return 'Le fichier est vide.';
-  if(/très petit/i.test(msg))return 'Le fichier ou l’image présente une taille anormalement faible.';
+  if(/taille nulle/i.test(msg))return 'Le fichier a une taille de 0 octet : il ne contient aucune donnée exploitable. Vérifier la livraison et demander le fichier attendu si nécessaire.';
+  if(/très petit/i.test(msg))return 'La taille du fichier ou les dimensions de l’image sont inhabituellement faibles. Examiner le document avant de conclure à un défaut.';
+  if(/Récolement incomplet\s*:/i.test(msg)){
+    const fields=msg.replace(/^.*?Récolement incomplet\s*:\s*/i,'').replace(/\s+non renseigné\(s\).*$/i,'').trim();
+    const friendly=fields.replace(/Réf\. 1er fichier numérique \(JPEG\)/g,'référence du premier JPEG')
+      .replace(/Réf\. 1er fichier numérique \(TIFF\)/g,'référence du premier TIFF')
+      .replace(/Répertoire/g,'répertoire du fascicule');
+    return 'Une ou plusieurs informations sont absentes du récolement : '+friendly+'. Le rapprochement avec les fichiers livrés peut être incomplet. Vérifier si cette ligne décrit réellement un fascicule et compléter les champs nécessaires.';
+  }
+  if(/Nom présent\s*\d+\s*fois/i.test(msg))
+    return 'Un même nom de fichier apparaît plusieurs fois dans la livraison ('+((msg.match(/\d+/)||[])[0]||'?')+' occurrences). Comparer les répertoires et vérifier s’il s’agit de fichiers distincts attendus.';
+  if(/Chemin complet présent\s*\d+\s*fois/i.test(msg))
+    return 'Un même chemin complet apparaît plusieurs fois dans la sélection ('+((msg.match(/\d+/)||[])[0]||'?')+' occurrences). Vérifier que les fichiers n’ont pas été inclus plusieurs fois.';
   return msg;
 }
 function topAnomalies(limit=8){
@@ -2793,6 +2816,28 @@ function melConsolidatedFindingBlocks(group){
       lines:[...new Set(sourceItems.map(i=>String(i.line||'').trim()).filter(Boolean))],
       paths:[...new Set(sourceItems.filter(i=>/\.(?:tiff?|jpe?g)$/i.test(i.path||'')).map(i=>i.path))],
       occurrences:sourceItems.length
+    });
+  }
+  // Deux contrôles peuvent décrire le même décalage d'un jour : une seule
+  // discordance datée, avec les deux valeurs et la vérification à effectuer.
+  const dateCases=items.filter(item=>!used.has(item)).map(item=>{
+    const m=String(item.msg||'').match(/date manuelle\s*(\d{8}).*date déclarée par le prestataire\s*(\d{8})/i);
+    return m?{item,initial:m[1],provider:m[2]}:null;
+  }).filter(Boolean);
+  for(const dateCase of dateCases){
+    const same=[dateCase.item,...items.filter(item=>!used.has(item)&&item!==dateCase.item&&
+      /date Année\/Mois\/Jour.*ne semble pas présente dans le champ Répertoire/i.test(String(item.msg||''))&&
+      String(item.msg||'').includes(dateCase.initial))];
+    same.forEach(item=>used.add(item));
+    result.push({
+      category:'Date du fascicule : discordance entre les sources',
+      title:'Discordance de date entre le récolement de l’établissement et les données du prestataire',
+      description:'Le fascicule est daté du '+melReadableDate(dateCase.initial)+' dans le récolement de l’établissement, mais du '+
+        melReadableDate(dateCase.provider)+' dans les données du prestataire.',
+      action:'Vérifier la date réelle du fascicule, puis corriger la source concernée.',
+      lines:[...new Set(same.map(x=>String(x.line||'').trim()).filter(Boolean))],
+      paths:[...new Set(same.map(x=>x.path).filter(x=>x&&!melReferenceIsPlaceholder(x)))],
+      occurrences:same.length
     });
   }
   const counts=items.filter(item=>!used.has(item)).map(item=>{
