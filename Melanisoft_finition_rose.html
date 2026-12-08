@@ -1568,9 +1568,11 @@ async function recoRowsToMap(table){
     const keys=['annee','mois','jour','nbPages','pagination','repertoire','firstJpeg','firstTiff','produced','observation','establishment','coteTitle']; if(idx[keys[i]]>=0)found.push(label);
   });
   return {status:'ok',map,entries,ignored,absent,administrative,headers:idx,
-    message:entries.length+' lignes de fascicules exploitables, '+absent.length+
-      ' documents explicitement absents (exclus du contrôle de livraison), '+
-      administrative.length+' lignes de titre, de total ou de consignes écartées, '+
+    message:entries.length+' ligne'+(entries.length>1?'s':'')+' de fascicule'+(entries.length>1?'s':'')+' exploitable'+(entries.length>1?'s':'')+', '+absent.length+
+      ' document'+(absent.length>1?'s':'')+' explicitement absent'+(absent.length>1?'s':'')+
+      ' (exclu'+(absent.length>1?'s':'')+' du contrôle de livraison), '+
+      administrative.length+' ligne'+(administrative.length>1?'s':'')+
+      ' de titre, de total ou de consignes écartée'+(administrative.length>1?'s':'')+', '+
       ignored.length+' ligne'+(ignored.length>1?'s':'')+' à date inexploitable. Colonnes reconnues : '+found.join(', ')};
 }
 async function loadRecoViewCounts(rows, validatedPath){
