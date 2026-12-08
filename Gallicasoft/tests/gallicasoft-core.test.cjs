@@ -116,6 +116,40 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(provider.sourceCode, 'FRB315556101');
   assert.equal(api.parseProviderRef('FRB315556101_P015_1910_1_19100101_bis').bis, true);
 
+  // Recette des évolutions du croisement documentaire (8 décembre 2026).
+  const crossReco=(date,issue,pages,line)=>({dateKey:date,issueRaw:String(issue),pages,line,reference:'REF_'+date,cote:'PAR 1',title:'Test',collectionKey:'par1',bis:''});
+  const crossGal=(date,issue,pages,line)=>({dateKey:date,tomaison:'Année 1 Numéro '+issue,validPages:pages,line,id:String(line),cote:'PAR 1',title:'Test',origin:'Test',url:'https://gallica.bnf.fr/ark:/12148/test'+line,collectionKey:'par1'});
+  const crossCompare=(e,g,a=[],checkTomaison=true)=>api.compareData({entries:e,absentEntries:a,diagnostics:{sheetName:'reco'}},{entries:g,excluded:0,diagnostics:{sheetName:'gallica'}},{checkTomaison});
+  let cross=crossCompare([crossReco('19200101',1,2,1),crossReco('19200102',2,2,2)],[crossGal('19200101',9,2,1),crossGal('19200102',2,2,2)]);
+  assert.equal(cross.summary.issueCompared,2);
+  assert.equal(cross.summary.issueDivergent,1);
+  assert.ok(cross.anomalies.some(a=>a.type==='TOMAISON_NUMERO_DIVERGENT'&&a.priorityRank===0));
+  cross=crossCompare([crossReco('19200101',1,2,1)],[crossGal('19200101-19910102',1,2,1)]);
+  assert.equal(cross.summary.matchedExpectedCount,0);
+  assert.equal(cross.summary.invalidStateRanges,1);
+  assert.equal(cross.candidates.length,1);
+  cross=crossCompare([crossReco('19200101',1,2,1),crossReco('19200102',2,2,2)],[crossGal('19200101-19200102',1,2,1),crossGal('19200102-19200103',2,2,2)]);
+  assert.equal(cross.summary.matchedExpectedCount,2);
+  assert.equal(cross.summary.matchedStateCount,2);
+  cross=crossCompare([crossReco('19200102',2,4,2)],[crossGal('19200101',1,2,1),crossGal('19200102',2,2,2)],[{...crossReco('19200101',1,0,1),observation:'Document manquant'}]);
+  assert.equal(cross.summary.compensationCount,1);
+  assert.equal(cross.compensationCases[0].gap,-1);
+  cross=crossCompare([crossReco('19200101',1,2,1)],[crossGal('19200101-19200102',1,2,1)],[crossReco('19200102',2,0,2)]);
+  assert.equal(cross.summary.absentCoveredCount,1);
+  assert.equal(cross.summary.absentPresentCount,0);
+  assert.ok(cross.anomalies.some(a=>a.type==='ABSENCE_COUVERTURE_A_VERIFIER'));
+  cross=crossCompare([crossReco('19200101',1,2,1),crossReco('19200102',2,4,2)],[crossGal('19200101',1,3,1),crossGal('19200102',2,3,2)]);
+  assert.equal(cross.summary.symmetricPageCount,1);
+  assert.equal(cross.symmetricPageCases[0].days,-1);
+  cross=crossCompare([crossReco('19200101',1,2,1)],[crossGal('19200101',9,2,1)],[],false);
+  assert.equal(cross.summary.issueCompared,0);
+  assert.equal(cross.summary.tomaisonIssueCount,0);
+  cross=crossCompare([crossReco('19200101',1,2,1),crossReco('19200101',2,3,2)],[crossGal('19200101',9,2,1),crossGal('19200101',2,3,2)]);
+  assert.equal(cross.summary.issueCompared,0);
+  cross=crossCompare([crossReco('19200101',1,2,1)],[crossGal('19200101',1,2,1)],[crossReco('19200101',1,0,2)]);
+  assert.equal(cross.summary.absentAmbiguousCount,1);
+  assert.equal(cross.summary.absentPresentCount,0);
+
   const datedItems = dates => dates.map(dateKey => ({ dateKey }));
   assert.equal(api.inferPeriodicity(datedItems(['19100101', '19100102', '19100103', '19100104'])).label, 'Quotidien');
   assert.equal(api.inferPeriodicity(datedItems(['19100101', '19100104', '19100108', '19100111'])).label, 'Bihebdomadaire');
