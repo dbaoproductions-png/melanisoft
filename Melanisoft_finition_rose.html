@@ -1653,6 +1653,27 @@ function updateRecurrencePreview(summary){
   if(!summary){el.textContent='La périodicité sera déduite automatiquement des dates présentes dans les noms de fichiers.'; return;}
   el.textContent=summary.label;
 }
+function recoAbsencesInCalendarGap(startYmd,endYmd){
+  if(!validDate(startYmd)||!validDate(endYmd))return {all:false,dates:[]};
+  const documented=new Set();
+  for(const entry of ((lastRecoRead&&lastRecoRead.absent)||[])){
+    // Date sans année explicite : ne pas inventer son année pour supprimer
+    // une alerte de calendrier.
+    if(!/^\d{4}$/.test(String(entry.annee||'')))continue;
+    recoManualDateCandidates(entry.annee,entry.mois,entry.jour).candidates
+      .forEach(date=>documented.add(date));
+  }
+  const parse=v=>Date.UTC(Number(v.slice(0,4)),Number(v.slice(4,6))-1,Number(v.slice(6,8)));
+  const start=parse(startYmd),end=parse(endYmd);
+  if(end<=start||end-start>365*86400000)return {all:false,dates:[]};
+  const interior=[],found=[];
+  for(let t=start+86400000;t<end;t+=86400000){
+    const d=new Date(t).toISOString().slice(0,10).replace(/-/g,'');
+    interior.push(d);
+    if(documented.has(d))found.push(d);
+  }
+  return {all:interior.length>0&&found.length===interior.length,dates:found};
+}
 function checkRecurrence(fascEntries){
   const ctrlId=22.5;
   const byTitle={};
@@ -1681,7 +1702,15 @@ function checkRecurrence(fascEntries){
     }
     for(let i=1;i<items.length;i++){
       const msg=recurrenceIssue(mode,items[i-1],items[i]);
-      if(msg)add('ALERTE',ctrlId,items[i].path,msg);
+      if(!msg)continue;
+      const abs=recoAbsencesInCalendarGap(items[i-1].date,items[i].date);
+      // Si toutes les dates intermédiaires sont explicitement signalées
+      // « Document absent », la rupture de calendrier est déjà expliquée.
+      if(mode==='daily'&&abs.all)continue;
+      const explanation=abs.dates.length?
+        ' Le récolement signale « Document absent » le'+(abs.dates.length>1?'s':'')+
+        ' '+abs.dates.map(melReadableLongDate).join(', ')+'.':'';
+      add('ALERTE',ctrlId,items[i].path,msg+explanation);
     }
   });
   const alerts=anomalies.filter(a=>a.control===ctrlId && a.type==='ALERTE').length;
