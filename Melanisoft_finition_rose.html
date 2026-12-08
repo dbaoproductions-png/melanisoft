@@ -1481,6 +1481,8 @@ async function recoRowsToMap(table){
   const observationCandidates=headers.map((h,i)=>({h,i})).filter(x=>/^observations?$/.test(x.h)||/observation.*prestataire|commentaire.*prestataire/.test(x.h));
   const providerObservation=observationCandidates.find(x=>idx.produced>=0&&x.i>idx.produced);
   if(providerObservation)idx.observation=providerObservation.i;
+  const initialObservation=observationCandidates.filter(x=>idx.produced>=0&&x.i<idx.produced).at(-1);
+  idx.initialObservation=initialObservation?initialObservation.i:-1;
   if(idx.repertoire<0||idx.produced<0)return {status:'headers',map:new Map(),entries:[],message:'Colonnes récolement non reconnues : attendu au minimum « Répertoire » et « Nbre de fichiers produits »'};
   let map=new Map(), entries=[], ignored=[], absent=[], administrative=[];
   for(let i=headerRow+1;i<table.length;i++){
@@ -1555,6 +1557,7 @@ async function recoRowsToMap(table){
       firstTiff,
       produced:Number.isFinite(produced)?produced:null,
       observation,
+      initialObservation:idx.initialObservation>=0?String(cols[idx.initialObservation]||'').trim():'',
       establishment:idx.establishment>=0?String(cols[idx.establishment]||'').trim():'',
       coteTitle:idx.coteTitle>=0?String(cols[idx.coteTitle]||'').trim():''
     };
@@ -1843,13 +1846,18 @@ function compareDefinedValues(labelA,valA,labelB,valB){
 }
 
 function recoObservationNote(entry){
-  const obs=String(entry&&entry.observation||'').trim();
-  return obs ? ` Observation du prestataire : « ${obs} ».` : '';
+  const original=String(entry&&entry.initialObservation||'').trim();
+  const prest=String(entry&&entry.observation||'').trim();
+  return (original?' Observation de l’établissement : « '+original+' ».':'')+
+    (prest?' Observation du prestataire : « '+prest+' ».':'');
 }
 function recoObservationForLine(line){
   if(!line || !lastRecoRead || lastRecoRead.status!=='ok')return '';
   const entry=(lastRecoRead.entries||[]).find(e=>String(e.row)===String(line));
-  return entry ? String(entry.observation||'').trim() : '';
+  return entry ? [
+    entry.initialObservation?'Établissement : '+entry.initialObservation:'',
+    entry.observation?'Prestataire : '+entry.observation:''
+  ].filter(Boolean).join(' | ') : '';
 }
 function recoObservationsList(limit=30){
   if(!lastRecoRead || lastRecoRead.status!=='ok')return [];
@@ -2001,7 +2009,9 @@ function buildExhaustivityAudit(imageRows,recoResult){
     const entry=rec.reco[0]||null;
     const manual=entry?firstInt(entry.nbPages):null;
     const prest=entry&&Number.isFinite(entry.produced)?entry.produced:null;
-    const expected=prest!==null?prest:manual;
+    // « Nb de pages » n'est pas un nombre attendu d'images : ne jamais
+    // l'employer à la place du décompte prestataire.
+    const expected=prest;
     const diskViews=new Set([...rec.jpeg.keys(),...rec.tiff.keys()]);
     logicalViews+=diskViews.size;
     if(entry)expectedFascicules++;
@@ -2011,7 +2021,10 @@ function buildExhaustivityAudit(imageRows,recoResult){
       extraFascicules++;
       rec.problems.push('fascicule présent sur le disque mais absent du récolement');
     }
-    if(manual!==null&&prest!==null&&manual!==prest)rec.problems.push(`récolement initial ${manual} vues ≠ prestataire ${prest} vues`);
+    if(manual!==null&&prest!==null&&manual!==prest)
+      rec.problems.push('Quantités à contextualiser : récolement initial '+manual+
+        ' pages ; prestataire '+prest+' fichiers produits (sur disque : '+
+        rec.jpeg.size+' JPEG et '+rec.tiff.size+' TIFF). Les pages et les images ne sont pas des unités nécessairement équivalentes.');
     if(expected!==null){
       expectedViews+=expected;
       for(let n=1;n<=expected;n++){
@@ -2053,7 +2066,7 @@ function exhaustivitySummaryHtml(){
     `<tr><td>Fascicules retrouvés</td><td>${s.foundFascicules}</td></tr>`+
     `<tr><td>Fascicules manquants</td><td>${s.missingFascicules}</td></tr>`+
     `<tr><td>Fascicules supplémentaires</td><td>${s.extraFascicules}</td></tr>`+
-    `<tr><td>Vues attendues</td><td>${s.expectedViews}</td></tr>`+
+    `<tr><td>Vues attendues selon les quantités déclarées par le prestataire</td><td>${s.expectedViews}</td></tr>`+
     `<tr><td>Vues logiques présentes</td><td>${s.logicalViews}</td></tr>`+
     `<tr><td>Vues manquantes</td><td>${s.missingViews}</td></tr>`+
     `<tr><td>Vues supplémentaires</td><td>${s.extraViews}</td></tr>`+
@@ -2226,8 +2239,10 @@ if(recoViewCounts.status==='ok'){
     const identity=recoEntryFasciculeIdentity(entry);
     if(identity)recoIdentities.add(identity);
 
-    const cmpManualPrest=compareDefinedValues('récolement initial',manualExpected,'saisie prestataire',prestExpected);
-    if(cmpManualPrest)problems.push('le nombre de vues du récolement initial ne correspond pas au nombre indiqué par le prestataire ('+cmpManualPrest+')');
+    if(manualExpected!==null&&prestExpected!==null&&manualExpected!==prestExpected)
+      problems.push('Quantités à contextualiser : récolement initial '+manualExpected+
+        ' pages ; prestataire '+prestExpected+
+        ' fichiers produits. Ces unités ne sont pas nécessairement équivalentes.');
     if(!entry.repertoire&&!entry.firstJpeg&&!entry.firstTiff&&prestExpected===null){
       problems.push('aucune donnée prestataire n’est renseignée pour ce fascicule du récolement initial : une omission de numérisation est possible');
     }
@@ -2246,7 +2261,9 @@ if(recoViewCounts.status==='ok'){
 
     if(problems.length){
       recoDiff++;
-      add('ALERTE',34,entry.repertoire||entry.firstJpeg||entry.firstTiff||'',`La ligne de récolement n’est pas cohérente : ${problems.join(' ; ')}.`+recoObservationNote(entry), entry.row);
+      add('ALERTE',34,entry.repertoire||entry.firstJpeg||entry.firstTiff||'',
+        'Points à vérifier entre le récolement et la livraison : '+problems.join(' ; ')+
+        '.'+recoObservationNote(entry), entry.row);
     }else{
       recoOk++;
     }
@@ -3515,7 +3532,7 @@ function buildAleaExcel(){
 }
 
 function buildAttentionExcel(sourceRows){
-  const headers=['N°','Élément concerné','Point à examiner','Résultat automatique','Ligne(s) du récolement','Constat et action proposée','Détections techniques regroupées','Observation du prestataire'];
+  const headers=['N°','Élément concerné','Point à examiner','Résultat automatique','Ligne(s) du récolement','Constat et action proposée','Détections techniques regroupées','Observations du récolement'];
   const anomaliesRows=(sourceRows===undefined?consolidatedAnomalies():sourceRows)||[];
   const rows=anomaliesRows.map((a,i)=>[
     i+1,
