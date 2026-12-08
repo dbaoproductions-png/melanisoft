@@ -1683,6 +1683,32 @@ function recoAbsencesInCalendarGap(startYmd,endYmd){
   }
   return {all:interior.length>0&&found.length===interior.length,dates:found};
 }
+// Detect non-publication weekdays only when the delivery provides substantial
+// evidence over time. Do not equate every calendar day with an expected issue.
+function inferredNonPublicationWeekdays(items){
+  if(items.length<80)return new Set();
+  const first=Date.UTC(items[0].dt.getFullYear(),items[0].dt.getMonth(),items[0].dt.getDate());
+  const lastItem=items[items.length-1].dt;
+  const last=Date.UTC(lastItem.getFullYear(),lastItem.getMonth(),lastItem.getDate());
+  const exposure=Array(7).fill(0),observed=Array(7).fill(0);
+  for(let t=first;t<=last;t+=86400000)exposure[new Date(t).getUTCDay()]++;
+  items.forEach(item=>observed[item.dt.getDay()]++);
+  const excluded=new Set();
+  for(let wd=0;wd<7;wd++){
+    if(exposure[wd]>=25 && observed[wd]/exposure[wd]<=0.08)excluded.add(wd);
+  }
+  return excluded;
+}
+function gapFullyExplainedByNonPublicationDays(prev,cur,nonPublicationDays){
+  if(!nonPublicationDays.size)return false;
+  const start=Date.UTC(prev.dt.getFullYear(),prev.dt.getMonth(),prev.dt.getDate());
+  const end=Date.UTC(cur.dt.getFullYear(),cur.dt.getMonth(),cur.dt.getDate());
+  if(end-start<=86400000 || end-start>7*86400000)return false;
+  for(let t=start+86400000;t<end;t+=86400000){
+    if(!nonPublicationDays.has(new Date(t).getUTCDay()))return false;
+  }
+  return true;
+}
 function checkRecurrence(fascEntries){
   const ctrlId=22.5;
   const byTitle={};
@@ -1700,7 +1726,8 @@ function checkRecurrence(fascEntries){
   Object.entries(byTitle).forEach(([title,map])=>{
     const items=[...map.entries()].map(([date,path])=>({date,path,dt:ymdToDate(date)})).sort((a,b)=>a.dt-b.dt);
     const mode=inferRecurrenceMode(items);
-    titleSummaries.push({title,mode,count:items.length});
+    const nonPublicationDays=mode==='daily'?inferredNonPublicationWeekdays(items):new Set();
+    titleSummaries.push({title,mode,count:items.length,nonPublicationDays:[...nonPublicationDays]});
     if(mode==='insufficient'){
       add('INFO',ctrlId,title,`Périodicité non déduite : ${items.length} fascicule(s) daté(s) seulement.`);
       return;
@@ -1716,6 +1743,10 @@ function checkRecurrence(fascEntries){
       // Si toutes les dates intermédiaires sont explicitement signalées
       // « Document absent », la rupture de calendrier est déjà expliquée.
       if(mode==='daily'&&abs.all)continue;
+      // A regular weekend/closure gap is not evidence of a missing issue.
+      // An interruption containing even one normally published weekday
+      // remains flagged, as do long closures requiring human confirmation.
+      if(mode==='daily'&&gapFullyExplainedByNonPublicationDays(items[i-1],items[i],nonPublicationDays))continue;
       const explanation=abs.dates.length?
         ' Le récolement signale « Document absent » le'+(abs.dates.length>1?'s':'')+
         ' '+abs.dates.map(melReadableLongDate).join(', ')+'.':'';
