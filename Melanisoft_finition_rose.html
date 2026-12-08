@@ -182,7 +182,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 08.12.2026 — récolement, dates et livraisons corrigés</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 08.12.2026 — lignes du modèle exclues du contrôle</div>
       </div>
     </div>
     <div class="mel-global-actions">
@@ -303,7 +303,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-08-reco-dates-absences-folders-17';
+const MEL_BUILD='2026-12-08-reco-guidance-exclusion-18';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -1491,6 +1491,17 @@ async function recoRowsToMap(table){
     let mois=idx.mois>=0?String(cols[idx.mois]||'').trim():'';
     let jour=idx.jour>=0?String(cols[idx.jour]||'').trim():'';
     const observation=idx.observation>=0?String(cols[idx.observation]||'').trim():'';
+    // Les lignes explicatives du modèle OLL peuvent contenir « prestataire »
+    // dans les colonnes Répertoire / JPEG / TIFF, sans être des fascicules.
+    // Ne jamais les traiter comme des références à comparer.
+    const guidanceWords=/^(?:prestataire|obligatoire|facultatif|répertoire|repertoire|aaaa|mm|jj)$/i;
+    const providerRefs=[repertoire,firstJpeg,firstTiff].filter(Boolean);
+    if(!/^\\d{4}$/.test(annee) &&
+       /^(?:obligatoire|facultatif|aaaa|année|annee)$/i.test(annee) &&
+       providerRefs.every(ref=>guidanceWords.test(ref))){
+      administrative.push({row:i+1,annee,mois,jour,reason:'consigne ou en-tête du modèle de récolement'});
+      continue;
+    }
     const hasProviderReference=Boolean(repertoire||firstJpeg||firstTiff);
     const hasProviderData=hasProviderReference||Number.isFinite(produced);
     if(recoDocumentAbsent(observation)&&!hasProviderData){
@@ -1557,8 +1568,8 @@ async function recoRowsToMap(table){
   return {status:'ok',map,entries,ignored,absent,administrative,headers:idx,
     message:entries.length+' lignes de fascicules exploitables, '+absent.length+
       ' documents explicitement absents (exclus du contrôle de livraison), '+
-      administrative.length+' lignes de titre ou sans référence écartées, '+
-      ignored.length+' lignes à date inexploitable. Colonnes reconnues : '+found.join(', ')};
+      administrative.length+' lignes de titre, de total ou de consignes écartées, '+
+      ignored.length+' ligne'+(ignored.length>1?'s':'')+' à date inexploitable. Colonnes reconnues : '+found.join(', ')};
 }
 async function loadRecoViewCounts(rows, validatedPath){
   if(!validatedPath)return {status:'missing',map:new Map(),entries:[],message:'Aucun récolement validé'};
