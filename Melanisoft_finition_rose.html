@@ -1861,7 +1861,7 @@ function recoObservationForLine(line){
   return entry ? [
     entry.initialObservation?'Établissement : '+entry.initialObservation:'',
     entry.observation?'Prestataire : '+entry.observation:''
-  ].filter(Boolean).join(' | ') : '';
+  ].filter(Boolean).join('\n') : '';
 }
 function recoObservationsList(limit=30){
   if(!lastRecoRead || lastRecoRead.status!=='ok')return [];
