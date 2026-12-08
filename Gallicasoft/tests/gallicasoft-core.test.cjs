@@ -131,6 +131,11 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   cross=crossCompare([crossReco('19200101',1,2,1),crossReco('19200102',2,2,2)],[crossGal('19200101-19200102',1,2,1),crossGal('19200102-19200103',2,2,2)]);
   assert.equal(cross.summary.matchedExpectedCount,2);
   assert.equal(cross.summary.matchedStateCount,2);
+  assert.equal(cross.summary.rangeStartMatchCount,2,'Les plages concordantes restent tracées');
+  assert.equal(cross.summary.anomalyCount,0,'Un rapprochement concordant ne crée pas de constat individuel');
+  assert.equal(cross.rangeStartMatches.length,2);
+  assert.ok(cross.controls.some(c=>c.name.startsWith('Rapprochements par début de plage')&&c.count===2&&c.status==='OK'));
+  assert.match(new TextDecoder().decode(api.buildResultsWorkbook(cross,[])),/Plages_rapprochees/);
   cross=crossCompare([crossReco('19200102',2,4,2)],[crossGal('19200101',1,2,1),crossGal('19200102',2,2,2)],[{...crossReco('19200101',1,0,1),observation:'Document manquant'}]);
   assert.equal(cross.summary.compensationCount,1);
   assert.equal(cross.compensationCases[0].gap,-1);
