@@ -1411,6 +1411,39 @@ function cleanRef(v){return String(v||'').trim().replace(/\.[A-Za-z0-9]+$/,'');}
 function normMetadataText(v){
   return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim().toLowerCase();
 }
+// Certains numéros couvrent plusieurs dates : ne jamais concaténer « 10 & 11 » en 1011.
+function recoManualDateCandidates(year,month,day){
+  const y=String(year||'').trim(),m=String(month||'').trim(),d=String(day||'').trim();
+  const dayNumbers=[...d.matchAll(/\d{1,2}/g)].map(x=>Number(x[0]));
+  const composite=dayNumbers.length>1||/\d\s*[/\-]\s*\d/.test(m);
+  if(!/^\d{4}$/.test(y)||!/^\d{1,2}$/.test(m)||!dayNumbers.length)
+    return {candidates:[],composite,raw:[y,m,d].join(' / ')};
+  const candidates=[];
+  let yearN=Number(y),monthN=Number(m),previous=0;
+  for(let i=0;i<dayNumbers.length;i++){
+    const current=dayNumbers[i];
+    if(i>0&&current<previous){
+      monthN++;if(monthN===13){monthN=1;yearN++;}
+    }
+    const candidate=String(yearN).padStart(4,'0')+
+      String(monthN).padStart(2,'0')+String(current).padStart(2,'0');
+    if(validDate(candidate))candidates.push(candidate);
+    previous=current;
+  }
+  return {candidates,composite,raw:[y,m,d].join(' / ')};
+}
+function recoCompositeDateMatches(annee,mois,jour,referenceDate){
+  if(!validDate(referenceDate))return false;
+  const months=[...String(mois||'').matchAll(/\d{1,2}/g)].map(x=>Number(x[0]));
+  const days=[...String(jour||'').matchAll(/\d{1,2}/g)].map(x=>Number(x[0]));
+  const y=Number(annee),refY=Number(referenceDate.slice(0,4)),
+    refM=Number(referenceDate.slice(4,6)),refD=Number(referenceDate.slice(6,8));
+  return months.includes(refM)&&days.includes(refD)&&Number.isFinite(y)&&
+    (refY===y||(months.includes(12)&&months.includes(1)&&refY===y-1));
+}
+function recoDocumentAbsent(value){
+  return /\bdocument\s+absent\b/i.test(String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,''));
+}
 async function recoRowsToMap(table){
   if(!table||table.length<2)return {status:'empty',map:new Map(),entries:[],message:'Récolement vide'};
   const headerRow=findHeaderRow(table);
@@ -1436,7 +1469,7 @@ async function recoRowsToMap(table){
   const providerObservation=observationCandidates.find(x=>idx.produced>=0&&x.i>idx.produced);
   if(providerObservation)idx.observation=providerObservation.i;
   if(idx.repertoire<0||idx.produced<0)return {status:'headers',map:new Map(),entries:[],message:'Colonnes récolement non reconnues : attendu au minimum « Répertoire » et « Nbre de fichiers produits »'};
-  let map=new Map(), entries=[], ignored=[];
+  let map=new Map(), entries=[], ignored=[], absent=[], administrative=[];
   for(let i=headerRow+1;i<table.length;i++){
     let cols=table[i];
     let repertoire=String(cols[idx.repertoire]||'').trim();
@@ -1446,20 +1479,31 @@ async function recoRowsToMap(table){
     let annee=idx.annee>=0?String(cols[idx.annee]||'').trim():'';
     let mois=idx.mois>=0?String(cols[idx.mois]||'').trim():'';
     let jour=idx.jour>=0?String(cols[idx.jour]||'').trim():'';
-    let date='';
-    if(annee||mois||jour){
-      let y=annee.replace(/\D/g,'').padStart(4,'0').slice(-4);
-      let m=mois.replace(/\D/g,'').padStart(2,'0').slice(-2);
-      let d=jour.replace(/\D/g,'').padStart(2,'0').slice(-2);
-      if(y&&m&&d)date=y+m+d;
+    const observation=idx.observation>=0?String(cols[idx.observation]||'').trim():'';
+    const hasProviderReference=Boolean(repertoire||firstJpeg||firstTiff);
+    const hasProviderData=hasProviderReference||Number.isFinite(produced);
+    if(recoDocumentAbsent(observation)&&!hasProviderData){
+      // Absence attestée dans le récolement : ne pas demander au prestataire
+      // de numériser un fascicule que l'établissement signale comme absent.
+      absent.push({row:i+1,annee,mois,jour,observation,nbPages:idx.nbPages>=0?String(cols[idx.nbPages]||'').trim():''});
+      continue;
     }
-    // Une date absente du récolement initial peut être déduite des références,
-    // mais sa provenance est conservée pour éviter une fausse concordance.
-    const manualDate=validDate(date)?date:'';
-    if(!validDate(date)){
-      const refs=[repertoire,firstJpeg,firstTiff].join(' ');
-      const found=[...refs.matchAll(/(?:^|[^0-9])(\d{8})(?:[^0-9]|$)/g)].map(m=>m[1]).find(validDate);
-      if(found)date=found;
+    const originalDates=recoManualDateCandidates(annee,mois,jour);
+    const dateInRefs=[repertoire,firstJpeg,firstTiff].map(ref=>{
+      const parsed=parseRefName(ref);
+      if(parsed&&parsed.ok&&parsed.date&&validDate(parsed.date))return parsed.date;
+      return [...String(ref||'').matchAll(/(?:^|[^\d])(\d{8})(?=[^\d]|$)/g)]
+        .map(m=>m[1]).find(validDate)||'';
+    }).find(Boolean)||'';
+    const compositeMonth=originalDates.composite&&!originalDates.candidates.length;
+    const matchManual=originalDates.candidates.includes(dateInRefs);
+    const date=matchManual?dateInRefs:(originalDates.candidates[0]||dateInRefs);
+    const manualDate=originalDates.candidates[0]||'';
+    const nbPagesRaw=idx.nbPages>=0?String(cols[idx.nbPages]||'').trim():'';
+    if(!hasProviderData&&(!manualDate||(firstInt(nbPagesRaw)||0)>100)){
+      // En-tête, ligne récapitulative ou simple séparateur sans livraison.
+      administrative.push({row:i+1,annee,mois,jour,reason:'ligne sans référence ni données prestataire'});
+      continue;
     }
 
     // Filtre métier : seules les lignes correspondant à de vrais fascicules sont exploitées.
@@ -1476,14 +1520,17 @@ async function recoRowsToMap(table){
 
     let entry={
       row:i+1,
-      annee, mois, jour, date, manualDate, dateSource:manualDate?'récolement initial':'référence prestataire',
+      annee, mois, jour, date, manualDate, manualDates:originalDates.candidates,
+      manualDateRaw:originalDates.raw,manualDateComposite:originalDates.composite,
+      manualDateStatus:compositeMonth?'composite':(manualDate?'valide':'non renseignée'),
+      dateSource:matchManual||manualDate?'récolement initial':'référence prestataire',
       nbPages:idx.nbPages>=0?String(cols[idx.nbPages]||'').trim():'',
       pagination:idx.pagination>=0?String(cols[idx.pagination]||'').trim():'',
       repertoire,
       firstJpeg,
       firstTiff,
       produced:Number.isFinite(produced)?produced:null,
-      observation:idx.observation>=0?String(cols[idx.observation]||'').trim():'',
+      observation,
       establishment:idx.establishment>=0?String(cols[idx.establishment]||'').trim():'',
       coteTitle:idx.coteTitle>=0?String(cols[idx.coteTitle]||'').trim():''
     };
@@ -1496,7 +1543,11 @@ async function recoRowsToMap(table){
   ['Année début','Mois début','Jour début','Nb de pages','Pagination','Répertoire','Réf. 1er fichier numérique (JPEG)','Réf. 1er fichier numérique (TIFF)','Nbre de fichiers produits','Observation prestataire','Etablissement de conservation','Cote titre'].forEach((label,i)=>{
     const keys=['annee','mois','jour','nbPages','pagination','repertoire','firstJpeg','firstTiff','produced','observation','establishment','coteTitle']; if(idx[keys[i]]>=0)found.push(label);
   });
-  return {status:'ok',map,entries,ignored,headers:idx,message:entries.length+' lignes de récolement exploitables, '+ignored.length+' lignes ignorées. Colonnes reconnues : '+found.join(', ')};
+  return {status:'ok',map,entries,ignored,absent,administrative,headers:idx,
+    message:entries.length+' lignes de fascicules exploitables, '+absent.length+
+      ' documents explicitement absents (exclus du contrôle de livraison), '+
+      administrative.length+' lignes de titre ou sans référence écartées, '+
+      ignored.length+' lignes à date inexploitable. Colonnes reconnues : '+found.join(', ')};
 }
 async function loadRecoViewCounts(rows, validatedPath){
   if(!validatedPath)return {status:'missing',map:new Map(),entries:[],message:'Aucun récolement validé'};
