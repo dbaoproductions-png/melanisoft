@@ -15,6 +15,8 @@ assert.match(html, /--burgundy:#64162d/,'La couleur principale doit être un bor
 assert.match(html, /header\{background:var\(--burgundy\)/,'Le bandeau doit être bordeaux');
 assert.match(html, /<table class="review-table"><thead><tr><th scope="col">Identification<\/th><th scope="col">Document<\/th><th scope="col">Constat \/ point à vérifier<\/th><th scope="col">Validation<\/th><th scope="col">Réfection OLL<\/th>/,'Le tableau de vérification comporte cinq colonnes');
 assert.match(html, /#anomalies table\{table-layout:fixed;width:100%;min-width:0\}/,'Pas de largeur minimale forcée pour les vérifications');
+assert.match(html, /#anomalies\.table-wrap\{max-height:none;min-height:0;overflow:visible;/,'Aucun défilement interne au tableau de vérification');
+assert.doesNotMatch(html, /id="sampleSize"[^>]*value="10"/,'Pas de taille fixe de dix fascicules');
 assert.match(html, /\.layout\.wide-view>\.sidebar\{display:none\}/,'Le mode pleine largeur masque la navigation');
 assert.match(html, /id="toggleWideView" aria-pressed="false"/);
 assert.match(html, /id="toggleReviewWidth" aria-pressed="false"/);
@@ -41,7 +43,7 @@ function element(id) {
   if (!elements.has(id)) {
     elements.set(id, {
       id,
-      value: id === 'sampleSize' ? '10' : '',
+      value: '',
       checked: id === 'admissionsOnly',
       disabled: false,
       textContent: '',
@@ -154,6 +156,21 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   cross=crossCompare([crossReco('19200101',1,2,1)],[crossGal('19200101',1,2,1)],[crossReco('19200101',1,0,2)]);
   assert.equal(cross.summary.absentAmbiguousCount,1);
   assert.equal(cross.summary.absentPresentCount,0);
+
+  // Dimensionnement ISO niveau II : fascicules, par titre/cote.
+  assert.equal(api.isoSampleSize(0),0);
+  assert.equal(api.isoSampleSize(1),1);
+  assert.equal(api.isoSampleSize(3200),125);
+  assert.equal(api.isoSampleSize(3201),200);
+  assert.equal(api.isoSampleSize(5609),200);
+  const isoLot=Array.from({length:5609},(_,i)=>({line:i+1,id:String(i+1),cote:'PAR 622',title:'Test',collectionKey:'par622'}));
+  const isoSample=api.createIsoManualSample(isoLot);
+  assert.equal(isoSample.length,200);
+  assert.equal(new Set(isoSample.map(x=>x.line)).size,200);
+  const otherLot=Array.from({length:80},(_,i)=>({line:6000+i,id:'b'+i,cote:'PAR 2',title:'Second',collectionKey:'par2'}));
+  const multiSample=api.createIsoManualSample([...isoLot,...otherLot]);
+  assert.equal(multiSample.length,213);
+  assert.equal(multiSample.filter(x=>x.cote==='PAR 2').length,13);
 
   const datedItems = dates => dates.map(dateKey => ({ dateKey }));
   assert.equal(api.inferPeriodicity(datedItems(['19100101', '19100102', '19100103', '19100104'])).label, 'Quotidien');
