@@ -567,6 +567,12 @@ function melReadableLongDate(value){
 function melCarefulNature(a){
   const msg=String(a&&a.msg||''),ref=String(a&&a.path||'');
   if(/Récolement incomplet/i.test(msg))return 'Information manquante dans le récolement';
+  if(/Date initiale non exploitable dans le récolement/i.test(msg))
+    return 'Date initiale à confirmer dans le récolement';
+  if(/Datation composée à vérifier/i.test(msg))
+    return 'Date composée du fascicule à confirmer';
+  if(/Discordance de date entre le récolement et le prestataire/i.test(msg))
+    return 'Discordance de date entre les deux sources';
   if(/ICC.*(?:absent|non détecté)/i.test(msg))return 'Profil colorimétrique ICC non détecté';
   if(/ICC.*non RGB|profil.*non RGB/i.test(msg))return 'Espace colorimétrique à vérifier';
   if(/EXIF.*(?:absentes?|non détecté)/i.test(msg))return 'Métadonnées EXIF non détectées';
