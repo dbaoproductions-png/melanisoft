@@ -106,7 +106,24 @@
     table{width:100%;border-collapse:collapse;font-size:13px}
     .table-wrap th,.table-wrap td{overflow-wrap:anywhere}
     #titleSummary table,#controls .table-wrap table,#candidateMatches table{table-layout:fixed;min-width:0}
-    #titleSummary th:first-child{width:24%}
+    #titleSummary .table-wrap{overflow:visible;container-type:inline-size}
+    #titleSummary th:nth-child(1){width:29%}
+    #titleSummary th:nth-child(2){width:18%}
+    #titleSummary th:nth-child(3){width:17%}
+    #titleSummary th:nth-child(4){width:26%}
+    #titleSummary th:nth-child(5){width:10%}
+    #titleSummary td{line-height:1.55;overflow-wrap:anywhere}
+    #titleSummary .summary-line{display:block;margin-bottom:4px}
+    #titleSummary .badge{white-space:normal}
+    @container (max-width:680px){
+      #titleSummary table,#titleSummary tbody{display:block;width:100%}
+      #titleSummary thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+      #titleSummary tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid var(--line);padding:10px}
+      #titleSummary td{min-width:0;padding:7px;border:0}
+      #titleSummary td:first-child,#titleSummary td:nth-child(4){grid-column:1/-1}
+      #titleSummary td::before{content:attr(data-label);display:block;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;margin-bottom:4px}
+    }
+    @container (max-width:360px){#titleSummary tr{grid-template-columns:minmax(0,1fr)}}
     #candidateMatches th:last-child{width:30%}
     #candidateMatches select{width:100%;min-width:0}
     #anomalies.table-wrap{max-height:70vh;min-height:0;overflow:auto;scrollbar-gutter:stable;container-type:inline-size}
@@ -1888,7 +1905,7 @@
       metric('Pages valides Gallica',formatNumber(summary.validPages),summary.pageDelta===0?'ok':'warn')
     ].join('');
     const ambiguity=summary.blankStateDates&&summary.missingCount
-      ?` ${summary.blankStateDates} ligne(s) Gallica sans date empêchent un rapprochement direct ; une partie des ${summary.missingCount} dates attendues non retrouvées peut leur correspondre.`
+      ?` ${summary.blankStateDates} ligne(s) Gallica à date absente, illisible ou plage incohérente empêchent un rapprochement direct ; une partie des ${summary.missingCount} dates attendues non retrouvées peut leur correspondre.`
       :'';
     const noStrict=summary.unmatchedReferences+summary.unmatchedDocuments;
     const strictDescription=explainCoverage(summary);
@@ -1921,8 +1938,8 @@
           ' dossier(s) de séries chronologiques)':'')+
         (summary.tomaisonPartialCount?' ; '+summary.tomaisonPartialCount+' mentions partielles non fautives':'')
         :' ; contrôle facultatif de tomaison non réalisé')+'.</p>'+escapeHtml(ambiguity);
-    $('titleSummary').innerHTML='<h3>Synthèse par titre ou cote</h3><div class="table-wrap"><table><thead><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Attendus</th><th>Gallica</th><th>Pages attendues</th><th>Pages valides</th><th>Dates non retrouvées</th><th>Dates Gallica absentes</th><th>Écarts de pages</th><th>Ruptures du calendrier</th><th>Tomaisons à vérifier</th><th>Statut</th></tr></thead><tbody>'+
-      result.titleSummaries.map(item=>`<tr><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(item.periodicity)}<br><span class="small">${item.typicalDays===null?'Intervalle insuffisant':`Intervalle type : ${item.typicalDays} jour(s)`} — confiance ${escapeHtml(item.periodicityConfidence.toLowerCase())}</span></td><td class="num">${item.expectedCount}</td><td class="num">${item.integratedCount}</td><td class="num">${item.expectedPages}</td><td class="num">${item.validPages}</td><td class="num">${item.missing}</td><td class="num">${item.blankDates}</td><td class="num">${item.pageMismatches}</td><td class="num">${item.regularityBreaks}</td><td class="num">${item.tomaisonIssues}</td><td><span class="badge ${item.anomalies?'ALERTE':'OK'}">${item.anomalies?'À vérifier':'Conforme'}</span></td></tr>`).join('')+
+    $('titleSummary').innerHTML='<h3>Synthèse par titre ou cote</h3><div class="table-wrap"><table class="title-summary-table"><thead><tr><th scope="col">Titre / cote</th><th scope="col">Documents</th><th scope="col">Pagination</th><th scope="col">Points à vérifier</th><th scope="col">Statut</th></tr></thead><tbody>'+
+      result.titleSummaries.map(item=>`<tr><td data-label="Titre / cote"><strong>${escapeHtml(item.title)}</strong><span class="summary-line small">${escapeHtml(item.cote)}</span><span class="summary-line">${escapeHtml(item.periodicity)}</span><span class="small">${item.typicalDays===null?'Intervalle insuffisant':`Intervalle type : ${item.typicalDays} jour(s)`} — confiance ${escapeHtml(item.periodicityConfidence.toLowerCase())}</span></td><td data-label="Documents"><span class="summary-line">Attendus : <strong>${formatNumber(item.expectedCount)}</strong></span><span class="summary-line">Gallica : <strong>${formatNumber(item.integratedCount)}</strong></span><span class="small">Écart brut : ${item.integratedCount-item.expectedCount}</span></td><td data-label="Pagination"><span class="summary-line">Attendues : <strong>${formatNumber(item.expectedPages)}</strong></span><span class="summary-line">Valides : <strong>${formatNumber(item.validPages)}</strong></span><span class="small">Écart brut : ${item.validPages-item.expectedPages}</span></td><td data-label="Points à vérifier"><span class="summary-line">Dates attendues non retrouvées : <strong>${item.missing}</strong></span><span class="summary-line">Dates Gallica non exploitables : <strong>${item.blankDates}</strong></span><span class="summary-line">Écarts de pages : <strong>${item.pageMismatches}</strong></span><span class="summary-line">Ruptures du calendrier : <strong>${item.regularityBreaks}</strong></span><span class="summary-line">Tomaisons : <strong>${summary.checkTomaison?item.tomaisonIssues:'Non contrôlées'}</strong></span></td><td data-label="Statut"><span class="badge ${item.anomalies?'ALERTE':'OK'}">${item.anomalies?'À vérifier':'Conforme'}</span></td></tr>`).join('')+
       '</tbody></table></div>';
     $('report').className='report';
     $('report').innerHTML=`<p><strong>Périmètre.</strong> ${formatNumber(summary.expectedCount)} fascicule(s) du récolement ont été comparés à ${formatNumber(summary.integratedCount)} ligne(s) de l’état Gallica${summary.excludedByDecision?`, après exclusion de ${formatNumber(summary.excludedByDecision)} ligne(s) dont la décision n’est pas « Admission partielle »`:''}.</p>
@@ -2126,7 +2143,7 @@
     return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>GALLICASOFT — Rapport</title><style>body{font-family:Arial;margin:32px;color:#242126;background:#fff}h1,h2{color:#64162d;font-family:Georgia,serif;font-weight:400}table{width:100%;border-collapse:collapse;font-size:11px;margin:14px 0 24px}th{background:#64162d;color:white;text-align:left}th,td{border:1px solid #e4dfe2;padding:6px;vertical-align:top}tr:nth-child(even){background:#fff}.small{color:#655e63;font-size:12px}</style></head><body><h1>GALLICASOFT</h1><h2>Rapport de contrôle de l’intégration dans Gallica</h2><p class="small">Généré le ${escapeHtml(generated)}.</p><p>${result.summary.expectedCount} fascicules attendus ; ${result.summary.integratedCount} lignes Gallica ; différence brute ${result.summary.documentDelta} ; rapprochement ${result.summary.fullCoverage?'complet':'incomplet'}${result.summary.groupedDocuments?' ('+result.summary.groupedDocuments+' regroupement(s) à confirmer)':''}. ${result.summary.expectedPages} pages attendues ; ${result.summary.validPages} pages valides ; écart ${result.summary.pageDelta}. ${result.summary.regularityBreakCount} rupture(s) de régularité du calendrier ; ${result.summary.checkTomaison?result.summary.tomaisonIssueCount+" tomaison(s) à vérifier.":"Contrôle des tomaisons non demandé."}</p>
     <h2>Lecture synthétique des résultats</h2>
     <p><strong>Rapprochement documentaire.</strong> ${result.summary.matchedExpectedCount}/${result.summary.expectedCount} références livrées et ${result.summary.matchedStateCount}/${result.summary.integratedCount} documents Gallica rapprochés. ${escapeHtml(explainCoverage(result.summary))} Le différentiel brut (${result.summary.documentDelta>0?'+':''}${result.summary.documentDelta}) ne prouve pas une intégration défectueuse.</p>
-    <p><strong>Pages.</strong> ${result.summary.expectedPages} attendues et ${result.summary.validPages} valides (${result.summary.pageDelta>0?'+':''}${result.summary.pageDelta}). ${result.summary.pageMismatchCount} écart(s) individuels, dont ${result.summary.compensationCount} compensation(s) possibles, sans compensation automatique.</p>
+    <p><strong>Pages.</strong> ${result.summary.expectedPages} attendues et ${result.summary.validPages} valides (${result.summary.pageDelta>0?'+':''}${result.summary.pageDelta}). ${result.summary.pageMismatchCount} écart(s) individuels, dont ${result.summary.compensationCount+result.summary.symmetricPageCount} hypothèse(s) de compensation à vérifier, sans compensation automatique.</p>
     <p><strong>Autres contrôles.</strong> ${result.summary.regularityBreakCount} rupture(s) de calendrier ; ${result.summary.checkTomaison?result.summary.tomaisonIssueCount+' alerte(s) de tomaison et '+result.summary.tomaisonPartialCount+' mention(s) partielles non fautives':'tomaison non contrôlée'}.</p>
     <h2>Dossiers de vérification</h2>
     <p>${result.summary.anomalyCount} constats automatiques conservés, réunis en ${result.summary.verificationGroupCount} dossiers de vérification. Les dossiers réunissent les constats liés, sans valider les hypothèses ni modifier les demandes de réfection.</p>
