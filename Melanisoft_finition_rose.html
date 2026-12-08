@@ -1496,7 +1496,7 @@ async function recoRowsToMap(table){
     // Ne jamais les traiter comme des références à comparer.
     const guidanceWords=/^(?:prestataire|obligatoire|facultatif|répertoire|repertoire|aaaa|mm|jj)$/i;
     const providerRefs=[repertoire,firstJpeg,firstTiff].filter(Boolean);
-    if(!/^\\d{4}$/.test(annee) &&
+    if(!/^\d{4}$/.test(annee) &&
        /^(?:obligatoire|facultatif|aaaa|année|annee)$/i.test(annee) &&
        providerRefs.every(ref=>guidanceWords.test(ref))){
       administrative.push({row:i+1,annee,mois,jour,reason:'consigne ou en-tête du modèle de récolement'});
