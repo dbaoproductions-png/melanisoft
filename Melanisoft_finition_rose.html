@@ -567,6 +567,8 @@ function melReadableLongDate(value){
 function melCarefulNature(a){
   const msg=String(a&&a.msg||''),ref=String(a&&a.path||'');
   if(/Récolement incomplet/i.test(msg))return 'Information manquante dans le récolement';
+  if(/Le fascicule ne commence pas par la vue 0001|La suite des vues n’est pas continue|Diagnostic d’exhaustivité du fascicule\s*:/i.test(msg))
+    return 'Numérotation des vues à vérifier';
   if(/Date initiale non exploitable dans le récolement/i.test(msg))
     return 'Date initiale à confirmer dans le récolement';
   if(/Datation composée à vérifier/i.test(msg))
@@ -3022,6 +3024,26 @@ function melConsolidatedFindingBlocks(group){
       lines:[...new Set(counts.map(x=>String(x.item.line||'').trim()).filter(Boolean))],
       paths:[...new Set(counts.map(x=>x.item.path).filter(x=>x&&!melReferenceIsPlaceholder(x)))],
       occurrences:counts.length
+    });
+  }
+  // Les trois diagnostics d'une même suite de vues (vue 0001 absente,
+  // numérotation non continue, bilan d'exhaustivité) décrivent souvent
+  // un seul problème à examiner. Conserver les preuves, pas les répétitions.
+  const sequenceItems=items.filter(item=>!used.has(item)&&
+    /Le fascicule ne commence pas par la vue 0001|La suite des vues n’est pas continue|Diagnostic d’exhaustivité du fascicule\s*:/i.test(String(item.msg||'')));
+  if(sequenceItems.length>1){
+    const diagnostic=sequenceItems.find(item=>/Diagnostic d’exhaustivité du fascicule\s*:/i.test(String(item.msg||'')));
+    const facts=diagnostic?String(diagnostic.msg).replace(/^.*?Diagnostic d’exhaustivité du fascicule\s*:\s*/i,'').replace(/[.\s]+$/,''):'';
+    sequenceItems.forEach(item=>used.add(item));
+    result.push({
+      category:'Numérotation des vues à vérifier',
+      title:'Suite de vues incohérente dans le fascicule',
+      description:facts?'Le contrôle des fichiers relève : '+facts+'.':
+        'Les images du fascicule ne commencent pas à la vue 0001 ou présentent une rupture dans la suite des numéros.',
+      action:'Vérifier les numéros des vues livrées en JPEG et TIFF et les confronter au récolement. Déterminer s’il s’agit d’une vue absente, d’un numéro décalé ou d’une vue supplémentaire.',
+      lines:[...new Set(sequenceItems.map(item=>String(item.line||'').trim()).filter(Boolean))],
+      paths:[...new Set(sequenceItems.map(item=>item.path).filter(x=>x&&!melReferenceIsPlaceholder(x)))],
+      occurrences:sequenceItems.length
     });
   }
   const others=new Map();
