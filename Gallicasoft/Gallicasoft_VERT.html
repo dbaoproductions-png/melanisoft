@@ -126,7 +126,7 @@
     @container (max-width:360px){#titleSummary tr{grid-template-columns:minmax(0,1fr)}}
     #candidateMatches th:last-child{width:30%}
     #candidateMatches select{width:100%;min-width:0}
-    #anomalies.table-wrap{max-height:70vh;min-height:0;overflow:auto;scrollbar-gutter:stable;container-type:inline-size}
+    #anomalies.table-wrap{max-height:none;min-height:0;overflow:visible;container-type:inline-size}
     #anomalies table{table-layout:fixed;width:100%;min-width:0}
     #anomalies th:nth-child(1){width:10%}
     #anomalies th:nth-child(2){width:21%}
@@ -265,10 +265,11 @@
         <label class="check"><input id="admissionsOnly" type="checkbox" checked> Comparer uniquement les lignes « Admission partielle »</label>
         <label class="check"><input id="checkTomaison" type="checkbox"> Vérifier les tomaisons (facultatif)</label>
         <label class="sample-size" for="sampleSize">Taille de l’échantillon manuel
-          <input id="sampleSize" type="number" min="1" max="100" value="10">
+          <input id="sampleSize" type="number" min="1" step="1" placeholder="Auto" disabled>
         </label>
       </div>
-      <p class="small">Le rapprochement automatique porte sur les fascicules, les pages et le calendrier. Les tomaisons ne sont vérifiées que si leur option est activée. Le guide 2024 prévoit ensuite une vérification visuelle du calendrier et la concordance titre, date, tomaison et source sur une dizaine de fascicules.</p>
+      <p class="small">Le rapprochement automatique porte sur les fascicules, les pages et le calendrier. Les tomaisons ne sont vérifiées que si leur option est activée. Le contrôle visuel porte sur la concordance titre, date, tomaison et source. La taille proposée reprend le barème de taille ISO 2859-1, niveau II, de Mélanisoft, appliqué ici aux fascicules par titre/cote. Elle peut être modifiée manuellement.</p>
+      <p class="small" id="sampleIsoInfo" aria-live="polite">La taille de l’échantillon sera calculée après chargement de l’état Gallica.</p>
       <div class="actions">
         <button id="analyze" disabled>Comparer le récolement et Gallica</button>
         <button id="reset" class="secondary">Réinitialiser</button>
@@ -1895,6 +1896,51 @@
     }
     return copy;
   }
+  function isoSampleSize(lotSize){
+    const n=Math.max(0,Math.floor(Number(lotSize)||0));
+    if(n<2)return n;
+    const rows=[[8,2],[15,3],[25,5],[50,8],[90,13],[150,20],[280,32],[500,50],[1200,80],[3200,125],[10000,200],[35000,315],[150000,500],[500000,800],[Infinity,1250]];
+    return Math.min(n,rows.find(r=>n<=r[0])[1]);
+  }
+  function manualIsoPlan(items){
+    const groups=groupBy(items,item=>safeCollectionKey(item,'collection'));
+    const plans=[...groups.values()].map(rows=>({
+      title:rows[0].title||rows[0].cote||'Collection',cote:rows[0].cote||'',
+      rows,lotSize:rows.length,recommended:isoSampleSize(rows.length),
+      usable:rows.filter(item=>item.url||item.id).length
+    }));
+    for(const plan of plans)plan.size=Math.min(plan.recommended,plan.usable);
+    return {plans,lotSize:items.length,recommended:plans.reduce((n,p)=>n+p.recommended,0),size:plans.reduce((n,p)=>n+p.size,0),usable:plans.reduce((n,p)=>n+p.usable,0)};
+  }
+  function createIsoManualSample(items){
+    return manualIsoPlan(items).plans.flatMap(p=>createManualSample(p.rows,p.size))
+      .map((item,index)=>({...item,sampleNumber:index+1}));
+  }
+  function updateIsoSampleParameter(items,resetValue=false){
+    const plan=manualIsoPlan(items),input=$('sampleSize');
+    input.disabled=!plan.usable;
+    input.max=String(plan.usable);
+    if(resetValue||!input.value)input.value=plan.size?String(plan.size):'';
+    $('sampleIsoInfo').textContent=plan.plans.length
+      ? 'ISO 2859-1, niveau II — '+formatNumber(plan.lotSize)+' fascicule(s), '+plan.plans.length+' titre(s)/cote(s) ; taille proposée : '+formatNumber(plan.recommended)+
+        (plan.size!==plan.recommended?' ; '+formatNumber(plan.size)+' tirables (identifiant ou URL nécessaire)':'')+
+        '. '+(plan.plans.length>1?plan.plans.map(p=>p.title+' ('+p.cote+') : '+p.size+'/'+p.lotSize).join(' ; ')+'. ':'')+'Taille modifiable.'
+      : 'Aucun fascicule éligible dans le périmètre sélectionné.';
+    return plan;
+  }
+  function refreshIsoSampleParameter(){
+    const sheet=selectedSheet('gallica');
+    if(!sheet){$('sampleSize').value='';$('sampleSize').disabled=true;$('sampleIsoInfo').textContent='La taille de l’échantillon sera calculée après chargement de l’état Gallica.';return;}
+    try{updateIsoSampleParameter(parseGallicaSheet(sheet,$('admissionsOnly').checked).entries,true);}
+    catch(error){$('sampleSize').value='';$('sampleSize').disabled=true;$('sampleIsoInfo').textContent='Taille ISO non calculable : '+String(error.message||error);}
+  }
+  function generateConfiguredSample(items){
+    const plan=updateIsoSampleParameter(items);
+    const raw=Number($('sampleSize').value);
+    const size=plan.usable?Math.min(plan.usable,Math.max(1,Number.isFinite(raw)&&raw>0?Math.floor(raw):plan.size)):0;
+    $('sampleSize').value=size?String(size):'';
+    return size===plan.size?createIsoManualSample(items):createManualSample(items,size);
+  }
   function createManualSample(items,size){
     const usable=items.filter(item=>item.url||item.id);
     const groups=groupBy(usable,item=>safeCollectionKey(item,'collection'));
@@ -1947,6 +1993,7 @@
       hideProgress();
     }
     updateAnalyzeAvailability();
+    if(kind==='gallica')refreshIsoSampleParameter();
   }
   function selectedSheet(kind){
     const workbook=appState[kind+'Workbook'];
@@ -2122,7 +2169,8 @@
     const all=unifiedReviewRows(appState.result,appState.manualSample);
     const shared=all.filter(row=>row.kind==='anomaly'&&row.sample).length;
     $('sampleSummary').textContent=appState.manualSample.length+' fascicule(s) sélectionné(s), dont '+
-      shared+' également signalé(s) comme anomalie(s) ; pas de doublon pour ces lignes.';
+      shared+' également signalé(s) comme anomalie(s) ; pas de doublon pour ces lignes.'+
+      (appState.manualSample.length!==manualIsoPlan(appState.result.integrated).size?' Taille différente de la proposition ISO (choix manuel ou tirage restauré). « Regénérer l’échantillon » applique la taille configurée.':' Taille proposée ISO atteinte.');
     if(!rows.length){
       $('anomalies').className='empty';
       $('anomalies').textContent='Aucune ligne correspondant aux filtres.';
@@ -2242,7 +2290,7 @@
     <h2>Compensations possibles entre fascicules rapprochés</h2>
     <p>${result.summary.symmetricPageCount} hypothèse(s) entre déficits et excédents de pages, sans recalcul automatique. Les deux constats restent accessibles.</p>
     <table><tr><th>Date déficit</th><th>Pages attendues / Gallica</th><th>Date excédent</th><th>Pages attendues / Gallica</th><th>Dossier</th></tr>${symmetricReportRows}</table>
-    <h2>Régularité des parutions</h2><table><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Intervalle type (jours)</th><th>Confiance</th><th>Fascicules manquants</th><th>Ruptures</th><th>Détail</th></tr>${regularityRows}</table><h2>Tomaisons</h2><p>${result.summary.checkTomaison?"La structure et la cohérence chronologique sont contrôlées automatiquement. La concordance avec les mentions imprimées reste manuelle.":"Contrôle optionnel non demandé."}</p><table><tr><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison Gallica</th><th>Année</th><th>Édition</th><th>Numéro</th><th>Statut</th><th>Constat</th></tr>${tomaisonRows}</table><h2>Points d’attention détaillés</h2><table><tr><th>N°</th><th>Niveau</th><th>Nature</th><th>Titre</th><th>Cote</th><th>Date</th><th>Pages attendu / Gallica</th><th>Référence ou ID</th><th>Constat</th><th>Contrôle humain</th></tr>${rows}</table><h2>Contrôle manuel sur échantillon</h2><table><tr><th>N°</th><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison</th><th>ID DOC NUM</th><th>URL</th><th>Résultat</th><th>Commentaire</th></tr>${sampleRows}</table><h2>Correspondances probables à confirmer</h2><p>Propositions sans correction automatique ; statuts issus du contrôle métier.</p><table><tr><th>Référence prestataire</th><th>Date récolement</th><th>ID Gallica</th><th>Date Gallica</th><th>Écart jours</th><th>Pages concordantes</th><th>Qualification</th></tr>${candidateRows}</table><h2>Conclusion générale et suites à donner</h2>${conclusion}</body></html>`;
+    <h2>Régularité des parutions</h2><table><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Intervalle type (jours)</th><th>Confiance</th><th>Fascicules manquants</th><th>Ruptures</th><th>Détail</th></tr>${regularityRows}</table><h2>Tomaisons</h2><p>${result.summary.checkTomaison?"La structure et la cohérence chronologique sont contrôlées automatiquement. La concordance avec les mentions imprimées reste manuelle.":"Contrôle optionnel non demandé."}</p><table><tr><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison Gallica</th><th>Année</th><th>Édition</th><th>Numéro</th><th>Statut</th><th>Constat</th></tr>${tomaisonRows}</table><h2>Points d’attention détaillés</h2><table><tr><th>N°</th><th>Niveau</th><th>Nature</th><th>Titre</th><th>Cote</th><th>Date</th><th>Pages attendu / Gallica</th><th>Référence ou ID</th><th>Constat</th><th>Contrôle humain</th></tr>${rows}</table><h2>Contrôle manuel sur échantillon</h2><p>Taille proposée selon le barème ISO 2859-1 niveau II (fascicules par titre/cote) : ${manualIsoPlan(result.integrated).recommended} ; taille effective : ${sample.length}. Ce dimensionnement ne constitue pas à lui seul une décision d’acceptation ISO.</p><table><tr><th>N°</th><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison</th><th>ID DOC NUM</th><th>URL</th><th>Résultat</th><th>Commentaire</th></tr>${sampleRows}</table><h2>Correspondances probables à confirmer</h2><p>Propositions sans correction automatique ; statuts issus du contrôle métier.</p><table><tr><th>Référence prestataire</th><th>Date récolement</th><th>ID Gallica</th><th>Date Gallica</th><th>Écart jours</th><th>Pages concordantes</th><th>Qualification</th></tr>${candidateRows}</table><h2>Conclusion générale et suites à donner</h2>${conclusion}</body></html>`;
   }
 
   function xmlEscape(value){
@@ -2339,6 +2387,8 @@
       ['Déclarés absents et non retrouvés',summary.absentNotFoundCount],
       ['Déclarations d’absence ambiguës',summary.absentAmbiguousCount],
       ['Dates déclarées absentes couvertes par une plage',summary.absentCoveredCount],
+      ['Taille ISO proposée (niveau II, fascicules par titre/cote)',manualIsoPlan(result.integrated).recommended],
+      ['Taille effective de l’échantillon manuel',sample.length],
       ['Numéros comparés au récolement',summary.issueCompared],
       ['Numéros concordants',summary.issueAgreed],
       ['Numéros divergents',summary.issueDivergent],
@@ -2542,8 +2592,7 @@
       appState.result=compareData(reco,gallica,{checkTomaison:$('checkTomaison').checked});
       appState.followupScope=followupScope(appState.result);
       appState.reviewStatuses=new Map();appState.sampleReviews=new Map();appState.sampleComments=new Map();
-      const size=Math.max(1,Math.min(100,Number($('sampleSize').value)||10));
-      appState.manualSample=createManualSample(appState.result.integrated,size);
+      appState.manualSample=generateConfiguredSample(appState.result.integrated);
       try{
         const saved=localStorage.getItem(REVIEW_STORAGE_PREFIX+appState.followupScope);
         if(saved){
@@ -2584,6 +2633,7 @@
     $('followupSummary').textContent='';$('followupInfo').textContent='Les statuts peuvent être conservés dans le navigateur ou exportés dans un fichier de suivi.';
     $('anomalies').className='empty';$('anomalies').textContent='Aucun résultat à afficher.';
     $('candidateMatches').className='empty';$('candidateMatches').textContent='Les correspondances proposées apparaîtront après analyse.';
+    refreshIsoSampleParameter();
     $('sampleSummary').textContent='Échantillon non généré.';$('rowOriginFilter').disabled=true;$('rowOriginFilter').value='';
     $('anomalyFilter').innerHTML='<option value="">Toutes les natures</option>';$('anomalyFilter').disabled=true;
     $('anomalySearch').value='';$('anomalySearch').disabled=true;
@@ -2596,7 +2646,7 @@
     buildWorkbookUsingOLLTemplate,zipStore,worksheetXml,unzipSelectedBinaryEntries,
     suggestNearbyMatches,detectSystematicShifts,
     parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,compareData,
-    detectSheetIndex,readWorkbookFile,buildResultsWorkbook,createManualSample,
+    detectSheetIndex,readWorkbookFile,buildResultsWorkbook,createManualSample,isoSampleSize,manualIsoPlan,createIsoManualSample,
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,simpleRecoIssue,simpleGallicaIssue,uniqueStartPairs,
     explainCoverage,explainUncontestedAbsences,dateRangeProblem,
     verifyComparableCollections,
@@ -2621,6 +2671,8 @@
   }
   $('toggleWideView').addEventListener('click',toggleWideView);
   $('toggleReviewWidth').addEventListener('click',toggleWideView);
+  $('gallicaSheet').addEventListener('change',refreshIsoSampleParameter);
+  $('admissionsOnly').addEventListener('change',refreshIsoSampleParameter);
   $('analyze').addEventListener('click',analyze);
   $('reset').addEventListener('click',resetApplication);
   $('anomalyFilter').addEventListener('change',renderAnomalies);
@@ -2698,8 +2750,7 @@
    });
    $('regenerateSample').addEventListener('click',()=>{
     if(!appState.result)return;
-    const size=Math.max(1,Math.min(100,Number($('sampleSize').value)||10));
-    appState.manualSample=createManualSample(appState.result.integrated,size);
+    appState.manualSample=generateConfiguredSample(appState.result.integrated);
     syncSampleResults();persistFollowup();renderSample();
   });
   $('exportReport').addEventListener('click',()=>{
