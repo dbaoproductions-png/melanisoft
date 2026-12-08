@@ -182,7 +182,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 08.12.2026 — lignes du modèle exclues du contrôle</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 08.12.2026 — distinction pages du récolement et fichiers livrés</div>
       </div>
     </div>
     <div class="mel-global-actions">
@@ -303,7 +303,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-08-reco-guidance-exclusion-18';
+const MEL_BUILD='2026-12-08-pages-vs-files-19';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -567,6 +567,8 @@ function melReadableLongDate(value){
 function melCarefulNature(a){
   const msg=String(a&&a.msg||''),ref=String(a&&a.path||'');
   if(/Récolement incomplet/i.test(msg))return 'Information manquante dans le récolement';
+  if(/Quantités à contextualiser\s*:/i.test(msg))
+    return 'Pages du récolement et fichiers produits : comparaison à contextualiser';
   if(/Le fascicule ne commence pas par la vue 0001|La suite des vues n’est pas continue|Diagnostic d’exhaustivité du fascicule\s*:/i.test(msg))
     return 'Numérotation des vues à vérifier';
   if(/Date initiale non exploitable dans le récolement/i.test(msg))
@@ -595,7 +597,7 @@ function melCarefulNature(a){
   if(/nombre de vues atypique|valeur la plus fréquente du lot/i.test(msg)||Number(a&&a.control)===35)
     return 'Nombre de vues atypique à vérifier';
   if(/récolement initial\s*\d+\s*(?:vues?)?\s*≠/i.test(msg))
-    return 'Écart sur le nombre de vues déclaré';
+    return 'Pages du récolement et fichiers produits : comparaison à contextualiser';
   return anomalyBusinessLabel(a);
 }
 function melReferenceIsPlaceholder(path){
@@ -3057,18 +3059,21 @@ function melConsolidatedFindingBlocks(group){
     });
   }
   const counts=items.filter(item=>!used.has(item)).map(item=>{
-    const m=String(item.msg||'').match(/récolement initial\s*(\d+)\s*(?:vues?)?\s*≠\s*(?:saisie\s*)?prestataire\s*(\d+)/i);
+    const msg=String(item.msg||'');
+    const m=msg.match(/récolement initial\s*(\d+)\s*pages\s*;\s*prestataire\s*(\d+)\s*fichiers produits/i)||
+      msg.match(/récolement initial\s*(\d+)\s*(?:vues?)?\s*≠\s*(?:saisie\s*)?prestataire\s*(\d+)/i);
     return m?{item,initial:Number(m[1]),provider:Number(m[2])}:null;
   }).filter(Boolean);
   if(counts.length&&counts.every(x=>x.initial===counts[0].initial&&x.provider===counts[0].provider)){
     counts.forEach(x=>used.add(x.item));
     const a=counts[0],diff=Math.abs(a.initial-a.provider);
     result.push({
-      category:'Écart sur le nombre de vues déclaré',
-      title:melReferenceIsPlaceholder(group.path)?'Écart de vues sur une ligne du récolement':'Écart sur le nombre de vues du fascicule',
-      description:'Le récolement de l’établissement indique '+a.initial+' vues, tandis que les données du prestataire en indiquent '+a.provider+' (écart de '+diff+(diff>1?' vues':' vue')+').'+
+      category:'Pages du récolement et fichiers produits : comparaison à contextualiser',
+      title:'Différence entre le nombre de pages et le nombre de fichiers produits',
+      description:'Le récolement de l’établissement indique '+a.initial+' pages, tandis que le prestataire déclare '+
+        a.provider+' fichiers produits (différence numérique : '+diff+'). Ces données ne mesurent pas nécessairement la même chose : ce constat ne prouve ni une vue manquante ni un défaut de livraison.'+
         (melReferenceIsPlaceholder(group.path)?' Vérifier d’abord si cette ligne correspond à un fascicule ou à un total récapitulatif.':''),
-      action:'Comparer ces deux valeurs au nombre de vues effectivement livrées et vérifier l’origine de la différence.',
+      action:'Consulter les observations du récolement et vérifier si le mode de numérisation, les doubles pages, un numéro double ou des feuillets supplémentaires expliquent cette différence. Comparer ensuite avec les JPEG et TIFF effectivement livrés.',
       lines:[...new Set(counts.map(x=>String(x.item.line||'').trim()).filter(Boolean))],
       paths:[...new Set(counts.map(x=>x.item.path).filter(x=>x&&!melReferenceIsPlaceholder(x)))],
       occurrences:counts.length
