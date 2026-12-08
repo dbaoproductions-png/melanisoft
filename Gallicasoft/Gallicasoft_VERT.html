@@ -946,12 +946,13 @@
       if(!parsed){
         // Les fascicules déclarés « Document absent » n’ont ni chemin de
         // livraison ni nombre de fichiers, mais portent une date bibliographique.
-        if(row.some(value=>/\bdocument\s+absent\b/i.test(String(value??'')))){
+        const absenceMention=row.find(value=>/\bdocument\s+(?:absent|manquant)\b/i.test(String(value??'')));
+        if(absenceMention){
           const dateKey=absentDateForRow(row);
           if(dateKey)absentEntries.push({
             line:index+1,dateKey,reference:'',pages:null,
             cote:currentCote,title:currentTitle,establishment:currentEstablishment,
-            collectionKey:normalizeCote(currentCote),observation:'Document absent'
+            collectionKey:normalizeCote(currentCote),observation:String(absenceMention).trim()
           });
         }
         return;
@@ -1575,7 +1576,9 @@
              ?'Aucun rapprochement strict. Candidat : document Gallica '+(candidateByExpected.get(item).state.id||'sans ID')+
                ', date '+formatDateKey(candidateByExpected.get(item).dateGallica)+
                ' (décalage de '+candidateByExpected.get(item).delta+' jour(s), pages concordantes). À confirmer visuellement.'
-             :'Aucun document Gallica ne couvre la date de cette référence du récolement.'
+             :foundDated.some(doc=>intervalsOverlap(item.dateKey,doc.dateKey))
+               ?'Une date ou plage Gallica couvre cette référence, mais aucun appariement individuel suffisamment fiable n’a été retenu. Vérifier la répartition des fascicules et des pages.'
+               :'Aucun document Gallica à date exploitable ne couvre la date de cette référence du récolement.'
         }));
       });
       remainingState.forEach(item=>{
@@ -1585,7 +1588,7 @@
           const link=absentAtDate[0];
           anomalies.push(makeAnomaly('DECLARE_ABSENT_PRESENT','Déclaré absent dans le récolement, présent dans Gallica','ALERTE',{
             expected:link.expected,state:item,title,cote,
-            finding:'Le récolement indique « Document absent » le '+formatDateKey(link.expected.dateKey)+
+            finding:'Le récolement indique « '+(link.expected.observation||'Document absent')+' » le '+formatDateKey(link.expected.dateKey)+
               ', mais Gallica contient le document '+(item.id||'sans ID')+' ('+item.validPages+' pages). '+
               (link.compensation||'Vérifier l’origine de cette divergence avant toute demande de réfection.')
           }));
