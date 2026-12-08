@@ -654,7 +654,12 @@ function cfg(){
   const conserv=($('conservName').value.trim()||'TIFF');
   return {consult,conserv,consultNorm:consult.toLowerCase(),conservNorm:conserv.toLowerCase()};
 }
-function isConsultDir(p){return String(p).toLowerCase()===cfg().consultNorm}
+function isConsultDir(p){
+  const folder=String(p||'').trim().toLowerCase(),wanted=cfg().consultNorm;
+  // Les lots peuvent utiliser JPEG07, JPEG08... pour leurs vues de consultation.
+  // La saisie explicite d'un autre nom de dossier reste prioritaire.
+  return folder===wanted||(wanted==='jpeg'&&/^jpeg\d+$/.test(folder));
+}
 function isConservDir(p){return String(p).toLowerCase()===cfg().conservNorm}
 function isImageDir(p){return isConsultDir(p)||isConservDir(p)}
 function imageDirIndex(parts){return parts.findIndex(p=>isImageDir(p))}
@@ -1665,7 +1670,7 @@ function checkRecurrence(fascEntries){
   const usable=titleSummaries.filter(x=>x.mode!=='insufficient');
   const modeCounts={}; usable.forEach(x=>modeCounts[x.mode]=(modeCounts[x.mode]||0)+1);
   const dominant=Object.entries(modeCounts).sort((a,b)=>b[1]-a[1])[0];
-  const label=dominant ? `Périodicité déduite automatiquement : ${recurrenceLabel(dominant[0])} (${dominant[1]} titre(s) concerné(s), ${alerts} alerte(s)).` : `Périodicité contrôlée automatiquement, mais le nombre de fascicules datés est insuffisant pour conclure.`;
+  const label=dominant ? `Périodicité déduite automatiquement : ${recurrenceLabel(dominant[0])} (${dominant[1]} titre${dominant[1]>1?'s':''} concerné${dominant[1]>1?'s':''}, ${alerts} écart${alerts>1?'s':''} de calendrier à examiner).` : `Périodicité contrôlée automatiquement, mais le nombre de fascicules datés est insuffisant pour conclure.`;
   lastRecurrenceSummary={label, titleSummaries, alerts};
   updateRecurrencePreview(lastRecurrenceSummary);
 }
@@ -2020,7 +2025,7 @@ $('run').onclick=async()=>{try{
     return;
   }
   const diag=$('melDiagnostic');if(diag)diag.style.display='none';
-  lastTechnicalExecuted=false;files=melScopedFiles(); updateControl1Label(); const C=cfg(); const c3=controls.find(c=>c.id===3); if(c3)c3.name='Arborescence des dossiers conforme ('+C.consult+' / '+C.conserv+')'; anomalies=[]; lastRecurrenceSummary=null; updateRecurrencePreview(null); controls.forEach(c=>{c.status='OK';c.count=0}); lastExhaustivitySummary=null; updateControl1Label(); $('prog').style.display='block'; melTextTarget('status').textContent='Analyse en cours...';
+  lastTechnicalExecuted=false;files=melScopedFiles(); updateControl1Label(); const C=cfg(); const c3=controls.find(c=>c.id===3); if(c3)c3.name='Présence des dossiers de consultation et de conservation ('+C.consult+' / '+C.conserv+')'; anomalies=[]; lastRecurrenceSummary=null; updateRecurrencePreview(null); controls.forEach(c=>{c.status='OK';c.count=0}); lastExhaustivitySummary=null; updateControl1Label(); $('prog').style.display='block'; melTextTarget('status').textContent='Analyse en cours...';
 setC(1,files.length?'OK':'ERREUR'); setC(2,files.length?'OK':'ERREUR',files.length); if(!files.length)return;
 const rows=files.map(f=>{let parts=f.webkitRelativePath.split('/');return {file:f,path:f.webkitRelativePath,name:f.name,parts,ext:ext(f.name),size:f.size,parsed:parseName(f.name)}});
 await MelanisoftPerformance.yieldToBrowser('Inventaire des fichiers terminé. Classement en cours...');
@@ -2041,7 +2046,11 @@ let jpegDirs=[...dirs].filter(d=>d.split('/').some(isConsultDir)), tiffDirs=[...
 let titlePaths=new Map();
 [...dirs].forEach(d=>{let parts=d.split('/'); let i=parts.findIndex(p=>isImageDir(p)); if(i>0){let titlePath=parts.slice(0,i).join('/'); titlePaths.set(titlePath, parts[i-1]);}});
 if(!jpegDirs.length && !tiffDirs.length){add('ERREUR',3,'','Aucun dossier '+C.consult+' ou '+C.conserv+' détecté dans la livraison');}
-titlePaths.forEach((title,titlePath)=>{let consultPath=titlePath+'/'+C.consult; let conservPath=titlePath+'/'+C.conserv; if(!dirs.has(consultPath))add('ERREUR',3,titlePath,'Dossier de consultation absent : '+C.consult); if(!dirs.has(conservPath))add('ALERTE',3,titlePath,'Dossier de conservation absent : '+C.conserv);});
+titlePaths.forEach((title,titlePath)=>{let children=[...dirs].filter(d=>folderOfPath(d)===titlePath);
+  if(!children.some(d=>isConsultDir(d.split('/').pop())))
+    add('ERREUR',3,titlePath,'Aucun dossier d’images JPEG de consultation reconnu (nom attendu : '+C.consult+', ou JPEG suivi de chiffres).');
+  if(!children.some(d=>isConservDir(d.split('/').pop())))
+    add('ALERTE',3,titlePath,'Aucun dossier TIFF de conservation reconnu (nom attendu : '+C.conserv+').');});
 setC(3,anomalies.some(a=>a.control===3&&a.type==='ERREUR')?'ERREUR':(anomalies.some(a=>a.control===3)?'ALERTE':'OK'),anomalies.filter(a=>a.control===3).length);
 let topTitles=new Set(); rows.forEach(r=>{let i=imageDirIndex(r.parts); if(i>0)topTitles.add(r.parts[i-1]);}); setC(38,'OK',topTitles.size); setC(39,'OK',topTitles.size);
 for(let imageIndex=0;imageIndex<imageRows.length;imageIndex++){
@@ -2116,12 +2125,21 @@ if(recoViewCounts.status==='ok'){
     // 1. récolement manuel collègue (date, nb de pages),
     // 2. report prestataire dans le tableur (répertoire, réf. 1er JPEG/TIFF, nb fichiers produits),
     // 3. fichiers réellement présents sur le disque.
-    if(!e.manualDate)add('ALERTE',36,e.repertoire||e.firstJpeg||('Ligne '+e.row),
-      'Date initiale absente ou invalide : date déduite des références prestataire ('+e.date+'), concordance chronologique non vérifiable.'+recoObservationNote(e),e.row);
-    if(e.manualDate && prestDate && e.manualDate!==prestDate){
-      add('ALERTE',36,e.repertoire||e.firstJpeg||'',`Écart date récolement manuel / données prestataire : date manuelle ${e.manualDate}, date déclarée par le prestataire ${prestDate}.`+recoObservationNote(e), e.row);
+    if(e.manualDateStatus==='non renseignée'&&!e.manualDateComposite)add('ALERTE',36,e.repertoire||e.firstJpeg||('Ligne '+e.row),
+      'Date initiale non exploitable dans le récolement : la référence prestataire indique '+e.date+
+      '. Confirmer la date de publication à partir du fascicule.'+recoObservationNote(e),e.row);
+    if(e.manualDateComposite&&!e.manualDate&&prestDate&&!recoCompositeDateMatches(e.annee,e.mois,e.jour,prestDate)){
+      add('ALERTE',36,e.repertoire||e.firstJpeg||('Ligne '+e.row),
+        'Datation composée à vérifier : '+e.manualDateRaw+
+        ' dans le récolement, date de référence prestataire '+prestDate+'.'+recoObservationNote(e),e.row);
     }
-    if(e.date && e.repertoire && !normKey(e.repertoire).includes(e.date))add('ALERTE',36,e.repertoire,'La date Année/Mois/Jour du récolement manuel ('+e.date+') ne semble pas présente dans le champ Répertoire renseigné par le prestataire.'+recoObservationNote(e), e.row);
+    if(e.manualDate&&prestDate&&!(e.manualDates||[e.manualDate]).includes(prestDate)){
+      add('ALERTE',36,e.repertoire||e.firstJpeg||'',
+        'Discordance de date entre le récolement et le prestataire : date de début '+
+        e.manualDate+', date de référence prestataire '+prestDate+'.'+recoObservationNote(e),e.row);
+    }
+    // La date du répertoire renseignée par le prestataire est déjà rapprochée
+    // de celle du récolement ci-dessus : ne pas alerter une deuxième fois.
     // Les références et les écarts de nombres sont contrôlés dans le bilan
     // tripartite ci-dessous : ne pas produire de doublons ici.
     await MelanisoftPerformance.heartbeat(recoIndex+1,recoViewCounts.entries.length,'Comparaison du récolement : '+(recoIndex+1)+' / '+recoViewCounts.entries.length+' lignes...');
@@ -2405,10 +2423,13 @@ function anomalySentence(a){
       'La date extraite de la référence du fichier ou du fascicule est invalide. Vérifier la date réelle du document et la règle de nommage attendue.';
   }
   if(/Plage dynamique non vérifiable.*aucun fichier/i.test(msg))return 'Analyse de l’histogramme non réalisée : aucune image de l’échantillon n’a pu être décodée par le navigateur. Cela ne démontre pas un défaut des images. Vérifier la compatibilité des fichiers et reprendre ce contrôle si nécessaire.';
-  if(/Périodicité.*atypique\s*:\s*(\d+)\s*jours entre\s*(\d{8})\s*et\s*(\d{8})/i.test(msg)){
-    const m=msg.match(/Périodicité.*atypique\s*:\s*(\d+)\s*jours entre\s*(\d{8})\s*et\s*(\d{8})/i);
+  if(/Périodicité\s+(quotidienne|hebdomadaire|bimensuelle|mensuelle)\s+atypique\s*:\s*(\d+)\s*jours entre\s*(\d{8})\s*et\s*(\d{8})/i.test(msg)){
+    const m=msg.match(/Périodicité\s+(quotidienne|hebdomadaire|bimensuelle|mensuelle)\s+atypique\s*:\s*(\d+)\s*jours entre\s*(\d{8})\s*et\s*(\d{8})/i);
     const date=v=>v.slice(6,8)+'/'+v.slice(4,6)+'/'+v.slice(0,4);
-    return 'Un intervalle de '+m[1]+' jours sépare les fascicules datés des '+date(m[2])+' et '+date(m[3])+', alors que la périodicité estimée est hebdomadaire. Vérifier les numéros voisins : fascicule absent, publication exceptionnelle ou date à corriger.';
+    const period=m[1].toLowerCase()==='bimensuelle'?'d’environ quinze jours':m[1].toLowerCase();
+    return 'Un intervalle de '+m[2]+' jours sépare les fascicules datés des '+date(m[3])+' et '+date(m[4])+
+      ', alors que la périodicité estimée est '+period+
+      '. Vérifier le calendrier de publication et les numéros voisins avant de conclure à un manque : numéro double, interruption de parution ou date erronée possibles.';
   }
   if(/fascicule contient\s*\d+\s*vues?.*valeur la plus fréquente/i.test(msg))
     return msg.replace(/Vérification conseillée\.?/i,'Ce décalage statistique ne constitue pas à lui seul un défaut : vérifier le fascicule et son récolement.');
