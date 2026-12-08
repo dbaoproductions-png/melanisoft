@@ -3067,13 +3067,26 @@ function melConsolidatedFindingBlocks(group){
   if(counts.length&&counts.every(x=>x.initial===counts[0].initial&&x.provider===counts[0].provider)){
     counts.forEach(x=>used.add(x.item));
     const a=counts[0],diff=Math.abs(a.initial-a.provider);
+    const notes=[...new Set(counts.flatMap(x=>
+      [...String(x.item.msg||'').matchAll(/Observation (?:de l’établissement|du prestataire)\s*:\s*«([^»]+)»/g)]
+        .map(m=>m[1].trim())).filter(Boolean))];
+    const delivered=counts.map(x=>String(x.item.msg||'')
+      .match(/sur disque\s*:\s*(\d+)\s*JPEG\s*et\s*(\d+)\s*TIFF/i)).find(Boolean);
+    const deliveryInfo=delivered?
+      ' Fichiers effectivement recensés : '+delivered[1]+' JPEG et '+delivered[2]+' TIFF. '+
+      ((Number(delivered[1])===a.provider&&Number(delivered[2])===a.provider)?
+        'Ces quantités concordent avec la déclaration du prestataire.' :
+        'Le nombre de fichiers livrés diffère également de la quantité déclarée : vérifier ce second écart séparément.'):'';
+    const noteInfo=notes.length?' Observation'+(notes.length>1?'s':'')+
+      ' du récolement : « '+notes.join(' » ; « ')+' ».':'';
     result.push({
       category:'Pages du récolement et fichiers produits : comparaison à contextualiser',
       title:'Différence entre le nombre de pages et le nombre de fichiers produits',
       description:'Le récolement de l’établissement indique '+a.initial+' pages, tandis que le prestataire déclare '+
         a.provider+' fichiers produits (différence numérique : '+diff+'). Ces données ne mesurent pas nécessairement la même chose : ce constat ne prouve ni une vue manquante ni un défaut de livraison.'+
-        (melReferenceIsPlaceholder(group.path)?' Vérifier d’abord si cette ligne correspond à un fascicule ou à un total récapitulatif.':''),
-      action:'Consulter les observations du récolement et vérifier si le mode de numérisation, les doubles pages, un numéro double ou des feuillets supplémentaires expliquent cette différence. Comparer ensuite avec les JPEG et TIFF effectivement livrés.',
+        (melReferenceIsPlaceholder(group.path)?' Vérifier d’abord si cette ligne correspond à un fascicule ou à un total récapitulatif.':'')+
+        deliveryInfo+noteInfo,
+      action:'Vérifier sur le fascicule et dans les règles de numérisation si les pages indiquées ont produit plusieurs images, ou si des feuillets supplémentaires expliquent cette différence. Ne prescrire une réfection que si un défaut est confirmé.',
       lines:[...new Set(counts.map(x=>String(x.item.line||'').trim()).filter(Boolean))],
       paths:[...new Set(counts.map(x=>x.item.path).filter(x=>x&&!melReferenceIsPlaceholder(x)))],
       occurrences:counts.length
