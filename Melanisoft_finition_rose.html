@@ -1513,7 +1513,9 @@ async function recoRowsToMap(table){
     if(recoDocumentAbsent(observation)&&!hasProviderData){
       // Absence attestée dans le récolement : ne pas demander au prestataire
       // de numériser un fascicule que l'établissement signale comme absent.
-      absent.push({row:i+1,annee,mois,jour,observation,nbPages:idx.nbPages>=0?String(cols[idx.nbPages]||'').trim():''});
+      absent.push({row:i+1,annee,mois,jour,observation,
+        initialObservation:idx.initialObservation>=0?String(cols[idx.initialObservation]||'').trim():'',
+        nbPages:idx.nbPages>=0?String(cols[idx.nbPages]||'').trim():''});
       continue;
     }
     const originalDates=recoManualDateCandidates(annee,mois,jour);
@@ -3323,9 +3325,9 @@ function buildRecoAbsencesHtml(){
     '<p><strong>'+list.length+' ligne'+(list.length>1?'s':'')+'</strong> portent la mention « Document absent ». '+
     'Ces documents ne sont pas attendus dans les images livrées et ne sont pas comptés comme manquants. '+
     'La mention provient du récolement et ne vaut pas vérification des originaux.</p>'+
-    '<table><thead><tr><th>Ligne</th><th>Date indiquée dans le récolement</th><th>Observation</th></tr></thead><tbody>'+
+    '<table><thead><tr><th>Ligne</th><th>Date indiquée dans le récolement</th><th>Observation de l’établissement</th><th>Mention du prestataire</th></tr></thead><tbody>'+
     list.map(a=>'<tr><td>'+esc(a.row)+'</td><td>'+esc([a.jour,a.mois,a.annee].filter(Boolean).join(' / ')||'non renseignée')+
-      '</td><td>'+esc(a.observation)+'</td></tr>').join('')+
+      '</td><td>'+esc(a.initialObservation||'—')+'</td><td>'+esc(a.observation)+'</td></tr>').join('')+
     '</tbody></table></div>';
 }
 function buildRecoObservationsHtml(){
@@ -3682,7 +3684,8 @@ function buildReportTxt(){
   push('Périodicité des fascicules : '+(lastRecurrenceSummary ? lastRecurrenceSummary.label : 'contrôle automatique non lancé'));
   const documentedAbsences=(lastRecoRead&&lastRecoRead.absent)||[];
   push('Documents explicitement absents selon le récolement (exclus des manques de livraison) : '+documentedAbsences.length);
-  documentedAbsences.forEach(a=>push('  Ligne '+a.row+' : '+[a.jour,a.mois,a.annee].filter(Boolean).join(' / ')+' — '+a.observation));
+  documentedAbsences.forEach(a=>push('  Ligne '+a.row+' : '+[a.jour,a.mois,a.annee].filter(Boolean).join(' / ')+
+    ' — '+a.observation+(a.initialObservation?' (observation de l’établissement : '+a.initialObservation+')':'')));
   blank();
 
   push('4. PRINCIPAUX POINTS À EXAMINER');
