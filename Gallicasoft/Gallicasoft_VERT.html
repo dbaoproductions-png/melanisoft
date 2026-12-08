@@ -335,7 +335,7 @@
       </ul>
       </details>
       <h3>Correspondances probables à confirmer</h3>
-      <p class="small">Suggestions entre références de même collection à 7 jours ou moins et à pagination identique. Ce ne sont pas des rapprochements certains ; vérifiez le fascicule numérisé avant de confirmer.</p>
+      <p class="small">Suggestions à pagination identique : dates proches (±7 jours) ou concordance du début de plage et du numéro. Les plages aberrantes restent exclues des rapprochements stricts. Vérifiez le fascicule numérisé avant de confirmer.</p>
       <div id="candidateMatches" class="empty">Correspondances disponibles après analyse.</div>
     </section>
 
@@ -1510,7 +1510,7 @@
         const expectedPages=sumNumbers(assigned,'pages');
         if(reserved)anomalies.push(makeAnomaly('DATE_DEBUT_PLAGE_CONCORDANT','Début de plage et numéro concordants','ALERTE',{expected:reserved,state:stateItem,title,cote,finding:'Rapprochement par début de plage, numéro et pagination concordants. Vérifier la plage imprimée ; aucune correction des métadonnées.'}));
         const check=checkByState.get(stateItem);
-        if(check&&assigned.length===1&&!assigned[0].bis&&dateBounds(assigned[0].dateKey)?.start===dateBounds(stateItem.dateKey)?.start){
+        if(check&&assigned.length===1&&!assigned[0].bis&&(reserved||(!String(stateItem.dateKey).includes('-')&&assigned[0].dateKey===stateItem.dateKey&&byWantedDate.get(stateItem.dateKey)?.length===1&&byStateDate.get(stateItem.dateKey)?.length===1))){
           const n=simpleRecoIssue(assigned[0]),g=simpleGallicaIssue(stateItem);
           check.recoIssue=assigned[0].issueRaw||'';check.recoReference=assigned[0].reference||'';
           if(n!==null&&g!==null){
@@ -1564,7 +1564,8 @@
               check.crossStatus==='Concordant'?'Secondaire — numéro concordant':'À vérifier — numéro non comparable';
             const finding='Tomaison Gallica : « '+(check.raw||'—')+' » — '+check.issues.join(' ')+
               (check.crossStatus==='Concordant'?' Numéro concordant avec le récolement ; cela ne valide ni l’année ni l’édition.':'');
-            const anomaly=makeAnomaly('TOMAISON_INCOHERENTE','Tomaison absente, mal structurée ou incohérente','ALERTE',{state:check.item,title,cote,finding:priority+'. '+finding});
+            const divergence=check.crossStatus==='Divergent';
+            const anomaly=makeAnomaly(divergence?'TOMAISON_NUMERO_DIVERGENT':'TOMAISON_INCOHERENTE',divergence?'Numéro de fascicule divergent entre sources':'Tomaison absente, mal structurée ou incohérente','ALERTE',{state:check.item,title,cote,finding:priority+'. '+finding});
             anomaly.priority=priority;anomaly.priorityRank=check.crossStatus==='Divergent'?0:check.structureIssue?1:check.crossStatus==='Concordant'?3:2;
             anomalies.push(anomaly);
           }
@@ -1581,12 +1582,15 @@
       const currentAbsences=declaredAbsent.map(item=>{
         const nearby=foundDated.filter(doc=>intervalsOverlap(item.dateKey,doc.dateKey));
         const exact=nearby.filter(doc=>doc.dateKey===item.dateKey);
-        const matched=exact.length===1&&nearby.length===1?exact[0]:null;
+        const matched=exact.length===1&&nearby.length===1&&!matchedState.has(exact[0])&&declaredAbsent.filter(abs=>abs.dateKey===item.dateKey).length===1?exact[0]:null;
         const coverage=nearby.length===1&&!matched&&exact.length===0;
         const link={expected:item,state:matched||(coverage?nearby[0]:null),states:nearby,
           status:matched?'Présent dans Gallica':coverage?'Date couverte par une plage':nearby.length?'Correspondance ambiguë':'Non retrouvé dans Gallica',
           additional:Boolean(matched&&!matchedState.has(matched)),title,cote};
         absenceLinks.push(link);
+        if(link.status==='Date couverte par une plage'||link.status==='Correspondance ambiguë'){
+          anomalies.push(makeAnomaly('ABSENCE_COUVERTURE_A_VERIFIER','Déclaration d’absence : couverture à vérifier','ALERTE',{expected:item,state:link.state,title,cote,finding:link.status==='Date couverte par une plage'?'La date déclarée absente est comprise dans '+formatDateKey(link.state.dateKey)+'. Cela ne prouve pas la présence du fascicule ; vérifier les pages et la date imprimée.':'Plusieurs rapprochements sont possibles ou la date correspond déjà à une référence livrée. Vérifier l’identité du fascicule, sans conclure à sa présence.'}));
+        }
         return link;
       });
       const absentByUnexpected=new Map();
@@ -2047,12 +2051,12 @@
   function generalConclusionHtml(result){
     const summary=result.summary,stats=candidateStats(result),repair=appState.repairSelections.size;
     const patterns=result.systematicShifts.map(p=>p.count+' fascicules présentent un décalage de '+p.delta+' jour(s) entre '+formatDateKey(p.from)+' et '+formatDateKey(p.to)).join(' ; ');
-    return '<p><strong>Correspondances probables.</strong> '+result.candidates.length+' couple(s) proposés (dates à ±7 jours, pages concordantes, appariement voisin non ambigu) ; '+stats.pending+' à vérifier, '+stats.confirmed+' confirmé(s), '+stats.rejected+' écarté(s). Ces hypothèses ne changent pas les comptes de rapprochements stricts.</p>'+
+    return '<p><strong>Correspondances probables.</strong> '+result.candidates.length+' couple(s) proposés (dates proches ou début de plage et numéro concordants, pages identiques) ; '+stats.pending+' à vérifier, '+stats.confirmed+' confirmé(s), '+stats.rejected+' écarté(s). Ces hypothèses ne changent pas les comptes de rapprochements stricts.</p>'+
       (patterns?'<p><strong>Décalages répétés.</strong> '+escapeHtml(patterns)+'. Une série homogène peut évoquer une pratique de datation différente, à confronter aux originaux.</p>':'')+
       '<p><strong>Pagination.</strong> '+summary.pageMismatchCount+' écart(s) sur documents rapprochés, pour un écart global de '+summary.pageDelta+' page(s). Un total proche ne démontre pas à lui seul la conformité individuelle.</p>'+
       '<p><strong>Plages de dates.</strong> '+summary.invalidStateRanges+' plage(s) de dates incohérente(s) exclue(s) du rapprochement automatique.</p>'+
       '<p><strong>Compensations entre fascicules.</strong> '+summary.symmetricPageCount+' rapprochement(s) entre déficits et excédents de pages sont proposés, à confirmer sur les originaux, sans modifier la pagination.</p>'+
-      '<p><strong>Récolement et Gallica.</strong> '+summary.absentPresentCount+' document(s) déclaré(s) absent(s) au récolement sont présents dans Gallica ; '+summary.absentNotFoundCount+' déclaration(s) d’absence ne sont pas contredites. '+escapeHtml(explainUncontestedAbsences(summary))+' '+summary.compensationCount+' répartition(s) de pages potentiellement compensées doivent être examinées sur les originaux.</p>'+
+      '<p><strong>Récolement et Gallica.</strong> '+summary.absentPresentCount+' correspondance(s) de date exacte pour des fascicules déclarés absents ; '+summary.absentNotFoundCount+' déclaration(s) non contredite(s) ; '+summary.absentCoveredCount+' date(s) couvertes par une plage ; '+summary.absentAmbiguousCount+' cas ambigu(s). '+escapeHtml(explainUncontestedAbsences(summary))+' '+summary.compensationCount+' répartition(s) de pages potentiellement compensées doivent être examinées sur les originaux.</p>'+
       '<p><strong>Réfections.</strong> '+repair+' anomalie(s) explicitement sélectionnée(s) par le contrôleur. Aucune suggestion de date ne crée automatiquement une demande de réfection.</p>'+
       '<p><strong>Conclusion générale.</strong> '+(summary.anomalyCount||summary.missingCount||summary.unexpectedCount||summary.pageMismatchCount||summary.metadataIssues||summary.tomaisonIssueCount||summary.groupedDocuments||summary.rangeDateOffsets||result.candidates.length
         ?'Le contrôle appelle des vérifications documentaires avant toute décision définitive de conformité ou de réfection. '
@@ -2166,7 +2170,7 @@
     const result=appState.result,stats=candidateStats(result);
     if(!result.candidates.length){
       $('candidateMatches').className='empty';
-      $('candidateMatches').textContent='Aucune correspondance proche non ambiguë détectée dans la fenêtre de 7 jours.';
+      $('candidateMatches').textContent='Aucune correspondance probable non ambiguë détectée.';
       return;
     }
     const series=result.systematicShifts.length
@@ -2221,6 +2225,7 @@
     <p><strong>Rapprochement documentaire.</strong> ${result.summary.matchedExpectedCount}/${result.summary.expectedCount} références livrées et ${result.summary.matchedStateCount}/${result.summary.integratedCount} documents Gallica rapprochés. ${escapeHtml(explainCoverage(result.summary))} Le différentiel brut (${result.summary.documentDelta>0?'+':''}${result.summary.documentDelta}) ne prouve pas une intégration défectueuse.</p>
     <p><strong>Pages.</strong> ${result.summary.expectedPages} attendues et ${result.summary.validPages} valides (${result.summary.pageDelta>0?'+':''}${result.summary.pageDelta}). ${result.summary.pageMismatchCount} écart(s) individuels, dont ${result.summary.compensationCount+result.summary.symmetricPageCount} hypothèse(s) de compensation à vérifier, sans compensation automatique.</p>
     <p><strong>Autres contrôles.</strong> ${result.summary.regularityBreakCount} rupture(s) de calendrier ; ${result.summary.checkTomaison?result.summary.tomaisonIssueCount+' alerte(s) de tomaison et '+result.summary.tomaisonPartialCount+' mention(s) partielles non fautives':'tomaison non contrôlée'}.</p>
+    ${result.summary.checkTomaison?`<p><strong>Croisement des numéros.</strong> ${result.summary.issueCompared} comparés : ${result.summary.issueAgreed} concordants, ${result.summary.issueDivergent} divergents ; ${result.summary.issueUnavailable} notices non comparables. Une concordance ne valide pas toute la tomaison.</p>`:''}
     <h2>Dossiers de vérification</h2>
     <p>${result.summary.anomalyCount} constats automatiques conservés, réunis en ${result.summary.verificationGroupCount} dossiers de vérification. Les dossiers réunissent les constats liés, sans valider les hypothèses ni modifier les demandes de réfection.</p>
     <table><tr><th>Dossier</th><th>Type</th><th>N° des constats</th><th>Vérification à mener</th></tr>${dossierRows}</table>
@@ -2339,7 +2344,7 @@
       ['Compensations possibles entre fascicules rapprochés',summary.symmetricPageCount],
       ['Dossiers de séries de tomaison',result.verificationGroups.filter(g=>g.kind==='Série de tomaisons à vérifier').length],
       ['Ruptures de régularité du calendrier',summary.regularityBreakCount],
-      ['Tomaisons à vérifier',summary.tomaisonIssueCount],
+      ['Tomaisons à vérifier',summary.checkTomaison?summary.tomaisonIssueCount:'Non contrôlées'],
        ['Tomaisons partielles non fautives',summary.tomaisonPartialCount],
        ['Références rapprochées par date ou plage',summary.matchedExpectedCount],
        ['Documents Gallica rapprochés',summary.matchedStateCount],
@@ -2403,11 +2408,11 @@
       ['Point de contrôle','Consigne'],
       ['Exhaustivité','Comparer les rapprochements stricts par date/plage. Le nombre brut de documents peut diverger à cause des regroupements, sans prouver une lacune.'],
       ['Absences déclarées','Les lignes « Document absent » sont conservées comme déclarations documentaires, sans les ajouter aux références effectivement livrées. Si Gallica contient le fascicule, vérifier pourquoi les sources se contredisent.'],
-      ['Compensations possibles','Un déficit de pages sur un fascicule et un document du suivant déclaré absent peuvent évoquer une mauvaise ventilation de pages ; ne pas corriger les totaux ni les réfections automatiquement.'],
+      ['Compensations possibles','Un déficit de pages sur un fascicule et un document antérieur ou postérieur déclaré absent peuvent évoquer une mauvaise ventilation de pages ; ne pas corriger les totaux ni les réfections automatiquement.'],
       ['Dates Gallica absentes','Une ligne Gallica sans date ne peut pas être appariée automatiquement. La rechercher par ID, URL, tomaison et consultation du calendrier.'],
       ['Dates multiples','Plusieurs fascicules peuvent être attendus le même jour. Vérifier chaque exemplaire et ne pas conclure à un doublon sans contrôle visuel.'],
       ['Pages','Comparer le nombre de fichiers/pages produits avec le nombre de pages valides dans Gallica.'],
-      ['Rapprochements probables','Les couples de dates à ±7 jours, de même collection et de pagination identique sont proposés à la vérification humaine. Ils ne sont jamais intégrés aux rapprochements stricts sans contrôle des exemplaires.'],
+      ['Rapprochements probables','Les dates à ±7 jours ou les débuts de plage concordant avec le numéro, de même collection et de pagination identique, peuvent être proposés à la vérification humaine. Ils ne sont jamais intégrés aux rapprochements stricts sans contrôle des exemplaires.'],
       ['Calendrier','La périodicité probable est déduite des intervalles entre les dates du récolement, titre par titre. Les absences consécutives dans Gallica sont regroupées en ruptures de régularité. Cette périodicité reste indicative et chaque rupture doit être vérifiée visuellement dans le calendrier.'],
       ['Tomaison','Une mention Numéro seule est une information partielle normale : l’absence du libellé Année ne constitue pas un défaut. Les sauts isolés de numérotation sont signalés sans propager l’alerte sur les fascicules suivants.'],
       ['Tomaison','GALLICASOFT extrait l’année, l’édition éventuelle et le numéro, puis signale les valeurs absentes, mal structurées, répétées ou chronologiquement incohérentes. Comparer ensuite la tomaison Gallica aux mentions réellement imprimées sur le fascicule de l’échantillon.'],
