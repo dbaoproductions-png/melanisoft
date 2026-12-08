@@ -1414,7 +1414,7 @@
     const allKeys=[...new Set([...stateGroups.keys(),...expectedGroups.keys()])];
     const titleSummaries=[];
     const tomaisonChecks=[];
-    const candidates=[],absenceLinks=[],pageDiscrepancies=[],compensationCases=[],symmetricPageCases=[];
+    const candidates=[],absenceLinks=[],pageDiscrepancies=[],compensationCases=[],symmetricPageCases=[],rangeStartMatches=[];
     let missingCount=0,unexpectedCount=0,pageMismatchCount=0,blankStateDates=0,invalidStateRanges=0,duplicateDates=0,metadataIssues=0;
     let regularityBreakCount=0,periodicityDeterminedCount=0;
     let matchedExpectedCount=0,matchedStateCount=0,groupedDocuments=0,rangeDateOffsets=0;
@@ -1508,7 +1508,7 @@
         matchedState.add(stateItem);
         matchedExpectedCount+=assigned.length;matchedStateCount++;
         const expectedPages=sumNumbers(assigned,'pages');
-        if(reserved)anomalies.push(makeAnomaly('DATE_DEBUT_PLAGE_CONCORDANT','Début de plage et numéro concordants','ALERTE',{expected:reserved,state:stateItem,title,cote,finding:'Rapprochement par début de plage, numéro et pagination concordants. Vérifier la plage imprimée ; aucune correction des métadonnées.'}));
+        if(reserved)rangeStartMatches.push({expected:reserved,state:stateItem,title,cote});
         const check=checkByState.get(stateItem);
         if(check&&assigned.length===1&&!assigned[0].bis&&(reserved||(!String(stateItem.dateKey).includes('-')&&assigned[0].dateKey===stateItem.dateKey&&byWantedDate.get(stateItem.dateKey)?.length===1&&byStateDate.get(stateItem.dateKey)?.length===1))){
           const n=simpleRecoIssue(assigned[0]),g=simpleGallicaIssue(stateItem);
@@ -1832,7 +1832,7 @@
       pageDelta:sumNumbers(integrated,'validPages')-sumNumbers(expected,'pages'),
       missingCount,unexpectedCount,pageMismatchCount,blankStateDates,invalidStateRanges,duplicateDates,metadataIssues,
       regularityBreakCount,periodicityDeterminedCount,
-       matchedExpectedCount,matchedStateCount,groupedDocuments,rangeDateOffsets,
+       matchedExpectedCount,matchedStateCount,groupedDocuments,rangeDateOffsets,rangeStartMatchCount:rangeStartMatches.length,
       tomaisonIssueCount,blankTomaisonCount,tomaisonStructureCount,tomaisonChronologyCount,tomaisonPartialCount,
       checkTomaison,
        excludedByDecision:gallicaParsed.excluded,
@@ -1874,6 +1874,7 @@
       {domain:'Calendrier',name:'Périodicité déduite et régularité des parutions',status:regularityBreakCount===0?'OK':'ALERTE',count:regularityBreakCount,detail:`${periodicityDeterminedCount} titre(s) avec une périodicité probable (${periodicityDetail||'aucune périodicité déterminée'}). ${regularityBreakCount} rupture(s) regroupant ${missingCount} fascicule(s) attendu(s) non retrouvé(s).`},
       {domain:'Tomaison',name:'Année, édition éventuelle et numéro du fascicule',status:!checkTomaison?'NON RÉALISÉ':tomaisonIssueCount===0?'OK':'ALERTE',count:tomaisonIssueCount,detail:!checkTomaison?'Contrôle optionnel non demandé.':`${tomaisonStructureCount} tomaison(s) avec défaut de structure, dont ${blankTomaisonCount} absente(s), et ${tomaisonChronologyCount} avec incohérence chronologique. ${tomaisonPartialCount} mention(s) partielles (année seule ou numéro seul) sans erreur structurelle déduite de l’absence de l’autre élément. La concordance avec le fascicule numérisé reste à contrôler visuellement.`},
       {domain:'Tomaison',name:'Croisement des numéros avec le récolement',status:!checkTomaison?'NON RÉALISÉ':issueDivergent?'ALERTE':issueCompared?'OK':'NON RÉALISÉ',count:issueDivergent,detail:!checkTomaison?'Contrôle optionnel non demandé.':issueCompared+' numéros comparés : '+issueAgreed+' concordants, '+issueDivergent+' divergents ; '+issueUnavailable+' notices non comparables. Les originaux restent à vérifier.'},
+      {domain:'Rapprochement',name:'Rapprochements par début de plage, numéro et pages concordants',status:'OK',count:rangeStartMatches.length,detail:rangeStartMatches.length+' rapprochement(s) obtenus par concordance des trois critères. Tracés dans le bilan et l’onglet Plages_rapprochees, sans alerte individuelle pour ce seul motif. La plage imprimée peut être vérifiée sur l’échantillon.'},
       {domain:'Rapprochement',name:'Correspondances proches restant à confirmer',status:candidates.length?'ALERTE':'OK',count:candidates.length,detail:candidates.length+' paire(s) proposée(s) par proximité ou concordance du début de plage, du numéro et des pages. Aucune conclusion automatique.'},
       {domain:'Rapprochement',name:'Décalages de dates récurrents',status:systematicShifts.length?'ALERTE':'OK',count:systematicShifts.length,detail:systematicShifts.map(p=>p.count+' fascicules, '+p.delta+' jour(s), '+formatDateKey(p.from)+' au '+formatDateKey(p.to)).join(' ; ')||'Aucune série détectée.'},
       {domain:'Pages',name:'Même total de pages produites et valides',status:summary.pageDelta===0?'OK':'ALERTE',count:Math.abs(summary.pageDelta),detail:`Écart global : ${summary.pageDelta>0?'+':''}${summary.pageDelta} page(s).`},
@@ -1883,7 +1884,7 @@
       {domain:'Métadonnées',name:'URL Gallica non dupliquée',status:urlDuplicates.length===0?'OK':'ALERTE',count:urlDuplicates.length,detail:`${urlDuplicates.length} URL dupliquée(s).`}
     ];
     return {summary,titleSummaries,controls,anomalies,verificationGroups,candidates,systematicShifts,
-      absenceLinks,compensationCases,symmetricPageCases,tomaisonChecks,expected,integrated,recoDiagnostics:recoParsed.diagnostics,gallicaDiagnostics:gallicaParsed.diagnostics};
+      absenceLinks,compensationCases,symmetricPageCases,rangeStartMatches,tomaisonChecks,expected,integrated,recoDiagnostics:recoParsed.diagnostics,gallicaDiagnostics:gallicaParsed.diagnostics};
   }
 
   function fisherYates(items){
@@ -2004,6 +2005,7 @@
       ' documents Gallica rapprochés. '+escapeHtml(strictDescription)+' La différence brute de '+
       (summary.documentDelta>0?'+':'')+formatNumber(summary.documentDelta)+
       ' document(s) ne suffit pas à caractériser une erreur.</p>'+
+      (summary.rangeStartMatchCount?'<p><strong>Rapprochements par début de plage.</strong> '+formatNumber(summary.rangeStartMatchCount)+' concordance(s) du début de plage, du numéro et de la pagination, tracées sans alerte individuelle pour ce seul motif.</p>':'')+
       '<p><strong>Pagination.</strong> '+formatNumber(summary.expectedPages)+' pages attendues, '+
       formatNumber(summary.validPages)+' pages valides ('+(summary.pageDelta>0?'+':'')+
       formatNumber(summary.pageDelta)+') ; '+summary.pageMismatchCount+' écart(s) par fascicule'+
@@ -2226,6 +2228,7 @@
     <p><strong>Pages.</strong> ${result.summary.expectedPages} attendues et ${result.summary.validPages} valides (${result.summary.pageDelta>0?'+':''}${result.summary.pageDelta}). ${result.summary.pageMismatchCount} écart(s) individuels, dont ${result.summary.compensationCount+result.summary.symmetricPageCount} hypothèse(s) de compensation à vérifier, sans compensation automatique.</p>
     <p><strong>Autres contrôles.</strong> ${result.summary.regularityBreakCount} rupture(s) de calendrier ; ${result.summary.checkTomaison?result.summary.tomaisonIssueCount+' alerte(s) de tomaison et '+result.summary.tomaisonPartialCount+' mention(s) partielles non fautives':'tomaison non contrôlée'}.</p>
     ${result.summary.checkTomaison?`<p><strong>Croisement des numéros.</strong> ${result.summary.issueCompared} comparés : ${result.summary.issueAgreed} concordants, ${result.summary.issueDivergent} divergents ; ${result.summary.issueUnavailable} notices non comparables. Une concordance ne valide pas toute la tomaison.</p>`:''}
+    <p><strong>Rapprochements par début de plage.</strong> ${result.summary.rangeStartMatchCount} concordance(s) du début de plage, du numéro et de la pagination. Pas d’alerte individuelle pour ce seul motif ; détails dans l’onglet Plages_rapprochees du classeur Excel.</p>
     <h2>Dossiers de vérification</h2>
     <p>${result.summary.anomalyCount} constats automatiques conservés, réunis en ${result.summary.verificationGroupCount} dossiers de vérification. Les dossiers réunissent les constats liés, sans valider les hypothèses ni modifier les demandes de réfection.</p>
     <table><tr><th>Dossier</th><th>Type</th><th>N° des constats</th><th>Vérification à mener</th></tr>${dossierRows}</table>
@@ -2347,6 +2350,7 @@
       ['Tomaisons à vérifier',summary.checkTomaison?summary.tomaisonIssueCount:'Non contrôlées'],
        ['Tomaisons partielles non fautives',summary.tomaisonPartialCount],
        ['Références rapprochées par date ou plage',summary.matchedExpectedCount],
+      ['Rapprochements par début de plage, numéro et pages concordants',summary.rangeStartMatchCount],
        ['Documents Gallica rapprochés',summary.matchedStateCount],
        ['Regroupements documentaires à examiner',summary.groupedDocuments],
        ['Dates en plage à confirmer',summary.rangeDateOffsets],
@@ -2422,6 +2426,7 @@
       ['Date impossible','Une date impossible, par exemple le 31 février, doit être corrigée pour franchir la chaîne d’entrée.']
     ];
     const bilanRows=[['Domaine','Contrôle automatique','Statut','Nombre','Détail'],...result.controls.map(item=>[item.domain,item.name,item.status,item.count,item.detail])];
+    const rangeStartRows=[['Titre','Cote','Référence prestataire','Date récolement','Numéro récolement','ID DOC NUM','Date Gallica','Tomaison Gallica','Pages récolement','Pages Gallica','URL Gallica','Qualification'],...(result.rangeStartMatches||[]).map(p=>[p.title,p.cote,p.expected.reference,formatDateKey(p.expected.dateKey),p.expected.issueRaw,p.state.id,formatDateKey(p.state.dateKey),p.state.tomaison,p.expected.pages,p.state.validPages,p.state.url,'Début de plage, numéro et pages concordants ; rapprochement automatique, pas de validation de l’original.'])];
      const repairRows=buildOLLRepairRows(result);
      const ollCodeRows=[['Code','INTITULE'],...OLL_CODES];
      const listRows=REVIEW_STATES.map((status,index)=>[
@@ -2443,6 +2448,7 @@
       {name:'Compensations_entre_fascicules',xml:worksheetXml(symmetricRows,[15,16,20,45,18,18,22,45,18,18,18,44],{headerRows:[1],filterRef:'A1:L'+Math.max(1,symmetricRows.length),freezeRows:1})},
       {name:'Echantillon_manuel',xml:worksheetXml(sampleRows,[8,30,16,16,28,16,42,32,32,18,45],{headerRows:[1],filterRef:`A1:K${sampleRows.length}`,freezeRows:1,validation:{range:`J2:J${Math.max(2,sampleRows.length)}`,formula:"'Listes'!$A$1:$A$4"}})},
       {name:'Consignes',xml:worksheetXml(instructionRows,[30,100],{headerRows:[1],freezeRows:1})},
+      {name:'Plages_rapprochees',xml:worksheetXml(rangeStartRows,[30,15,38,18,18,19,30,35,18,18,42,65],{headerRows:[1],filterRef:'A1:L'+rangeStartRows.length,freezeRows:1})},
       {name:'Listes',xml:worksheetXml(listRows,[22],{headerRows:[],freezeRows:0})}
     ];
     const created=new Date().toISOString();
