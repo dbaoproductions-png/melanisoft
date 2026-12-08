@@ -182,7 +182,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
       <div>
         <h1>MÉLANISOFT</h1>
         <div class="subtitle">Contrôle qualité local des livraisons de numérisation — aucun envoi de fichier sur Internet</div>
-        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 07.12.2026 — révision éditoriale complète</div>
+        <div class="subtitle" style="font-size:11px;opacity:.82" id="melBuild">Version 08.12.2026 — récolement, dates et livraisons corrigés</div>
       </div>
     </div>
     <div class="mel-global-actions">
@@ -303,7 +303,7 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MEL_BUILD='2026-12-07-editorial-overhaul-16j';
+const MEL_BUILD='2026-12-08-reco-dates-absences-folders-17';
 function melShowDiagnostic(error,stage='Contrôle'){
   const trace=String((error&&error.stack)||(error&&error.message)||error||'Erreur sans détails');
   const message=stage+' — '+MEL_BUILD+'\n'+trace;
@@ -2526,6 +2526,7 @@ function buildReportMetierHtml(rows){
     <div class="report-section"><h3>Principaux points à examiner</h3>${tops.length?'<table><tr><th>Nature du point</th><th>Éléments concernés</th><th>Explication</th></tr>'+tops.map(t=>`<tr><td>${esc(t.control)}</td><td>${t.count}</td><td>${t.examples.map(x=>esc(x)).join('<br>')}</td></tr>`).join('')+'</table>':'<p>Aucun point à examiner détecté par les contrôles exécutés.</p>'}</div>
     <div class="report-section"><h3>Qualité des images</h3><table><tr><th>Contrôle</th><th>Résultat</th><th>Points signalés</th></tr>${qualityRows.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(melAutomaticStatusLabel(c.status))}</td><td>${countDisplay(c)}</td></tr>`).join('')}</table></div>
     ${buildRecoObservationsHtml()}
+    ${buildRecoAbsencesHtml()}
     <div class="report-section"><h3>Suites à donner</h3><div class="recommendations">${recos.map(r=>`<div class="recommendation"><strong>${esc(r.title)}</strong><span>${esc(r.text)}</span></div>`).join('')}</div></div>
     ${buildHumanReviewHtml()}
     <div class="report-section"><h3>Conclusion</h3><p>Le contrôle automatique et les décisions humaines sont présentés séparément. Le bilan ne vaut ni validation administrative de la livraison, ni demande de réfection automatique. Les points non vérifiés restent ouverts.</p></div>`;
@@ -3180,8 +3181,9 @@ $('summary').innerHTML=`<h2>Synthèse du contrôle</h2><div class="summary-grid"
   <div class="summary-card"><h3>Récolement</h3><div class="metric-list">
     <div class="metric"><span>Fichier utilisé</span><strong>${recoLabel}</strong></div>
     <div class="metric"><span>Lecture du récolement</span><strong>${recoRead}</strong></div>
+    <div class="metric"><span>Documents indiqués comme absents (hors livraison)</span><strong>${(lastRecoRead&&lastRecoRead.absent||[]).length}</strong></div>
     <div class="metric"><span>Observations du prestataire</span><strong>${recoObservationsList(100000).length}</strong></div>
-    <div class="metric"><span>Dossier de consultation</span><strong>${esc(cfg().consult)}</strong></div>
+    <div class="metric"><span>Dossier de consultation reconnu</span><strong>${esc(melRecognizedConsultFolders())}</strong></div>
     <div class="metric"><span>Dossier de conservation</span><strong>${esc(cfg().conserv)}</strong></div>
     <div class="metric"><span>Périodicité des fascicules</span><strong>${lastRecurrenceSummary?esc(lastRecurrenceSummary.label):'Contrôle automatique non lancé'}</strong></div>
   </div></div>
@@ -3199,6 +3201,27 @@ renderReviewTable();refreshRefectionInfo();
 reportHtml='<!doctype html><meta charset=utf-8><title>MÉLANISOFT — Rapport de contrôle qualité</title><h1>MÉLANISOFT</h1><h2>Rapport de contrôle qualité</h2>'+$('summary').innerHTML+$('rapportMetier').innerHTML+$('controlContents').innerHTML+$('reviewTable').innerHTML;
 GallicaQCState.report.metierHtml=$('reportContents').innerHTML;
 aleaHtml=buildAleaHtml(rows, sample);
+}
+function melRecognizedConsultFolders(){
+  const names=new Set();
+  for(const file of files){
+    const parts=String(file.webkitRelativePath||file.name||'').split('/');
+    const name=parts.find(isConsultDir);
+    if(name)names.add(name);
+  }
+  return names.size?[...names].sort((a,b)=>a.localeCompare(b,'fr')).join(', '):cfg().consult;
+}
+function buildRecoAbsencesHtml(){
+  const list=(lastRecoRead&&lastRecoRead.absent)||[];
+  if(!list.length)return '';
+  return '<div class="report-section"><h3>Documents explicitement absents du récolement</h3>'+
+    '<p><strong>'+list.length+' ligne'+(list.length>1?'s':'')+'</strong> portent la mention « Document absent ». '+
+    'Ces documents ne sont pas attendus dans les images livrées et ne sont pas comptés comme manquants. '+
+    'La mention provient du récolement et ne vaut pas vérification des originaux.</p>'+
+    '<table><thead><tr><th>Ligne</th><th>Date indiquée dans le récolement</th><th>Observation</th></tr></thead><tbody>'+
+    list.map(a=>'<tr><td>'+esc(a.row)+'</td><td>'+esc([a.jour,a.mois,a.annee].filter(Boolean).join(' / ')||'non renseignée')+
+      '</td><td>'+esc(a.observation)+'</td></tr>').join('')+
+    '</tbody></table></div>';
 }
 function buildRecoObservationsHtml(){
   const obs=recoObservationsList(30);
@@ -3549,9 +3572,12 @@ function buildReportTxt(){
   push('3. RÉCOLEMENT');
   push('Fichier de récolement utilisé : '+(validatedReco || 'non validé'));
   push('Lecture : '+(lastRecoRead ? lastRecoRead.message : 'non réalisée'));
-  push('Dossier des images de consultation : '+cfg().consult);
+  push('Dossier des images de consultation reconnu : '+melRecognizedConsultFolders());
   push('Dossier des images de conservation : '+cfg().conserv);
   push('Périodicité des fascicules : '+(lastRecurrenceSummary ? lastRecurrenceSummary.label : 'contrôle automatique non lancé'));
+  const documentedAbsences=(lastRecoRead&&lastRecoRead.absent)||[];
+  push('Documents explicitement absents selon le récolement (exclus des manques de livraison) : '+documentedAbsences.length);
+  documentedAbsences.forEach(a=>push('  Ligne '+a.row+' : '+[a.jour,a.mois,a.annee].filter(Boolean).join(' / ')+' — '+a.observation));
   blank();
 
   push('4. PRINCIPAUX POINTS À EXAMINER');
