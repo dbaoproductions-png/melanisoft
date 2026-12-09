@@ -136,6 +136,12 @@
     #anomalies td{overflow-wrap:anywhere}
     #anomalies .review-meta{display:block;color:var(--muted);font-size:12px;margin-top:4px}
     #anomalies .review-nature{display:block;color:var(--burgundy);font-weight:600;margin-bottom:6px}
+    #anomalies .review-section-heading>th{position:static;width:auto;padding:16px 14px;background:#64162d;color:#fff;border-top:4px solid #fff;white-space:normal;overflow-wrap:anywhere}
+    #anomalies .review-section-heading .section-count{display:block;font-size:12px;font-weight:400;margin-top:4px}
+    #anomalies .review-sample-group .review-section-heading>th{background:#eee5e9;color:#64162d;border-top:18px solid #fff;border-bottom:2px solid #bba8b0}
+    #anomalies .review-section-heading:first-child>th{border-radius:0}
+    @container (max-width:760px){#anomalies tr.review-section-heading{display:block;padding:0;border:0}#anomalies tr.review-section-heading>th{display:block;width:auto}}
+    @media print{#anomalies .review-section-heading>th{break-after:avoid}}
     #anomalies .review-comment{margin-top:8px}
     #anomalies .oll-code{margin-top:8px}
     #anomalies .repair-check{flex:0 0 auto}
@@ -306,7 +312,7 @@
 
     <section id="attention">
       <div class="section-heading"><h2>Tableau unifié de vérification</h2><button type="button" class="secondary width-toggle" id="toggleReviewWidth" aria-pressed="false">Pleine largeur</button></div>
-      <p class="small">Une seule liste pour les anomalies détectées et les fascicules de l’échantillon : même recherche, même état de contrôle humain, même sauvegarde. Un fascicule présent dans les deux n’est affiché qu’une fois et porte les deux mentions. Les réfections OLL concernent uniquement les constats automatiques.</p>
+      <p class="small">Deux parties dans un même tableau : anomalies automatiques, puis fascicules de l’échantillon. Recherche, filtres et sauvegarde restent communs. Un fascicule relevant des deux est affiché dans les anomalies avec les deux mentions, sans duplication. Les réfections OLL concernent uniquement les constats automatiques.</p>
       <div class="actions">
         <button id="regenerateSample" class="secondary" disabled>Regénérer l’échantillon</button>
         <span class="small" id="sampleSummary">Échantillon non généré.</span>
@@ -2290,7 +2296,7 @@
       if(review&&status!==review)return false;
       if(!search)return true;
       return normalizeText(Object.values(row.item).join(' ')+(row.sample?' échantillon '+(row.sample.comment||''):'' )).includes(search);
-    }).sort((a,b)=>(a.item.priorityRank??1)-(b.item.priorityRank??1));
+    }).sort((a,b)=>(a.kind==='sample'?1:0)-(b.kind==='sample'?1:0)||(a.kind==='sample'?a.item.sampleNumber-b.item.sampleNumber:(a.item.priorityRank??1)-(b.item.priorityRank??1)));
   }
   function reviewSelect(status,cls,number){
     return '<select class="'+cls+'" data-number="'+number+'" aria-label="État du contrôle humain">'+
@@ -2312,8 +2318,8 @@
       return;
     }
     $('anomalies').className='table-wrap';
-    const headers='<table class="review-table"><thead><tr><th scope="col">Identification</th><th scope="col">Document</th><th scope="col">Constat / point à vérifier</th><th scope="col">Validation</th><th scope="col">Réfection OLL</th></tr></thead><tbody>';
-    const body=rows.slice(0,5000).map(row=>{
+    const headers='<table class="review-table"><thead><tr><th scope="col">Identification</th><th scope="col">Document</th><th scope="col">Constat / point à vérifier</th><th scope="col">Validation</th><th scope="col">Réfection OLL</th></tr></thead>';
+    const renderRow=row=>{
       const item=row.item,anomaly=row.kind==='anomaly';
       const status=anomaly?(appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié'):sampleStatus(item);
       const sample=row.sample,number=item.number||'';
@@ -2345,9 +2351,15 @@
         detail+(sample?'<div class="review-meta">Tomaison échantillonnée : '+escapeHtml(sample.tomaison||'—')+'</div>':'')+'</td>'+
         '<td data-label="Validation">'+reviewSelect(status,anomaly?'review-status':'sample-review-status',anomaly?number:item.sampleNumber)+
         (sample?'<div class="review-comment">'+remark+'</div>':'')+'</td><td data-label="Réfection OLL">'+repair+'</td></tr>';
-    }).join('');
-    $('anomalies').innerHTML=headers+body+'</tbody></table>'+
-      (rows.length>5000?'<p class="small">Affichage limité à 5 000 lignes ; les exports conservent les résultats complets.</p>':'');
+    };
+    const anomalyRows=rows.filter(row=>row.kind==='anomaly'),sampleRows=rows.filter(row=>row.kind==='sample');
+    const displayedAnomalies=anomalyRows.slice(0,5000);
+    const sharedCount=displayedAnomalies.filter(row=>row.sample).length;
+    const section=(group,heading,detail,items)=>items.length?'<tbody class="review-'+group+'-group"><tr class="review-section-heading"><th scope="rowgroup" colspan="5">'+heading+'<span class="section-count">'+detail+'</span></th></tr>'+items.map(renderRow).join('')+'</tbody>':'';
+    const body=section('anomaly','01 — Anomalies automatiques',formatNumber(anomalyRows.length)+' constat(s) correspondant aux filtres'+(sharedCount?' · '+formatNumber(sharedCount)+' ligne(s) également dans l’échantillon':''),displayedAnomalies)+
+      section('sample','02 — Échantillon de contrôle manuel',formatNumber(sampleRows.length)+' fascicule(s) hors anomalies, correspondant aux filtres. Les fascicules communs figurent dans les anomalies.',sampleRows);
+    $('anomalies').innerHTML=headers+body+'</table>'+
+      (anomalyRows.length>5000?'<p class="small">Affichage des anomalies limité à 5 000 lignes ; les exports conservent les résultats complets.</p>':'');
   }
 
   function renderCandidates(){
