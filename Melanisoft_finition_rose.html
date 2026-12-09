@@ -573,7 +573,7 @@ function melCarefulNature(a){
   const msg=String(a&&a.msg||''),ref=String(a&&a.path||'');
   if(/Récolement incomplet/i.test(msg))return 'Information manquante dans le récolement';
   if(/Quantités à contextualiser\s*:/i.test(msg))
-    return 'Pages du récolement et fichiers produits : comparaison à contextualiser';
+    return 'Pages et vues à comparer';
   if(/Le fascicule ne commence pas par la vue 0001|La suite des vues n’est pas continue|Diagnostic d’exhaustivité du fascicule\s*:/i.test(msg))
     return 'Numérotation des vues à vérifier';
   if(/Date initiale non exploitable dans le récolement/i.test(msg))
@@ -601,9 +601,9 @@ function melCarefulNature(a){
   if(Number(a&&a.control)===22.5||/périodicité.*atypique|parution à confirmer/i.test(msg))
     return 'Dates de parution à vérifier';
   if(/nombre de vues atypique|valeur la plus fréquente du lot/i.test(msg)||Number(a&&a.control)===35)
-    return 'Nombre de vues atypique à vérifier';
+    return 'Nombre de vues inhabituel';
   if(/récolement initial\s*\d+\s*(?:vues?)?\s*≠/i.test(msg))
-    return 'Pages du récolement et fichiers produits : comparaison à contextualiser';
+    return 'Pages et vues à comparer';
   return anomalyBusinessLabel(a);
 }
 function melReferenceIsPlaceholder(path){
@@ -2713,8 +2713,10 @@ function anomalySentence(a){
       '. Vérifier le calendrier de publication et les numéros voisins avant de conclure à un manque : numéro double, interruption de parution ou date erronée possibles.'+
       (msg.includes(' Contexte du calendrier : ')?' '+msg.split(' Contexte du calendrier : ')[1].replace(/^/,'Contexte du calendrier : '):'');
   }
-  if(/fascicule contient\s*\d+\s*vues?.*valeur la plus fréquente/i.test(msg))
-    return msg.replace(/Vérification conseillée\.?/i,'Ce décalage statistique ne constitue pas à lui seul un défaut : vérifier le fascicule et son récolement.');
+  if(/fascicule contient\s*\d+\s*vues?.*valeur la plus fréquente/i.test(msg)){
+    const match=msg.match(/fascicule contient\s*(\d+)\s*vues?.*valeur la plus fréquente du lot est\s*(\d+)/i);
+    return match?'Ce fascicule comporte '+match[1]+' vues, contre '+match[2]+' habituellement.':msg;
+  }
   if(/DPI.*(?:absent|manquant|illisible|non détecté)/i.test(msg))
     return 'La résolution en points par pouce (DPI) n’a pas pu être lue dans les métadonnées de cette image. La conformité à la résolution attendue doit être vérifiée autrement.';
   if(/DPI\s+(\d+).*attendu\s+(\d+)/i.test(msg)){
@@ -2734,12 +2736,19 @@ function anomalySentence(a){
   if(/contraste|uniforme|plage utile/i.test(msg))return 'L’histogramme indique une plage dynamique ou un contraste insuffisant.';
   if(/taille nulle/i.test(msg))return 'Le fichier a une taille de 0 octet : il ne contient aucune donnée exploitable. Vérifier la livraison et demander le fichier attendu si nécessaire.';
   if(/très petit/i.test(msg))return 'La taille du fichier ou les dimensions de l’image sont inhabituellement faibles. Examiner le document avant de conclure à un défaut.';
+  if(/Date initiale non exploitable dans le récolement/i.test(msg)){
+    const m=msg.match(/référence prestataire indique\s*(\d{8})/i);
+    const obs=msg.match(/Observation du prestataire\s*:\s*«([^»]+)»/i);
+    return 'La date n’est pas lisible dans le récolement.'+
+      (m?' La référence du prestataire indique le '+melReadableLongDate(m[1])+'.':'')+
+      (obs?' Observation : « '+obs[1]+' ».':'');
+  }
   if(/Récolement incomplet\s*:/i.test(msg)){
     const fields=msg.replace(/^.*?Récolement incomplet\s*:\s*/i,'').replace(/\s+non renseigné\(s\).*$/i,'').trim();
     const friendly=fields.replace(/Réf\. 1er fichier numérique \(JPEG\)/g,'référence du premier JPEG')
       .replace(/Réf\. 1er fichier numérique \(TIFF\)/g,'référence du premier TIFF')
       .replace(/Répertoire/g,'répertoire du fascicule');
-    return 'Une ou plusieurs informations sont absentes du récolement : '+friendly+'. Le rapprochement avec les fichiers livrés peut être incomplet. Vérifier si cette ligne décrit réellement un fascicule et compléter les champs nécessaires.';
+    return 'Information manquante dans le récolement : '+friendly+'. Vérifier et compléter la ligne concernée.';
   }
   if(/Nom présent\s*\d+\s*fois/i.test(msg))
     return 'Un même nom de fichier apparaît plusieurs fois dans la livraison ('+((msg.match(/\d+/)||[])[0]||'?')+' occurrences). Comparer les répertoires et vérifier s’il s’agit de fichiers distincts attendus.';
@@ -3247,8 +3256,8 @@ function melConsolidatedFindingBlocks(group){
     result.push({
       category:'Information manquante dans le récolement',
       title:'Établissement de conservation non renseigné',
-      description:'La colonne « Établissement de conservation » n’est pas renseignée pour ce fascicule. Sans cette information de référence, Mélanisoft ne peut pas déterminer si le champ IPTC Source des images est conforme. Aucune erreur IPTC n’est démontrée par ce seul constat.',
-      action:'Compléter ou confirmer la valeur attendue dans le récolement, puis relancer la comparaison avec les métadonnées IPTC Source.',
+      description:'Le récolement ne précise pas l’établissement de conservation. Sans cette valeur, la comparaison avec le champ IPTC Source ne sera pas possible.',
+      action:'Vérifier l’établissement de conservation et compléter le récolement avant le contrôle IPTC.',
       lines:[...new Set(sourceItems.map(i=>String(i.line||'').trim()).filter(Boolean))],
       paths:[...new Set(sourceItems.filter(i=>/\.(?:tiff?|jpe?g)$/i.test(i.path||'')).map(i=>i.path))],
       occurrences:sourceItems.length
@@ -3267,10 +3276,10 @@ function melConsolidatedFindingBlocks(group){
     same.forEach(item=>used.add(item));
     result.push({
       category:'Date du fascicule : discordance entre les sources',
-      title:'Discordance de date entre le récolement de l’établissement et les données du prestataire',
+      title:'Deux dates différentes pour le même fascicule',
       description:'Le fascicule est daté du '+melReadableLongDate(dateCase.initial)+' dans le récolement de l’établissement, mais du '+
         melReadableLongDate(dateCase.provider)+' dans les données du prestataire.',
-      action:'Vérifier la date réelle du fascicule, puis corriger la source concernée.',
+      action:'Lire la date imprimée sur le fascicule, puis corriger la référence erronée.',
       lines:[...new Set(same.map(x=>String(x.line||'').trim()).filter(Boolean))],
       paths:[...new Set(same.map(x=>x.path).filter(x=>x&&!melReferenceIsPlaceholder(x)))],
       occurrences:same.length
@@ -3284,27 +3293,35 @@ function melConsolidatedFindingBlocks(group){
   }).filter(Boolean);
   if(counts.length&&counts.every(x=>x.initial===counts[0].initial&&x.provider===counts[0].provider)){
     counts.forEach(x=>used.add(x.item));
-    const a=counts[0],diff=Math.abs(a.initial-a.provider);
+    const a=counts[0];
     const notes=[...new Set(counts.flatMap(x=>
       [...String(x.item.msg||'').matchAll(/Observation (?:de l’établissement|du prestataire)\s*:\s*«([^»]+)»/g)]
         .map(m=>m[1].trim())).filter(Boolean))];
     const delivered=counts.map(x=>String(x.item.msg||'')
       .match(/sur disque\s*:\s*(\d+)\s*JPEG\s*et\s*(\d+)\s*TIFF/i)).find(Boolean);
     const deliveryInfo=delivered?
-      ' Fichiers effectivement recensés : '+delivered[1]+' JPEG et '+delivered[2]+' TIFF. '+
+      ' Livraison : '+delivered[1]+' JPEG et '+delivered[2]+' TIFF. '+
       ((Number(delivered[1])===a.provider&&Number(delivered[2])===a.provider)?
-        'Ces quantités concordent avec la déclaration du prestataire.' :
-        'Le nombre de fichiers livrés diffère également de la quantité déclarée : vérifier ce second écart séparément.'):'';
+        'La quantité livrée correspond à celle annoncée par le prestataire.' :
+        'La quantité livrée diffère aussi de la déclaration du prestataire.'):'';
     const noteInfo=notes.length?' Observation'+(notes.length>1?'s':'')+
-      ' du récolement : « '+notes.join(' » ; « ')+' ».':'';
+      ' : « '+notes.join(' » ; « ')+' ».':'';
+    const noteLower=notes.join(' ').toLowerCase();
+    const hypothesis=a.provider>a.initial?
+      (noteLower.includes('suite date')?
+        'La mention de suite pourrait correspondre à des vues ajoutées ou reprises.':
+        'Des vues supplémentaires (supplément, garde ou reprise) pourraient expliquer cet écart.'):
+      (noteLower.includes('feuillets en double')?
+        'Les feuillets en double signalés pourraient avoir été comptés comme pages sans produire autant de vues.':
+        'Certaines pages ont peut-être été photographiées ensemble ou écartées comme doublons.');
     result.push({
-      category:'Pages du récolement et fichiers produits : comparaison à contextualiser',
-      title:'Différence entre le nombre de pages et le nombre de fichiers produits',
-      description:'Le récolement de l’établissement indique '+a.initial+' pages, tandis que le prestataire déclare '+
-        a.provider+' fichiers produits (différence numérique : '+diff+'). Ces données ne mesurent pas nécessairement la même chose : ce constat ne prouve ni une vue manquante ni un défaut de livraison.'+
-        (melReferenceIsPlaceholder(group.path)?' Vérifier d’abord si cette ligne correspond à un fascicule ou à un total récapitulatif.':'')+
-        deliveryInfo+noteInfo,
-      action:'Vérifier sur le fascicule et dans les règles de numérisation si les pages indiquées ont produit plusieurs images, ou si des feuillets supplémentaires expliquent cette différence. Ne prescrire une réfection que si un défaut est confirmé.',
+      category:'Pages et vues à comparer',
+      title:'Nombre de pages différent du nombre de vues',
+      description:'Récolement : '+a.initial+' pages. Prestataire : '+a.provider+' fichiers produits.'+
+        deliveryInfo+noteInfo+
+        (melReferenceIsPlaceholder(group.path)?' Vérifier que la ligne correspond bien à un fascicule.':''),
+      hypothesis,
+      action:'Comparer le fascicule, la ligne du récolement et les vues livrées.',
       lines:[...new Set(counts.map(x=>String(x.item.line||'').trim()).filter(Boolean))],
       paths:[...new Set(counts.map(x=>x.item.path).filter(x=>x&&!melReferenceIsPlaceholder(x)))],
       occurrences:counts.length
@@ -3321,10 +3338,11 @@ function melConsolidatedFindingBlocks(group){
     sequenceItems.forEach(item=>used.add(item));
     result.push({
       category:'Numérotation des vues à vérifier',
-      title:'Suite de vues incohérente dans le fascicule',
-      description:facts?'Le contrôle des fichiers relève : '+facts+'.':
-        'Les images du fascicule ne commencent pas à la vue 0001 ou présentent une rupture dans la suite des numéros.',
-      action:'Vérifier les numéros des vues livrées en JPEG et TIFF et les confronter au récolement. Déterminer s’il s’agit d’une vue absente, d’un numéro décalé ou d’une vue supplémentaire.',
+      title:'Numérotation des vues à vérifier',
+      description:facts?'Numéros relevés : '+facts+'.':
+        'La première vue n’est pas numérotée 0001 ou la suite des numéros est interrompue.',
+      hypothesis:'Une vue peut manquer, ou les fichiers peuvent simplement être mal numérotés.',
+      action:'Comparer la suite des fichiers JPEG/TIFF aux pages du fascicule.',
       lines:[...new Set(sequenceItems.map(item=>String(item.line||'').trim()).filter(Boolean))],
       paths:[...new Set(sequenceItems.map(item=>item.path).filter(x=>x&&!melReferenceIsPlaceholder(x)))],
       occurrences:sequenceItems.length
@@ -3414,7 +3432,7 @@ function renderReviewTable(){
         const key=row.key,mainTitle=isSample?'5. Échantillonnage ISO et restitution':melReviewCategories(data);
         const detail=isSample
           ?sampleBox(data,key,false,false)
-          :'<div class="review-content"><strong>Détail des constats</strong>'+melReviewDetailsHtml(data)+
+          :'<div class="review-content"><strong>Constats et vérification</strong>'+melReviewDetailsHtml(data)+
             melRefectionForm(key)+
             '<textarea class="mel-review-comment" data-key="'+esc(key)+'" placeholder="Précisez votre vérification, les éléments consultés ou la justification de votre décision…">'+
             esc(MelReview.comments.get(key)||'')+'</textarea>'+
@@ -3429,8 +3447,7 @@ function renderReviewTable(){
               'Ligne '+data.line+' du récolement':data.path||'')+'</td>'+
           '<td><strong>'+esc(title)+'</strong><div class="review-mini">'+
             (isSample?'Vérifier les huit points du contrôle visuel':melConsolidatedFindingBlocks(data).length+
-              ' point'+(melConsolidatedFindingBlocks(data).length>1?'s':'')+' distinct'+
-              (melConsolidatedFindingBlocks(data).length>1?'s':'')+' à examiner')+'</div></td>'+
+              ' constat'+(melConsolidatedFindingBlocks(data).length>1?'s':'')+' à examiner')+'</div></td>'+
           '<td>'+melReviewSelect(key,melReviewStatus(key))+
           melRefectionSelect(key)+
           '<details class="review-simple-details" data-review-key="'+esc(key)+'"'+(MEL_REVIEW_EXPANDED.has(key)?' open':'')+'>'+
