@@ -374,10 +374,10 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(resultAbsence.summary.absentDeclaredCount,2);
   assert.equal(resultAbsence.summary.absentPresentCount,1);
   assert.equal(resultAbsence.summary.absentNotFoundCount,1);
-  assert.match(api.explainCoverage(resultAbsence.summary),/Toutes les 2 références livrées ont été rapprochées/);
-  assert.match(api.explainCoverage(resultAbsence.summary),/aucun fascicule livré ne reste sans correspondance/);
+  assert.match(api.explainCoverage(resultAbsence.summary),/Les 2 fascicules livrés ont tous été retrouvés dans Gallica/);
+  assert.match(api.explainCoverage(resultAbsence.summary),/reste à vérifier|restent à vérifier/);
   assert.match(api.explainUncontestedAbsences(resultAbsence.summary),/Aucune anomalie d’intégration détectée/);
-  assert.match(api.explainCoverage({...resultAbsence.summary,unmatchedReferences:1}),/1 référence\(s\) livrée\(s\)/);
+  assert.match(api.explainCoverage({...resultAbsence.summary,unmatchedReferences:1}),/Un fascicule livré reste à retrouver/);
   assert.equal(api.explainUncontestedAbsences({...resultAbsence.summary,absentNotFoundCount:0}),'');
 
   assert.equal(resultAbsence.summary.unexpectedCount,1);
