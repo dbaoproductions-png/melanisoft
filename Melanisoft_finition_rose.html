@@ -2739,9 +2739,9 @@ function anomalySentence(a){
   if(/Date initiale non exploitable dans le récolement/i.test(msg)){
     const m=msg.match(/référence prestataire indique\s*(\d{8})/i);
     const obs=msg.match(/Observation du prestataire\s*:\s*«([^»]+)»/i);
-    return 'La date n’est pas lisible dans le récolement.'+
+    return 'La date est absente ou inexploitable dans le récolement.'+
       (m?' La référence du prestataire indique le '+melReadableLongDate(m[1])+'.':'')+
-      (obs?' Observation : « '+obs[1]+' ».':'');
+      (obs?' Observation : « '+obs[1].trim()+' ».':'');
   }
   if(/Récolement incomplet\s*:/i.test(msg)){
     const fields=msg.replace(/^.*?Récolement incomplet\s*:\s*/i,'').replace(/\s+non renseigné\(s\).*$/i,'').trim();
@@ -3388,7 +3388,7 @@ function melGroupHypothesis(group,blocks){
   const notes=(group.items||[]).flatMap(a=>
     [...String(a.msg||'').matchAll(/Observation (?:de l’établissement|du prestataire)\s*:\s*«([^»]+)»/g)]
       .map(m=>m[1]));
-  const suite=notes.find(x=>/suite date/i.test(x));
+  const suite=notes.find(x=>/suite date/i.test(x))?.trim();
   if(counts&&sequence)return {
     text:'L’écart entre les pages indiquées et les vues livrées pourrait être lié à la numérotation des images : vues de suite, ajout ou reprise de vues.'+
       (suite?' La mention « '+suite+' » invite à vérifier cette piste.':''),
@@ -3440,8 +3440,6 @@ function melReviewDetailsHtml(group){
   const blocks=melConsolidatedFindingBlocks(group);
   const common=melGroupHypothesis(group,blocks);
   return '<div class="review-signals">'+
-    (common?'<div class="review-signal"><strong>Hypothèse commune à vérifier</strong>'+
-      '<p>'+esc(common.text)+'</p><p><strong>À vérifier :</strong> '+esc(common.action)+'</p></div>':'')+
     blocks.map((block,i)=>
       '<div class="review-signal">'+
       (block.title?'<strong>'+(blocks.length>1?'Constat '+(i+1)+' — ':'')+esc(block.title)+'</strong>':'')+
@@ -3452,13 +3450,15 @@ function melReviewDetailsHtml(group){
       (block.paths.length===1?'<p class="small"><strong>Référence :</strong> '+esc(block.paths[0])+'</p>':'')+
       (block.paths.length>1?'<details class="review-panel"><summary>'+block.paths.length+' références concernées</summary><div class="review-content">'+
         block.paths.map(path=>'<p class="small review-file">'+esc(path)+'</p>').join('')+'</div></details>':'')+
-      '</div>').join('')+'</div>';
+      '</div>').join('')+
+    (common?'<div class="review-signal"><strong>Hypothèse commune à vérifier</strong>'+
+      '<p>'+esc(common.text)+'</p><p><strong>À vérifier :</strong> '+esc(common.action)+'</p></div>':'')+
+    '</div>';
 }
 function melReviewDetailsPlain(group,options={}){
   const blocks=melConsolidatedFindingBlocks(group);
   const common=melGroupHypothesis(group,blocks);
-  const prefix=common?'Hypothèse commune à vérifier : '+common.text+'\nÀ vérifier : '+common.action+'\n\n':'';
-  return prefix+blocks.map((block,i)=>{
+  return blocks.map((block,i)=>{
     const images=block.paths.filter(path=>/\.(?:jpe?g|tiff?)$/i.test(path));
     return (block.title?(blocks.length>1?'Constat '+(i+1)+' — ':'')+block.title+' — ':'')+block.description+
       (!common&&block.hypothesis?'\nHypothèse : '+block.hypothesis:'')+
@@ -3468,7 +3468,7 @@ function melReviewDetailsPlain(group,options={}){
       (options.withLocations===false?'':
         (block.lines.length?'\nLigne(s) du récolement : '+block.lines.join(', '):'')+
         (block.paths.length?'\nRéférence(s) : '+block.paths.join(' ; '):''));
-  }).join('\n\n');
+  }).join('\n\n')+(common?'\n\nHypothèse commune à vérifier : '+common.text+'\nÀ vérifier : '+common.action:'');
 }
 
 function renderReviewTable(){
