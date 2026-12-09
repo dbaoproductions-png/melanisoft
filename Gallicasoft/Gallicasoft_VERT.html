@@ -142,7 +142,10 @@
     #anomalies .review-meta{display:block;color:var(--muted);font-size:12px;margin-top:4px}
     #anomalies tr.review-document-start>td{border-top:2px solid #aa8795}
     #anomalies tr.review-document-member>td:first-child{border-left:3px solid #c7b1ba}
-    #anomalies .review-document-count{display:block;margin-top:7px;color:var(--burgundy);font-size:12px;font-weight:600}
+    #anomalies .review-document-count{display:block;margin-top:7px;color:var(--burgundy);font-size:12px;font-weight:600;border:1px solid #ddcdd3;border-radius:4px;padding:7px 8px;background:#fcf9fa}
+    #anomalies .review-diagnostic-alert{display:block;margin-top:6px;color:#865018;font-size:12px;line-height:1.4;text-decoration:underline;text-underline-offset:2px}
+    #anomalies .review-diagnostic-alert:first-child{margin-top:0}
+    #anomalies tr.diagnostic-row{scroll-margin-top:70px}
     #anomalies tr.diagnostic-row>td{background:#f8f3f5;border-top:2px solid #aa8795;border-bottom:1px solid #ddcdd3;padding:14px 18px}
     .diagnostic-heading{color:var(--burgundy);font-weight:700;margin-bottom:6px}
     .diagnostic-content p{margin:5px 0}
@@ -2478,7 +2481,7 @@
     }
     $('anomalies').className='table-wrap';
     const headers='<table class="review-table"><thead><tr><th scope="col">Identification</th><th scope="col">Document</th><th scope="col">Constat / point à vérifier</th><th scope="col">Validation</th><th scope="col">Réfection OLL</th></tr></thead>';
-    const renderRow=row=>{
+    const renderRow=(row,diagnosticGroup=null)=>{
       const item=row.item,anomaly=row.kind==='anomaly';
       const status=anomaly?(appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié'):sampleStatus(item);
       const sample=row.sample,number=item.number||'';
@@ -2511,7 +2514,10 @@
       const reference=escapeHtml(anomaly?(item.providerRef||(item.documents?.length>1?'':item.id)||''):(item.id||''));
       const grouped=anomaly&&row.documentGroupSize>1;
       const groupClass=grouped?(row.documentGroupIndex===0?' class="review-document-start"':' class="review-document-member"'):'';
-      const groupLabel=grouped&&row.documentGroupIndex===0?'<span class="review-document-count">'+row.documentGroupSize+' constats liés au(x) même(s) document(s)</span>':'';
+      const groupStart=grouped&&row.documentGroupIndex===0;
+      const groupText=groupStart?row.documentGroupSize+' constats liés': '';
+      const alertText=diagnosticGroup?'<a class="review-diagnostic-alert" href="#diagnostic-'+escapeHtml(diagnosticGroup.id)+'" aria-label="Voir l’hypothèse commune du dossier '+escapeHtml(diagnosticGroup.id)+'"><span aria-hidden="true">⚠ </span>Hypothèse à vérifier ci-dessous</a>':'';
+      const groupLabel=groupText||alertText?'<div class="review-document-count">'+groupText+alertText+'</div>':'';
       return '<tr'+groupClass+'><td data-label="Identification"><strong>'+identification+'</strong><div class="review-meta">'+source+'</div>'+groupLabel+'</td>'+
         '<td data-label="Document"><strong>'+escapeHtml(item.title)+'</strong><span class="review-meta">'+escapeHtml(item.cote)+'</span>'+
         '<span class="review-meta">'+date+' · Pages : '+pages+'</span>'+
@@ -2526,14 +2532,24 @@
     const displayedAnomalies=anomalyRows.slice(0,5000);
     const sharedCount=displayedAnomalies.filter(row=>row.sample).length;
     const diagnostics=new Map((appState.result.verificationGroups||[]).filter(g=>g.diagnostic).map(g=>[g.id,g]));
-    const shownDiagnostics=new Set();
-    const renderWithDiagnostic=row=>{
-      const group=row.kind==='anomaly'?diagnostics.get(row.item.verificationGroup):null;
-      if(!group||shownDiagnostics.has(group.id))return renderRow(row);
-      shownDiagnostics.add(group.id);
-      return '<tr class="diagnostic-row"><td colspan="5"><div class="review-meta">Dossier '+escapeHtml(group.id)+' · '+group.anomalies.length+' constats liés (dossier complet)</div>'+diagnosticHtml(group.diagnostic)+verificationDocumentLinks({documents:group.documents||[]})+'</td></tr>'+renderRow(row);
+    const section=(group,heading,detail,items)=>{
+      if(!items.length)return '';
+      const positions=new Map();
+      items.forEach((row,index)=>{
+        const dossier=row.kind==='anomaly'?diagnostics.get(row.item.verificationGroup):null;
+        if(!dossier)return;
+        if(!positions.has(dossier.id))positions.set(dossier.id,{first:index,last:index,count:1});
+        else{const p=positions.get(dossier.id);p.last=index;p.count++;}
+      });
+      const body=items.map((row,index)=>{
+        const dossier=row.kind==='anomaly'?diagnostics.get(row.item.verificationGroup):null;
+        const pos=dossier?positions.get(dossier.id):null;
+        const line=renderRow(row,pos&&pos.first===index?dossier:null);
+        if(!pos||pos.last!==index)return line;
+        return line+'<tr class="diagnostic-row" id="diagnostic-'+escapeHtml(dossier.id)+'"><td colspan="5"><div class="review-meta">Dossier '+escapeHtml(dossier.id)+' · '+dossier.anomalies.length+' constats liés'+(pos.count<dossier.anomalies.length?' ('+pos.count+' affichés ; hypothèse fondée sur le dossier complet)':'')+'</div>'+diagnosticHtml(dossier.diagnostic)+verificationDocumentLinks({documents:dossier.documents||[]})+'</td></tr>';
+      }).join('');
+      return '<tbody class="review-'+group+'-group"><tr class="review-section-heading"><th scope="rowgroup" colspan="5">'+heading+'<span class="section-count">'+detail+'</span></th></tr>'+body+'</tbody>';
     };
-    const section=(group,heading,detail,items)=>items.length?'<tbody class="review-'+group+'-group"><tr class="review-section-heading"><th scope="rowgroup" colspan="5">'+heading+'<span class="section-count">'+detail+'</span></th></tr>'+items.map(renderWithDiagnostic).join('')+'</tbody>':'';
     const body=section('anomaly','01 — Anomalies automatiques',formatNumber(anomalyRows.length)+' constat(s) correspondant aux filtres'+(sharedCount?' · '+formatNumber(sharedCount)+' ligne(s) également dans l’échantillon':''),displayedAnomalies)+
       section('sample','02 — Échantillon de contrôle manuel',formatNumber(sampleRows.length)+' fascicule(s) hors anomalies, correspondant aux filtres. Les fascicules communs figurent dans les anomalies.',sampleRows);
     $('anomalies').innerHTML=headers+body+'</table>'+
