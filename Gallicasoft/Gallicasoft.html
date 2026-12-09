@@ -68,6 +68,11 @@
     .field{margin-top:13px}
     .status-line{min-height:38px;margin-top:10px;padding:10px 12px;background:#ffffff;border:1px solid var(--line);border-radius:4px;color:var(--muted);font-size:13px}
     .status-line.ok{color:var(--ok);background:#fff;border-left:3px solid var(--ok)}
+    .source-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0 8px;color:var(--burgundy)}
+    .source-preview span{display:block;color:var(--muted);font-size:12px}
+    .source-preview strong{display:block;font-size:23px;line-height:1.3}
+    .source-preview-note{font-size:12px;line-height:1.5;color:var(--muted)}
+    .source-preview-warning{color:var(--warn)}
     .status-line.error{color:var(--error);background:#fff;border-left:3px solid var(--error)}
     .options{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
     .check{display:flex;gap:8px;align-items:center;font-weight:400}
@@ -135,6 +140,10 @@
     #anomalies th:nth-child(5){width:17%}
     #anomalies td{overflow-wrap:anywhere}
     #anomalies .review-meta{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+    #anomalies tr.review-document-start>td{border-top:2px solid #aa8795}
+    #anomalies tr.review-document-member>td:first-child{border-left:3px solid #c7b1ba}
+    #anomalies .review-document-count{display:block;margin-top:7px;color:var(--burgundy);font-size:12px;font-weight:600}
+    @container (max-width:760px){#anomalies tr.review-document-start{border-top:2px solid #aa8795}#anomalies tr.review-document-member{border-left:3px solid #c7b1ba}#anomalies tr.review-document-start>td{border-top:0}}
     #anomalies .review-nature{display:block;color:var(--burgundy);font-weight:600;margin-bottom:6px}
     #anomalies .review-section-heading>th{position:static;width:auto;padding:16px 14px;background:#64162d;color:#fff;border-top:4px solid #fff;white-space:normal;overflow-wrap:anywhere}
     #anomalies .review-section-heading .section-count{display:block;font-size:12px;font-weight:400;margin-top:4px}
@@ -312,7 +321,7 @@
 
     <section id="attention">
       <div class="section-heading"><h2>Tableau unifié de vérification</h2><button type="button" class="secondary width-toggle" id="toggleReviewWidth" aria-pressed="false">Pleine largeur</button></div>
-      <p class="small">Deux parties dans un même tableau : anomalies automatiques, puis fascicules de l’échantillon. Recherche, filtres et sauvegarde restent communs. Un fascicule relevant des deux est affiché dans les anomalies avec les deux mentions, sans duplication. Les réfections OLL concernent uniquement les constats automatiques.</p>
+      <p class="small">Deux parties dans un même tableau : anomalies automatiques regroupées par document, puis fascicules de l’échantillon. Les constats liés restent sur des lignes distinctes, avec une validation et une réfection indépendantes. Recherche, filtres et sauvegarde restent communs. Un fascicule relevant des deux est affiché dans les anomalies avec les deux mentions, sans duplication. Les réfections OLL concernent uniquement les constats automatiques.</p>
       <div class="actions">
         <button id="regenerateSample" class="secondary" disabled>Regénérer l’échantillon</button>
         <span class="small" id="sampleSummary">Échantillon non généré.</span>
@@ -2129,9 +2138,35 @@
   }
   function populateSheetSelect(kind,workbook){
     const select=$(kind+'Sheet');
-    select.innerHTML=workbook.sheets.map((sheet,index)=>`<option value="${index}">${escapeHtml(sheet.name)} — ${sheet.rows.length} ligne(s)</option>`).join('');
+    select.innerHTML=workbook.sheets.map((sheet,index)=>`<option value="${index}">${escapeHtml(sheet.name)}</option>`).join('');
     select.value=String(detectSheetIndex(workbook,kind==='gallica'?'gallica':'reco'));
     select.disabled=false;
+  }
+  function sourcePreview(kind,sheet,admissionsOnly=true){
+    const reco=kind==='reco';
+    const parsed=reco?parseRecoSheet(sheet):parseGallicaSheet(sheet,admissionsOnly);
+    const field=reco?'pages':'validPages';
+    const undatedAbsences=reco?(parsed.diagnostics.ignoredRows||[]).filter(r=>r.reason==='Absence déclarée sans date exploitable').length:0;
+    return {count:parsed.entries.length,pages:sumNumbers(parsed.entries,field),
+      unknownPages:parsed.entries.filter(e=>!Number.isFinite(e[field])).length,
+      zeroPages:parsed.entries.filter(e=>e[field]===0).length,
+      absentCount:reco?(parsed.absentEntries||[]).length+undatedAbsences:0,undatedAbsences,
+      excluded:parsed.excluded||0};
+  }
+  function refreshSourcePreview(kind){
+    const workbook=appState[kind+'Workbook'],sheet=selectedSheet(kind);
+    if(!workbook||!sheet)return;
+    const status=$(kind+'Status'),reco=kind==='reco';
+    try{
+      const p=sourcePreview(kind,sheet,$('admissionsOnly').checked);
+      const note=reco?p.absentCount+' déclaration(s) d’absence'+(p.undatedAbsences?' · '+p.undatedAbsences+' date(s) à préciser':'')+'.':
+        ($('admissionsOnly').checked?'Périmètre : admission partielle. '+p.excluded+' ligne(s) exclue(s).':'Périmètre : toutes les décisions.');
+      status.className='status-line ok';
+      status.innerHTML='<div class="source-preview-note">'+escapeHtml(sheet.name)+' · '+workbook.sheets.length+' feuille(s) détectée(s)</div>'+
+        '<div class="source-preview"><div><span>'+(reco?'Références reconnues':'Documents Gallica')+'</span><strong>'+formatNumber(p.count)+'</strong></div><div><span>'+(reco?'Pages produites renseignées':'Pages valides renseignées')+'</span><strong>'+formatNumber(p.pages)+'</strong></div></div>'+
+        '<div class="source-preview-note">'+escapeHtml(note)+'</div>'+
+        (p.unknownPages||p.zeroPages?'<div class="source-preview-note source-preview-warning">'+p.unknownPages+' pagination(s) inconnue(s) · '+p.zeroPages+' pagination(s) nulle(s). Totaux sur les valeurs renseignées.</div>':'');
+    }catch(error){status.className='status-line error';status.textContent='Feuille « '+sheet.name+' » : '+String(error.message||error);}
   }
   async function loadSource(kind,file){
     const status=$(kind+'Status');
@@ -2142,8 +2177,7 @@
       const workbook=await readWorkbookFile(file);
       appState[kind+'Workbook']=workbook;
       populateSheetSelect(kind,workbook);
-      status.className='status-line ok';
-      status.textContent=`${file.name} : ${workbook.sheets.length} feuille(s) détectée(s). Vérifiez la feuille proposée.`;
+      refreshSourcePreview(kind);
       setProgress(100,'Fichier chargé.');
       hideProgress();
     }catch(error){
@@ -2304,10 +2338,40 @@
     }
     return rows;
   }
+  // Groupement d'affichage : identité documentaire, jamais la seule date.
+  function reviewDocumentKeys(item){
+    const cote=normalizeCote(item.cote)||normalizeText(item.title)||'inconnu';
+    const keys=[];
+    const add=(id,url,line)=>{
+      if(id)keys.push(cote+'|id|'+String(id).trim());
+      if(url)keys.push(cote+'|url|'+String(url).trim().replace(/^http:/i,'https:'));
+      if(line)keys.push(cote+'|gallicaLine|'+line);
+    };
+    add(item.id,item.url,item.stateLine);
+    for(const doc of item.documents||[])add(doc.id,doc.url,doc.line);
+    if(item.providerRef)keys.push(cote+'|recoRef|'+item.providerRef);
+    if(item.recoLine)keys.push(cote+'|recoLine|'+item.recoLine);
+    return [...new Set(keys)];
+  }
+  function groupReviewRows(rows){
+    const anomalies=rows.filter(r=>r.kind==='anomaly'),samples=rows.filter(r=>r.kind==='sample');
+    const parent=anomalies.map((_,i)=>i),byKey=new Map();
+    const root=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
+    for(let i=0;i<anomalies.length;i++)for(const key of reviewDocumentKeys(anomalies[i].item)){
+      if(byKey.has(key))parent[root(i)]=root(byKey.get(key));else byKey.set(key,i);
+    }
+    const groups=[...groupBy(anomalies.map((row,i)=>({row,group:root(i)})),x=>x.group).values()].map(g=>g.map(x=>x.row));
+    const priority=row=>row.item.priorityRank??1;
+    const compare=(a,b)=>priority(a)-priority(b)||(a.item.number||0)-(b.item.number||0);
+    groups.forEach(g=>g.sort(compare));
+    groups.sort((a,b)=>compare(a[0],b[0]));
+    return groups.flatMap(group=>group.map((row,i)=>({...row,documentGroupSize:group.length,documentGroupIndex:i})))
+      .concat(samples.sort((a,b)=>a.item.sampleNumber-b.item.sampleNumber));
+  }
   function filteredReviewRows(){
     const nature=$('anomalyFilter').value,review=$('reviewFilter').value;
     const origin=$('rowOriginFilter').value,search=normalizeText($('anomalySearch').value);
-    return unifiedReviewRows(appState.result,appState.manualSample).filter(row=>{
+    return groupReviewRows(unifiedReviewRows(appState.result,appState.manualSample).filter(row=>{
       if(origin==='anomaly'&&row.kind!=='anomaly')return false;
       if(origin==='sample'&&!row.sample)return false;
       if(nature&&(row.kind!=='anomaly'||row.item.nature!==nature))return false;
@@ -2316,7 +2380,7 @@
       if(review&&status!==review)return false;
       if(!search)return true;
       return normalizeText(Object.values(row.item).join(' ')+(row.sample?' échantillon '+(row.sample.comment||''):'' )).includes(search);
-    }).sort((a,b)=>(a.kind==='sample'?1:0)-(b.kind==='sample'?1:0)||(a.kind==='sample'?a.item.sampleNumber-b.item.sampleNumber:(a.item.priorityRank??1)-(b.item.priorityRank??1)));
+    }));
   }
   function reviewSelect(status,cls,number){
     return '<select class="'+cls+'" data-number="'+number+'" aria-label="État du contrôle humain">'+
@@ -2368,7 +2432,10 @@
       const date=escapeHtml(formatDateKey(anomaly?(item.dateExpected||item.dateGallica):item.dateKey));
       const pages=anomaly?escapeHtml(item.pagesExpected)+' / '+escapeHtml(item.pagesGallica):escapeHtml(item.validPages??'—');
       const reference=escapeHtml(anomaly?(item.providerRef||(item.documents?.length>1?'':item.id)||''):(item.id||''));
-      return '<tr><td data-label="Identification"><strong>'+identification+'</strong><div class="review-meta">'+source+'</div></td>'+
+      const grouped=anomaly&&row.documentGroupSize>1;
+      const groupClass=grouped?(row.documentGroupIndex===0?' class="review-document-start"':' class="review-document-member"'):'';
+      const groupLabel=grouped&&row.documentGroupIndex===0?'<span class="review-document-count">'+row.documentGroupSize+' constats liés au(x) même(s) document(s)</span>':'';
+      return '<tr'+groupClass+'><td data-label="Identification"><strong>'+identification+'</strong><div class="review-meta">'+source+'</div>'+groupLabel+'</td>'+
         '<td data-label="Document"><strong>'+escapeHtml(item.title)+'</strong><span class="review-meta">'+escapeHtml(item.cote)+'</span>'+
         '<span class="review-meta">'+date+' · Pages : '+pages+'</span>'+
         (reference?'<span class="review-meta">Réf. / ID : '+reference+'</span>':'')+
@@ -2839,7 +2906,7 @@
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,simpleRecoIssue,simpleGallicaIssue,uniqueStartPairs,
     explainCoverage,explainUncontestedAbsences,dateRangeProblem,
     verifyComparableCollections,
-    REVIEW_STATES,anomalyIdentity,sampleIdentity,unifiedReviewRows,verificationDocumentLinks,followupScope,makeFollowupData,restoreFollowup,groupAutomaticControls,
+    REVIEW_STATES,anomalyIdentity,sampleIdentity,unifiedReviewRows,verificationDocumentLinks,groupReviewRows,sourcePreview,followupScope,makeFollowupData,restoreFollowup,groupAutomaticControls,
      suggestOLLCode,buildOLLRepairRows,OLL_HEADERS,OLL_CODES
   };
 
@@ -2860,8 +2927,9 @@
   }
   $('toggleWideView').addEventListener('click',toggleWideView);
   $('toggleReviewWidth').addEventListener('click',toggleWideView);
-  $('gallicaSheet').addEventListener('change',refreshIsoSampleParameter);
-  $('admissionsOnly').addEventListener('change',refreshIsoSampleParameter);
+  $('recoSheet').addEventListener('change',()=>refreshSourcePreview('reco'));
+  $('gallicaSheet').addEventListener('change',()=>{refreshSourcePreview('gallica');refreshIsoSampleParameter();});
+  $('admissionsOnly').addEventListener('change',()=>{refreshSourcePreview('gallica');refreshIsoSampleParameter();});
   $('analyze').addEventListener('click',analyze);
   $('reset').addEventListener('click',resetApplication);
   $('anomalyFilter').addEventListener('change',renderAnomalies);
