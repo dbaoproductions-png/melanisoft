@@ -1396,6 +1396,7 @@
       url:data.state?.url||'',
       recoLine:data.expected?.line||'',
       stateLine:data.state?.line||'',
+      documents:(data.documents||[]).map(doc=>({id:doc.id||'',url:doc.url||'',dateKey:doc.dateKey||'',pages:doc.validPages??'',tomaison:doc.tomaison||'',line:doc.line||''})),
       finding:data.finding||''
     };
   }
@@ -1587,8 +1588,8 @@
         if(left.length>1||right.length>1){
           duplicateDates++;
           anomalies.push(makeAnomaly('DATE_MULTIPLE','Plusieurs fascicules associés à la même date','ALERTE',{
-            expected:left[0],state:right[0],title,cote,dateKey,
-            finding:left.length+' référence(s) au récolement et '+right.length+' ligne(s) Gallica à cette date : à confirmer visuellement.'
+            expected:left[0],state:right[0],title,cote,dateKey,documents:right,
+            finding:left.length+' référence(s) au récolement avec exactement cette date/plage et '+right.length+' ligne(s) Gallica. '+(left.length===0?'Des références à date simple ou plage différente peuvent néanmoins couvrir cette période. ':'')+'Examiner tous les documents concernés avant de conclure à un doublon.'
           }));
         }
       }
@@ -1937,6 +1938,25 @@
       series.push(item);
     }
     saveSeries();
+    // Un constat de date multiple peut concerner plusieurs documents, mais
+    // les constats et les décisions de réfection individuels restent distincts.
+    for(const anomaly of anomalies.filter(a=>a.type==='DATE_MULTIPLE'&&a.documents?.length>1)){
+      if(groupedAnomalies.has(anomaly))continue;
+      const lines=new Set(anomaly.documents.map(d=>d.line).filter(Boolean));
+      const ids=new Set(anomaly.documents.map(d=>d.id).filter(Boolean));
+      const related=anomalies.filter(a=>a!==anomaly&&!groupedAnomalies.has(a)&&
+        normalizeCote(a.cote)===normalizeCote(anomaly.cote)&&a.dateGallica===anomaly.dateGallica&&
+        ['ECART_PAGES','INTEGRE_NON_ATTENDU','DECLARE_ABSENT_PRESENT'].includes(a.type)&&
+        (lines.has(a.stateLine)||ids.has(a.id)));
+      const members=[anomaly,...related];
+      members.forEach(a=>groupedAnomalies.add(a));
+      const pageCount=anomaly.documents.every(d=>Number.isFinite(d.pages))?sumNumbers(anomaly.documents,'pages'):null;
+      const deficits=related.filter(a=>a.type==='ECART_PAGES'&&Number.isFinite(a.pagesExpected)&&a.pagesExpected>a.pagesGallica);
+      const hypothesis=deficits.length===1&&related.some(a=>a.type==='INTEGRE_NON_ATTENDU')&&pageCount===deficits[0].pagesExpected
+        ?' Le total des '+pageCount+' pages Gallica correspond aux '+deficits[0].pagesExpected+' pages de la référence du récolement : fractionnement ou datation à vérifier, sans rapprochement supplémentaire automatique.':'';
+      verificationGroups.push({kind:'Documents associés à une même date',title:anomaly.title,cote:anomaly.cote,
+        description:anomaly.finding+hypothesis,anomalies:members,documents:anomaly.documents});
+    }
     for(const anomaly of anomalies){
       if(!groupedAnomalies.has(anomaly))verificationGroups.push({
         kind:'Constat individuel',title:anomaly.title,cote:anomaly.cote,
@@ -2303,6 +2323,12 @@
       REVIEW_STATES.map(option=>'<option value="'+escapeHtml(option)+'"'+
         (status===option?' selected':'')+'>'+escapeHtml(option)+'</option>').join('')+'</select>';
   }
+  function verificationDocumentLinks(item){
+    const docs=item.documents||[];
+    return docs.length>1?docs.map((d,i)=>'<div class="review-meta"><strong>D'+(i+1)+'</strong> · '+escapeHtml(d.tomaison||'Tomaison non renseignée')+' · '+escapeHtml(d.pages??'—')+' page(s) · ID '+escapeHtml(d.id||'—')+
+      (d.url?'<br><a class="url" href="'+escapeHtml(d.url)+'" target="_blank" rel="noopener">Gallica — D'+(i+1)+'</a>':'<br>Lien non renseigné')+'</div>').join(''):
+      (item.url?'<div><a class="url" href="'+escapeHtml(item.url)+'" target="_blank" rel="noopener">Gallica</a></div>':'');
+  }
   function renderAnomalies(){
     if(!appState.result)return;
     const rows=filteredReviewRows();
@@ -2332,7 +2358,7 @@
         escapeHtml(appState.sampleComments.get(sampleIdentity(sample))||'')+'</textarea>':
         '<span class="small">—</span>';
       const repair=anomaly?'<label class="check"><input class="repair-check" type="checkbox" data-number="'+number+'"'+
-        (appState.repairSelections.has(number)?' checked':'')+'> Réfection</label>'+
+        (appState.repairSelections.has(number)?' checked':'')+'> Réfection'+(item.documents?.length>1?' D1 uniquement':'')+'</label>'+
         '<select class="oll-code" data-number="'+number+'" aria-label="Code erreur OLL">'+
         '<option value="">Code à déterminer</option>'+
         OLL_CODES.map(([code,label])=>'<option value="'+code+'"'+
@@ -2341,14 +2367,14 @@
       const identification=(anomaly?number+' / '+escapeHtml(item.verificationGroup||'—'):'Éch. '+item.sampleNumber);
       const date=escapeHtml(formatDateKey(anomaly?(item.dateExpected||item.dateGallica):item.dateKey));
       const pages=anomaly?escapeHtml(item.pagesExpected)+' / '+escapeHtml(item.pagesGallica):escapeHtml(item.validPages??'—');
-      const reference=escapeHtml(anomaly?(item.providerRef||item.id||''):(item.id||''));
+      const reference=escapeHtml(anomaly?(item.providerRef||(item.documents?.length>1?'':item.id)||''):(item.id||''));
       return '<tr><td data-label="Identification"><strong>'+identification+'</strong><div class="review-meta">'+source+'</div></td>'+
         '<td data-label="Document"><strong>'+escapeHtml(item.title)+'</strong><span class="review-meta">'+escapeHtml(item.cote)+'</span>'+
         '<span class="review-meta">'+date+' · Pages : '+pages+'</span>'+
         (reference?'<span class="review-meta">Réf. / ID : '+reference+'</span>':'')+
-        (item.url?'<div><a class="url" href="'+escapeHtml(item.url)+'" target="_blank" rel="noopener">Gallica</a></div>':'')+'</td>'+
+        verificationDocumentLinks(item)+'</td>'+
         '<td data-label="Constat / point à vérifier"><span class="review-nature">'+escapeHtml(anomaly?item.nature:'Contrôle visuel aléatoire')+'</span>'+
-        detail+(sample?'<div class="review-meta">Tomaison échantillonnée : '+escapeHtml(sample.tomaison||'—')+'</div>':'')+'</td>'+
+        detail+(item.documents?.length>1?'<div class="review-meta">Comparer les '+item.documents.length+' documents. Une réfection concerne uniquement le document identifié sur la ligne (D1 pour ce constat).</div>':'')+(sample?'<div class="review-meta">Tomaison échantillonnée : '+escapeHtml(sample.tomaison||'—')+'</div>':'')+'</td>'+
         '<td data-label="Validation">'+reviewSelect(status,anomaly?'review-status':'sample-review-status',anomaly?number:item.sampleNumber)+
         (sample?'<div class="review-comment">'+remark+'</div>':'')+'</td><td data-label="Réfection OLL">'+repair+'</td></tr>';
     };
@@ -2398,7 +2424,7 @@
   }
   function reportHtml(result,sample){
     const generated=new Date().toLocaleString('fr-FR');
-    const rows=result.anomalies.map(item=>`<tr><td>${item.number}</td><td>${escapeHtml(item.level)}</td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${escapeHtml(item.pagesExpected)} / ${escapeHtml(item.pagesGallica)}</td><td>${escapeHtml(item.providerRef||item.id)}</td><td>${escapeHtml(item.finding)}</td><td>${escapeHtml(appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié')}</td></tr>`).join('');
+    const rows=result.anomalies.map(item=>`<tr><td>${item.number}</td><td>${escapeHtml(item.level)}</td><td>${escapeHtml(item.nature)}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateExpected||item.dateGallica))}</td><td>${escapeHtml(item.pagesExpected)} / ${escapeHtml(item.pagesGallica)}</td><td>${escapeHtml(item.providerRef||item.id)}${verificationDocumentLinks(item)}</td><td>${escapeHtml(item.finding)}</td><td>${escapeHtml(appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié')}</td></tr>`).join('');
     const regularityRows=result.titleSummaries.map(item=>`<tr><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(item.periodicity)}</td><td>${item.typicalDays??'—'}</td><td>${escapeHtml(item.periodicityConfidence)}</td><td>${item.regularityMissingIssues}</td><td>${item.regularityBreaks}</td><td>${escapeHtml(item.regularityDetails.join(' ; '))}</td></tr>`).join('');
     const sortedTomaisonChecks=sortTomaisonChecks(result.tomaisonChecks);
     const tomaisonRows=sortedTomaisonChecks.map(check=>`<tr><td>${escapeHtml(check.item.title)}</td><td>${escapeHtml(check.item.cote)}</td><td>${escapeHtml(formatDateKey(check.item.dateKey))}</td><td>${escapeHtml(check.raw)}</td><td>${escapeHtml(check.year)}</td><td>${escapeHtml(check.edition||'—')}</td><td>${escapeHtml(check.number)}</td><td>${check.issues.length?'À vérifier':check.information.length?'Information partielle':'Conforme'}</td><td>${escapeHtml([...check.issues,...check.information,'Récolement : '+(check.recoIssue||'—')+' ; croisement : '+(check.crossStatus||'Non comparable')].join(' '))}</td></tr>`).join('');
@@ -2409,7 +2435,7 @@
     const compensationRows=(result.compensationCases||[]).map(pair=>
       `<tr><td>${escapeHtml(formatDateKey(pair.expected.dateKey))}</td><td>${pair.expected.pages} / ${pair.state.validPages}</td><td>${escapeHtml(formatDateKey(pair.absent.dateKey))}</td><td>${escapeHtml(pair.absentState.id)}</td><td>${pair.absentState.validPages}</td><td>${pair.gap}</td></tr>`).join('');
     const dossierRows=(result.verificationGroups||[]).map(group=>
-      `<tr><td>${escapeHtml(group.id)}</td><td>${escapeHtml(group.kind)}</td><td>${escapeHtml(group.numbers.join(', '))}</td><td>${escapeHtml(group.description)}</td></tr>`).join('');
+      `<tr><td>${escapeHtml(group.id)}</td><td>${escapeHtml(group.kind)}</td><td>${escapeHtml(group.numbers.join(', '))}</td><td>${escapeHtml(group.description)}${verificationDocumentLinks({documents:group.documents||[]})}</td></tr>`).join('');
     const symmetricReportRows=(result.symmetricPageCases||[]).map(pair=>
       '<tr><td>'+escapeHtml(formatDateKey(pair.left.expected.dateKey))+'</td><td>'+
       pair.left.expected.pages+' / '+pair.left.state.validPages+'</td><td>'+
@@ -2584,6 +2610,7 @@
     const dossierRows=[dossierHeaders,...(result.verificationGroups||[]).map(group=>[
       group.id,group.kind,group.title,group.cote,group.numbers.join(', '),group.numbers.length,group.description
     ])];
+    const multiDocRows=[['Dossier','Constat','Document','Titre','Cote','Date Gallica','Tomaison','Pages','ID DOC NUM','URL Gallica'],...result.anomalies.flatMap(a=>(a.documents?.length>1?a.documents:[]).map((d,i)=>[a.verificationGroup,a.number,'D'+(i+1),a.title,a.cote,formatDateKey(d.dateKey),d.tomaison,d.pages,d.id,d.url]))];
     const candidateHeaders=['N° proposition','Titre / cote','Référence prestataire','Date récolement','ID DOC NUM','Date Gallica','Décalage (jours)','Pages récolement','Pages Gallica','URL Gallica','Qualification humaine','Série répétée'];
     const candidateRows=[candidateHeaders,...result.candidates.map(p=>[
       p.id,(p.expected.title||p.state.title||'')+' / '+(p.expected.cote||p.state.cote||''),
@@ -2651,6 +2678,7 @@
        {name:'Regularite',xml:worksheetXml(regularityRows,[32,18,30,20,14,18,20,22,20,75],{headerRows:[1],filterRef:`A1:J${regularityRows.length}`,freezeRows:1})},
       ...(summary.checkTomaison?[{name:'Tomaisons',xml:worksheetXml(tomaisonRows,[30,16,16,34,16,18,16,16,75,16,42,12],{headerRows:[1],filterRef:`A1:L${tomaisonRows.length}`,freezeRows:1})}]:[]),
       {name:'Anomalies',xml:worksheetXml(anomalyRows,[8,12,34,28,16,16,16,15,18,42,16,42,14,12,70,27,42],{headerRows:[1],filterRef:`A1:Q${anomalyRows.length}`,freezeRows:1,validation:{range:`P2:P${Math.max(2,anomalyRows.length)}`,formula:"'Listes'!$B$1:$B$5"}})},
+      {name:'Documents_a_verifier',xml:worksheetXml(multiDocRows,[15,12,12,38,16,30,30,12,20,60],{headerRows:[1],filterRef:'A1:J'+multiDocRows.length,freezeRows:1})},
       {name:'Dossiers_verification',xml:worksheetXml(dossierRows,[15,27,38,16,25,22,100],{headerRows:[1],filterRef:'A1:G'+Math.max(1,dossierRows.length),freezeRows:1})},
       {name:'Correspondances_probables',xml:worksheetXml(candidateRows,[16,38,38,18,19,18,17,17,17,43,29,18],{headerRows:[1],filterRef:'A1:L'+Math.max(1,candidateRows.length),freezeRows:1})},
       {name:'Absences_declarees',xml:worksheetXml(absenceRows,[36,16,19,22,33,23,22,20,45,95,34],{headerRows:[1],filterRef:'A1:K'+Math.max(1,absenceRows.length),freezeRows:1})},
@@ -2811,7 +2839,7 @@
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,simpleRecoIssue,simpleGallicaIssue,uniqueStartPairs,
     explainCoverage,explainUncontestedAbsences,dateRangeProblem,
     verifyComparableCollections,
-    REVIEW_STATES,anomalyIdentity,sampleIdentity,unifiedReviewRows,followupScope,makeFollowupData,restoreFollowup,groupAutomaticControls,
+    REVIEW_STATES,anomalyIdentity,sampleIdentity,unifiedReviewRows,verificationDocumentLinks,followupScope,makeFollowupData,restoreFollowup,groupAutomaticControls,
      suggestOLLCode,buildOLLRepairRows,OLL_HEADERS,OLL_CODES
   };
 
