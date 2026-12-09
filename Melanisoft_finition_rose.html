@@ -1642,7 +1642,7 @@ function inferRecurrenceMode(items){
 function recurrenceIssue(mode, prev, cur){
   const d=daysBetween(prev.dt,cur.dt);
   if(mode==='daily'){
-    return (d<1 || d>2) ? `Périodicité quotidienne atypique : ${d} jours entre ${prev.date} et ${cur.date}. Vérifier un éventuel fascicule manquant ou une date erronée.` : '';
+    return (d!==1) ? `Périodicité quotidienne atypique : ${d} jours entre ${prev.date} et ${cur.date}. Vérifier un éventuel fascicule manquant ou une date erronée.` : '';
   }
   if(mode==='weekly'){
     return (d<6 || d>8) ? `Périodicité hebdomadaire atypique : ${d} jours entre ${prev.date} et ${cur.date}. Vérifier un éventuel fascicule manquant ou une date erronée.` : '';
@@ -1709,6 +1709,65 @@ function gapFullyExplainedByNonPublicationDays(prev,cur,nonPublicationDays){
   }
   return true;
 }
+
+/* Publication-calendar context is indicative, not a proof of non-publication.
+   These named calendar landmarks must NEVER cancel an anomaly on their own. */
+function melEasterSundayUtc(year){
+  if(year<1583)return null;
+  const a=year%19,b=Math.floor(year/100),c=year%100;
+  const d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25);
+  const g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30;
+  const i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k+700)%7;
+  const m=Math.floor((a+11*h+22*l)/451);
+  const month=Math.floor((h+l-7*m+114)/31);
+  const day=((h+l-7*m+114)%31)+1;
+  return Date.UTC(year,month-1,day);
+}
+function melCalendarLandmark(date){
+  const y=Number(date.slice(0,4)),monthDay=date.slice(4);
+  const fixed={'0101':'Jour de l’an','0501':'1er mai','0714':'14 juillet',
+    '0815':'15 août','1101':'Toussaint','1111':'11 novembre','1225':'Noël'};
+  if(fixed[monthDay])return fixed[monthDay];
+  const easter=melEasterSundayUtc(y);
+  if(easter===null)return '';
+  const asYmd=t=>new Date(t).toISOString().slice(0,10).replace(/-/g,'');
+  if(date===asYmd(easter+86400000))return 'lundi de Pâques';
+  if(date===asYmd(easter+50*86400000))return 'lundi de Pentecôte';
+  return '';
+}
+function melDailyGapContext(prev,cur,nonPublicationDays,documentedAbsences){
+  const dayMs=86400000;
+  const start=Date.UTC(+prev.date.slice(0,4),+prev.date.slice(4,6)-1,+prev.date.slice(6,8));
+  const end=Date.UTC(+cur.date.slice(0,4),+cur.date.slice(4,6)-1,+cur.date.slice(6,8));
+  const absent=new Set(documentedAbsences);
+  const context={documented:[],normalOff:[],holidays:[],unexplained:[]};
+  for(let t=start+dayMs;t<end;t+=dayMs){
+    const dt=new Date(t),date=dt.toISOString().slice(0,10).replace(/-/g,'');
+    if(absent.has(date))context.documented.push(date);
+    else if(nonPublicationDays.has(dt.getUTCDay()))context.normalOff.push(date);
+    else {
+      const landmark=melCalendarLandmark(date);
+      if(landmark)context.holidays.push({date,label:landmark});
+      else context.unexplained.push(date);
+    }
+  }
+  return context;
+}
+function melDailyGapMessage(base,context,days){
+  const explanatory=[];
+  if(context.documented.length)
+    explanatory.push(context.documented.length+' date(s) explicitement absente(s) dans le récolement');
+  if(context.normalOff.length)
+    explanatory.push(context.normalOff.length+' jour(s) de non-parution habituelle déduit(s) du corpus');
+  if(context.holidays.length)
+    explanatory.push('repère(s) calendaire(s) à confirmer : '+
+      context.holidays.map(x=>melReadableLongDate(x.date)+' ('+x.label+')').join(', '));
+  if(context.unexplained.length)
+    explanatory.push(context.unexplained.length+' date(s) de parution possible non expliquée(s)');
+  const severity=days>=14?'élevée':(context.unexplained.length?'normale':'modérée');
+  return base+' Contexte du calendrier : '+explanatory.join(' ; ')+
+    '. Priorité indicative : '+severity+'. Un jour férié n’atteste pas à lui seul une interruption de publication.';
+}
 function checkRecurrence(fascEntries){
   const ctrlId=22.5;
   const byTitle={};
@@ -1737,20 +1796,29 @@ function checkRecurrence(fascEntries){
       return;
     }
     for(let i=1;i<items.length;i++){
-      const msg=recurrenceIssue(mode,items[i-1],items[i]);
+      const prev=items[i-1],cur=items[i];
+      const d=daysBetween(prev.dt,cur.dt);
+      if(mode==='daily'){
+        if(d<=1)continue;
+        // For short lots, a two-day gap is not conclusive without evidence
+        // of the title's regular non-publication days.
+        if(d===2 && items.length<80)continue;
+        const abs=recoAbsencesInCalendarGap(prev.date,cur.date);
+        const context=melDailyGapContext(prev,cur,nonPublicationDays,abs.dates);
+        // Only documentary absences and observed non-publication weekdays
+        // explain a gap automatically. Named holidays never suppress it.
+        if(!context.holidays.length&&!context.unexplained.length)continue;
+        add('ALERTE',ctrlId,cur.path,
+          melDailyGapMessage(recurrenceIssue(mode,prev,cur),context,d));
+        continue;
+      }
+      const msg=recurrenceIssue(mode,prev,cur);
       if(!msg)continue;
-      const abs=recoAbsencesInCalendarGap(items[i-1].date,items[i].date);
-      // Si toutes les dates intermédiaires sont explicitement signalées
-      // « Document absent », la rupture de calendrier est déjà expliquée.
-      if(mode==='daily'&&abs.all)continue;
-      // A regular weekend/closure gap is not evidence of a missing issue.
-      // An interruption containing even one normally published weekday
-      // remains flagged, as do long closures requiring human confirmation.
-      if(mode==='daily'&&gapFullyExplainedByNonPublicationDays(items[i-1],items[i],nonPublicationDays))continue;
+      const abs=recoAbsencesInCalendarGap(prev.date,cur.date);
       const explanation=abs.dates.length?
         ' Le récolement signale « Document absent » le'+(abs.dates.length>1?'s':'')+
         ' '+abs.dates.map(melReadableLongDate).join(', ')+'.':'';
-      add('ALERTE',ctrlId,items[i].path,msg+explanation);
+      add('ALERTE',ctrlId,cur.path,msg+explanation);
     }
   });
   const alerts=anomalies.filter(a=>a.control===ctrlId && a.type==='ALERTE').length;
@@ -2531,7 +2599,8 @@ function anomalySentence(a){
     const period=m[1].toLowerCase()==='bimensuelle'?'d’environ quinze jours':m[1].toLowerCase();
     return 'Un intervalle de '+m[2]+' jours sépare les fascicules datés des '+date(m[3])+' et '+date(m[4])+
       ', alors que la périodicité estimée est '+period+
-      '. Vérifier le calendrier de publication et les numéros voisins avant de conclure à un manque : numéro double, interruption de parution ou date erronée possibles.';
+      '. Vérifier le calendrier de publication et les numéros voisins avant de conclure à un manque : numéro double, interruption de parution ou date erronée possibles.'+
+      (msg.includes(' Contexte du calendrier : ')?' '+msg.split(' Contexte du calendrier : ')[1].replace(/^/,'Contexte du calendrier : '):'');
   }
   if(/fascicule contient\s*\d+\s*vues?.*valeur la plus fréquente/i.test(msg))
     return msg.replace(/Vérification conseillée\.?/i,'Ce décalage statistique ne constitue pas à lui seul un défaut : vérifier le fascicule et son récolement.');
@@ -2972,8 +3041,13 @@ function melStartReview(){
     const saved=localStorage.getItem(MEL_REVIEW_PREFIX+MelReview.scope);
     if(saved){const count=melRestoreReview(JSON.parse(saved));
       melTextTarget('reviewInfo').textContent=count+' statut(s) restauré(s) pour cette livraison.';}
-    else melTextTarget('reviewInfo').textContent='Nouveau contrôle : sauvegardez régulièrement le suivi JSON.';
-  }catch(e){melTextTarget('reviewInfo').textContent='Aucune sauvegarde compatible retrouvée : utilisez un export JSON.';}
+    else {
+      // Preserve the very first ISO selection automatically: running the same
+      // control again must not silently change the views to inspect.
+      localStorage.setItem(MEL_REVIEW_PREFIX+MelReview.scope,JSON.stringify(melReviewFormat()));
+      melTextTarget('reviewInfo').textContent='Premier tirage ISO conservé dans ce navigateur. Exportez le suivi JSON pour une sauvegarde indépendante.';
+    }
+  }catch(e){melTextTarget('reviewInfo').textContent='Stockage local indisponible : exportez le suivi JSON dès ce premier contrôle pour conserver le tirage ISO.';}
   $('saveReview').disabled=false;
   refreshRefectionInfo();
 }
