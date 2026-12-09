@@ -13,7 +13,7 @@ const f=new Function(
   "const melReadableLongDate=d=>d.slice(6,8)+'/'+d.slice(4,6)+'/'+d.slice(0,4);\n"+
   "const validDate=d=>/^\\d{8}$/.test(d);\n"+
   "const anomalyBusinessLabel=a=>'Autre point';\n"+
-  "const anomalyFasciculeKey=a=>String(a.path||'').replace(/\\\\/g,'/').split('/').pop().replace(/\\.(?:jpe?g|tiff?)$/i,'').replace(/_\\d{4}$/,'');\n"+
+  "const anomalyFasciculeKey=a=>String(a.path||'').split('/').pop().split('.')[0].replace(/_[0-9]{4}$/,'');\n"+
   "const esc=s=>String(s).replace(/</g,'&lt;').replace(/>/g,'&gt;');\n"+
   slice('function melCarefulNature(', 'function melGroupNature(')+
   slice('function anomalySentence(', 'function topAnomalies(')+
