@@ -3439,6 +3439,9 @@ function melPublicationGapDetails(raw){
 function melReviewDetailsHtml(group){
   const blocks=melConsolidatedFindingBlocks(group);
   const common=melGroupHypothesis(group,blocks);
+  const numbered=blocks.filter(b=>b.lines.length);
+  const allLines=[...new Set(numbered.flatMap(b=>b.lines))];
+  const sharedLine=numbered.length>1&&allLines.length===1?allLines[0]:'';
   return '<div class="review-signals">'+
     blocks.map((block,i)=>
       '<div class="review-signal">'+
@@ -3446,18 +3449,22 @@ function melReviewDetailsHtml(group){
       '<p>'+esc(block.description)+'</p>'+
       (block.hypothesis&&!common?'<p><strong>Hypothèse :</strong> '+esc(block.hypothesis)+'</p>':'')+
       (block.action&&!common?'<p><strong>À vérifier :</strong> '+esc(block.action)+'</p>':'')+
-      (block.lines.length?'<p class="small"><strong>Ligne'+(block.lines.length>1?'s':'')+' du récolement :</strong> '+esc(block.lines.join(', '))+'</p>':'')+
+      (block.lines.length&&!sharedLine?'<p class="small"><strong>Ligne'+(block.lines.length>1?'s':'')+' du récolement :</strong> '+esc(block.lines.join(', '))+'</p>':'')+
       (block.paths.length===1?'<p class="small"><strong>Référence :</strong> '+esc(block.paths[0])+'</p>':'')+
       (block.paths.length>1?'<details class="review-panel"><summary>'+block.paths.length+' références concernées</summary><div class="review-content">'+
         block.paths.map(path=>'<p class="small review-file">'+esc(path)+'</p>').join('')+'</div></details>':'')+
       '</div>').join('')+
     (common?'<div class="review-signal"><strong>Hypothèse commune à vérifier</strong>'+
       '<p>'+esc(common.text)+'</p><p><strong>À vérifier :</strong> '+esc(common.action)+'</p></div>':'')+
+    (sharedLine?'<p class="small"><strong>Ligne du récolement :</strong> '+esc(sharedLine)+'</p>':'')+
     '</div>';
 }
 function melReviewDetailsPlain(group,options={}){
   const blocks=melConsolidatedFindingBlocks(group);
   const common=melGroupHypothesis(group,blocks);
+  const numbered=blocks.filter(b=>b.lines.length);
+  const allLines=[...new Set(numbered.flatMap(b=>b.lines))];
+  const sharedLine=numbered.length>1&&allLines.length===1?allLines[0]:'';
   return blocks.map((block,i)=>{
     const images=block.paths.filter(path=>/\.(?:jpe?g|tiff?)$/i.test(path));
     return (block.title?(blocks.length>1?'Constat '+(i+1)+' — ':'')+block.title+' — ':'')+block.description+
@@ -3466,9 +3473,10 @@ function melReviewDetailsPlain(group,options={}){
       (options.withImageList&&images.length?
         '\nImages examinées ('+images.length+') : '+images.join(' ; '):'')+
       (options.withLocations===false?'':
-        (block.lines.length?'\nLigne(s) du récolement : '+block.lines.join(', '):'')+
+        (block.lines.length&&!sharedLine?'\nLigne(s) du récolement : '+block.lines.join(', '):'')+
         (block.paths.length?'\nRéférence(s) : '+block.paths.join(' ; '):''));
-  }).join('\n\n')+(common?'\n\nHypothèse commune à vérifier : '+common.text+'\nÀ vérifier : '+common.action:'');
+  }).join('\n\n')+(common?'\n\nHypothèse commune à vérifier : '+common.text+'\nÀ vérifier : '+common.action:'')+
+    (options.withLocations===false||!sharedLine?'':'\nLigne du récolement : '+sharedLine);
 }
 
 function renderReviewTable(){
