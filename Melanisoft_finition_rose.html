@@ -470,7 +470,7 @@ const MEL_CONTROL_READABLE_NAMES={
   20:'Recherche de vues numérotées 0000',
   21:'Validité calendaire des dates intégrées aux noms de fichier',
   22:'Bilan des dates impossibles (reprend le contrôle précédent)',
-  22.5:'Régularité des dates de fascicule selon la périodicité estimée',
+  22.5:'Dates de parution : interruptions à vérifier',
   23:'Correspondance entre l’année du fichier et son dossier',
   24:'Correspondance entre la date du fichier et celle du dossier',
   25:'Correspondance du suffixe « bis » entre dossier et fichier',
@@ -483,9 +483,9 @@ const MEL_CONTROL_READABLE_NAMES={
   31:'Synthèse des correspondances JPEG / TIFF manquantes',
   32:'JPEG sans TIFF de conservation correspondant',
   33:'TIFF sans JPEG de consultation correspondant',
-  34:'Comparaison des vues attendues, déclarées et livrées',
-  35:'Nombre de vues atypique par rapport aux autres fascicules',
-  36:'Récolement : lisibilité, champs manquants et références',
+  34:'Vues : récolement, prestataire et fichiers reçus',
+  35:'Fascicules avec un nombre de vues inhabituel',
+  36:'Récolement : lecture et informations manquantes',
   37:'Inventaire des documents annexes à la livraison',
   38:'Nombre de titres documentaires identifiés',
   39:'Bilan des contrôles par titre documentaire',
@@ -530,7 +530,7 @@ function anomalyBusinessLabel(a){
   const id=Number(a&&a.control);
   if(id===26 || /Vue\(s\) manquante|vues? manqu/i.test(msg))return 'vues manquantes';
   if(id===22.5 || /périodicité (quotidienne|hebdomadaire|bimensuelle|mensuelle) atypique/i.test(msg))
-    return 'irrégularité de périodicité';
+    return 'dates de parution à vérifier';
   if(id===35 || /nombre de vues atypique|en trop|trop de vues/i.test(msg))return 'nombre de vues atypique';
   if(id===28 || id===29 || /doublon|présent .* fois/i.test(msg))return 'doublon de fichier';
   if(id===32 || /JPEG sans TIFF/i.test(msg))return 'TIFF manquant';
@@ -598,7 +598,8 @@ function melCarefulNature(a){
     return 'Date ou référence à vérifier dans le récolement';
   if(/Plage dynamique non vérifiable.*aucun fichier/i.test(msg))
     return 'Analyse de l’histogramme non concluante';
-  if(/périodicité.*atypique/i.test(msg))return 'Périodicité des fascicules à confirmer';
+  if(Number(a&&a.control)===22.5||/périodicité.*atypique|parution à confirmer/i.test(msg))
+    return 'Dates de parution à vérifier';
   if(/nombre de vues atypique|valeur la plus fréquente du lot/i.test(msg)||Number(a&&a.control)===35)
     return 'Nombre de vues atypique à vérifier';
   if(/récolement initial\s*\d+\s*(?:vues?)?\s*≠/i.test(msg))
@@ -1932,11 +1933,11 @@ function checkRecurrence(fascEntries){
     }
   });
   const alerts=anomalies.filter(a=>a.control===ctrlId && a.type==='ALERTE').length;
-  setC(ctrlId,alerts?'ALERTE':'OK',alerts);
-  const usable=titleSummaries.filter(x=>x.mode!=='insufficient');
+  const usable=titleSummaries.filter(x=>!['insufficient','irregular','variable'].includes(x.mode));
+  setC(ctrlId,alerts?'ALERTE':(usable.length?'OK':'NON APPLICABLE'),alerts);
   const modeCounts={}; usable.forEach(x=>modeCounts[x.mode]=(modeCounts[x.mode]||0)+1);
   const dominant=Object.entries(modeCounts).sort((a,b)=>b[1]-a[1])[0];
-  const label=dominant ? `Périodicité déduite automatiquement : ${recurrenceLabel(dominant[0])} (${dominant[1]} titre${dominant[1]>1?'s':''} concerné${dominant[1]>1?'s':''}, ${alerts} écart${alerts>1?'s':''} de calendrier à examiner).` : `Périodicité contrôlée automatiquement, mais le nombre de fascicules datés est insuffisant pour conclure.`;
+  const label=dominant ? `Rythme de publication retenu : ${recurrenceLabel(dominant[0])} (${dominant[1]} titre${dominant[1]>1?'s':''}, ${alerts} interruption${alerts>1?'s':''} à examiner).` : `Calendrier non contrôlable automatiquement : fréquence variable, non reconnue ou données insuffisantes. Aucune absence n’est déduite.`;
   lastRecurrenceSummary={label, titleSummaries, alerts};
   updateRecurrencePreview(lastRecurrenceSummary);
 }
@@ -2889,7 +2890,7 @@ function refreshRefectionInfo(){
   const sum=refectionSummary();
   $('exportRefections').disabled=!sum.requested.length||sum.missingReason.length>0||sum.missingCategory.length>0||sum.missingConfirmation.length>0;
   melTextTarget('refectionInfo').textContent=sum.requested.length+' réfection(s) motivée(s) prête(s) à exporter ; '+
-    sum.missingReason.length+' demande(s) sans motif ; '+sum.missingCategory.length+' sans catégorie ; '+sum.missingConfirmation.length+' sans confirmation métier ; '+sum.pending.length+' à décider ; '+
+    sum.missingReason.length+' demande(s) sans motif ; '+sum.missingCategory.length+' sans catégorie ; '+sum.missingConfirmation.length+' sans confirmation métier ; '+sum.pending.length+' vérifications en attente (signalements + vues ISO) ; '+
     sum.noRefection.length+' non-conformité(s) classée(s) sans réfection.'+
     (sum.missingReason.length||sum.missingCategory.length||sum.missingConfirmation.length?' Confirmez le défaut et renseignez catégorie et motif pour activer l’export.':'');
 }
@@ -2956,7 +2957,7 @@ function buildRefectionsHtml(){
   const sum=refectionSummary();
   return '<div class="report-section"><h3>Décisions relatives aux réfections</h3>'+
     '<p>'+sum.requested.length+' demande(s) complètes ; '+sum.missingReason.length+
-    ' demande(s) sans motif ; '+sum.missingCategory.length+' sans catégorie ; '+sum.missingConfirmation.length+' sans confirmation ; '+sum.pending.length+' à décider ; '+sum.noRefection.length+' sans réfection.</p>'+
+    ' demande(s) sans motif ; '+sum.missingCategory.length+' sans catégorie ; '+sum.missingConfirmation.length+' sans confirmation ; '+sum.pending.length+' vérifications en attente (signalements + vues ISO) ; '+sum.noRefection.length+' sans réfection.</p>'+
     (sum.requested.length?'<table><tr><th>Référence</th><th>Catégorie</th><th>Défaut confirmé</th><th>Reprise demandée</th></tr>'+
       sum.requested.map(x=>'<tr><td>'+esc(x.path)+'</td><td>'+esc(x.category)+'</td><td>'+esc(x.comment||x.details||x.source)+'</td><td>'+esc(x.reason)+'</td></tr>').join('')+'</table>':'<p>Aucune demande de réfection motivée à ce stade.</p>')+
     (sum.missingReason.length||sum.missingCategory.length||sum.missingConfirmation.length?'<p class="warn">Des demandes restent à confirmer ou à compléter avant export.</p>':'')+
@@ -2996,7 +2997,7 @@ function buildGeneralReportTxt(){
     '============================================================',
     'Points automatiques vérifiés : '+v.anomalyDone+' / '+v.anomaliesReviewed.length,
     'Vues ISO contrôlées : '+v.sampleDone+' / '+v.samplesReviewed.length,
-    'À contrôler : '+(v.pendingAnomalies.length+v.pendingSamples.length),
+    'Vérifications en attente (signalements + vues ISO) : '+(v.pendingAnomalies.length+v.pendingSamples.length),
     'Anomalies confirmées : '+(v.confirmedAnomalies.length+v.confirmedSamples.length),''];
   for(const [label,items] of [['POINTS REPÉRÉS AUTOMATIQUEMENT',v.anomaliesReviewed],['VUES DU TIRAGE ISO',v.samplesReviewed]]){
     lines.push(label);
