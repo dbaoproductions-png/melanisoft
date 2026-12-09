@@ -2032,6 +2032,14 @@
       group.numbers=group.anomalies.map(item=>item.number);
       group.anomalies.forEach(item=>item.verificationGroup=group.id);
     });
+    // Attribuer une seule fois les numéros dans l'ordre du tableau complet.
+    // Les identités de suivi restent indépendantes de cette numérotation.
+    const orderedAnomalies=groupReviewRows(anomalies.map(item=>({kind:'anomaly',item}))).map(row=>row.item);
+    orderedAnomalies.forEach((item,index)=>item.number=index+1);
+    anomalies.sort((a,b)=>a.number-b.number);
+    verificationGroups.forEach(group=>{
+      group.numbers=group.anomalies.map(item=>item.number).sort((a,b)=>a-b);
+    });
     titleSummaries.sort((a,b)=>a.title.localeCompare(b.title,'fr')||a.cote.localeCompare(b.cote,'fr'));
     const fullCoverage=expected.length>0&&integrated.length>0&&
       matchedExpectedCount===expected.length&&matchedStateCount===integrated.length&&
@@ -2421,7 +2429,7 @@
     if(item.recoLine)keys.push(cote+'|recoLine|'+item.recoLine);
     return [...new Set(keys)];
   }
-  function groupReviewRows(rows){
+  function groupReviewRows(rows,fixedOrder=false){
     const anomalies=rows.filter(r=>r.kind==='anomaly'),samples=rows.filter(r=>r.kind==='sample');
     const parent=anomalies.map((_,i)=>i),byKey=new Map();
     const root=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
@@ -2430,16 +2438,16 @@
     }
     const groups=[...groupBy(anomalies.map((row,i)=>({row,group:root(i)})),x=>x.group).values()].map(g=>g.map(x=>x.row));
     const priority=row=>row.item.priorityRank??1;
-    const compare=(a,b)=>priority(a)-priority(b)||(a.item.number||0)-(b.item.number||0);
+    const compare=(a,b)=>(fixedOrder?0:priority(a)-priority(b))||(a.item.number||0)-(b.item.number||0);
     groups.forEach(g=>g.sort(compare));
     groups.sort((a,b)=>compare(a[0],b[0]));
-    return groups.flatMap(group=>group.map((row,i)=>({...row,documentGroupSize:group.length,documentGroupIndex:i})))
+    return groups.flatMap(group=>group.map((row,i)=>({...row,documentGroupSize:group.length,documentGroupIndex:i,documentGroupKey:group[0].item.number})))
       .concat(samples.sort((a,b)=>a.item.sampleNumber-b.item.sampleNumber));
   }
   function filteredReviewRows(){
     const nature=$('anomalyFilter').value,review=$('reviewFilter').value;
     const origin=$('rowOriginFilter').value,search=normalizeText($('anomalySearch').value);
-    return groupReviewRows(unifiedReviewRows(appState.result,appState.manualSample).filter(row=>{
+    const visible=groupReviewRows(unifiedReviewRows(appState.result,appState.manualSample),true).filter(row=>{
       if(origin==='anomaly'&&row.kind!=='anomaly')return false;
       if(origin==='sample'&&!row.sample)return false;
       if(nature&&(row.kind!=='anomaly'||row.item.nature!==nature))return false;
@@ -2448,7 +2456,10 @@
       if(review&&status!==review)return false;
       if(!search)return true;
       return normalizeText(Object.values(row.item).join(' ')+(row.sample?' échantillon '+(row.sample.comment||''):'' )).includes(search);
-    }));
+    });
+    const groups=groupBy(visible.filter(row=>row.kind==='anomaly'),row=>row.documentGroupKey);
+    groups.forEach(items=>items.forEach((row,index)=>{row.documentGroupIndex=index;row.documentGroupSize=items.length;}));
+    return visible;
   }
   function reviewSelect(status,cls,number){
     return '<select class="'+cls+'" data-number="'+number+'" aria-label="État du contrôle humain">'+
@@ -2508,7 +2519,7 @@
         OLL_CODES.map(([code,label])=>'<option value="'+code+'"'+(manualRepairCode(sample)===code?' selected':'')+'>'+code+' — '+escapeHtml(label)+'</option>').join('')+
         '</select></div>':'';
       const repair=automaticRepair+manualRepair;
-      const identification=(anomaly?number+' / '+escapeHtml(item.verificationGroup||'—'):'Éch. '+item.sampleNumber);
+      const identification=anomaly?'Dossier '+escapeHtml(item.verificationGroup||'—')+'</strong><span class="review-meta">Constat n° '+number+'</span><strong>':'Échantillon n° '+item.sampleNumber;
       const date=escapeHtml(formatDateKey(anomaly?(item.dateExpected||item.dateGallica):item.dateKey));
       const pages=anomaly?escapeHtml(item.pagesExpected)+' / '+escapeHtml(item.pagesGallica):escapeHtml(item.validPages??'—');
       const reference=escapeHtml(anomaly?(item.providerRef||(item.documents?.length>1?'':item.id)||''):(item.id||''));
