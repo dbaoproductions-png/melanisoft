@@ -403,7 +403,7 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.ok(!resultAbsence.anomalies.some(a=>a.type==='INTEGRE_NON_ATTENDU'));
   assert.equal(resultAbsence.compensationCases[0].pages,2);
   assert.equal(resultAbsence.compensationCases[0].absentState.id,'2');
-  assert.ok(html.includes('Contradictions du récolement'),'Le résumé doit rendre lisibles les contradictions');
+  assert.ok(html.includes("paragraph('Absences déclarées'"),'Le résumé doit distinguer les absences déclarées des anomalies');
   assert.ok(html.includes('Exhaustivité.</strong>'),'La synthèse doit être organisée par domaine');
   assert.ok(html.includes('Compensations de pages possibles'),'Le rapport doit rendre les hypothèses visibles');
   assert.equal(resultAbsence.absenceLinks.filter(a=>a.status==='Présent dans Gallica').length,1);
