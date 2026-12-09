@@ -1451,7 +1451,10 @@ async function readXlsxRows(file){
     let arr=[];
     const cells=Array.from(rowNodes[i].getElementsByTagName('c'));
     for(const c of cells)arr[colIndexFromRef(c.getAttribute('r'))]=xlsxCellText(c, shared).trim();
-    if(arr.some(x=>String(x||'').trim()))rows.push(arr);
+    if(arr.some(x=>String(x||'').trim())){
+      arr.__excelRow=Number(rowNodes[i].getAttribute('r'))||i+1;
+      rows.push(arr);
+    }
     await MelanisoftPerformance.heartbeat(i+1,rowNodes.length,'Lecture du récolement XLSX : lignes '+(i+1)+' / '+rowNodes.length+'...');
   }
   return rows;
@@ -1530,10 +1533,13 @@ async function recoRowsToMap(table){
   if(providerObservation)idx.observation=providerObservation.i;
   const initialObservation=observationCandidates.filter(x=>idx.produced>=0&&x.i<idx.produced).at(-1);
   idx.initialObservation=initialObservation?initialObservation.i:-1;
-  if(idx.repertoire<0||idx.produced<0)return {status:'headers',map:new Map(),entries:[],message:'Colonnes récolement non reconnues : attendu au minimum « Répertoire » et « Nbre de fichiers produits »'};
+  if(idx.produced<0||(idx.repertoire<0&&idx.firstJpeg<0&&idx.firstTiff<0))
+    return {status:'headers',map:new Map(),entries:[],
+      message:'Colonnes insuffisantes : il faut « Nbre de fichiers produits » et au moins un identifiant (Répertoire ou référence JPEG/TIFF).'};
   let map=new Map(), entries=[], ignored=[], absent=[], administrative=[];
   for(let i=headerRow+1;i<table.length;i++){
     let cols=table[i];
+    const excelLine=cols.__excelRow||i+1;
     let repertoire=String(cols[idx.repertoire]||'').trim();
     let firstJpeg=idx.firstJpeg>=0?String(cols[idx.firstJpeg]||'').trim():'';
     let firstTiff=idx.firstTiff>=0?String(cols[idx.firstTiff]||'').trim():'';
@@ -1550,16 +1556,17 @@ async function recoRowsToMap(table){
     if(!/^\d{4}$/.test(annee) &&
        /^(?:obligatoire|facultatif|aaaa|année|annee)$/i.test(annee) &&
        providerRefs.every(ref=>guidanceWords.test(ref))){
-      administrative.push({row:i+1,annee,mois,jour,reason:'consigne ou en-tête du modèle de récolement'});
+      administrative.push({row:excelLine,annee,mois,jour,reason:'consigne ou en-tête du modèle de récolement'});
       continue;
     }
     const hasProviderReference=Boolean(repertoire||firstJpeg||firstTiff);
     const hasProviderData=hasProviderReference||Number.isFinite(produced);
-    if(recoDocumentAbsent(observation)&&!hasProviderData){
+    const firstObservation=idx.initialObservation>=0?String(cols[idx.initialObservation]||'').trim():'';
+    if((recoDocumentAbsent(observation)||recoDocumentAbsent(firstObservation))&&!hasProviderData){
       // Absence attestée dans le récolement : ne pas demander au prestataire
       // de numériser un fascicule que l'établissement signale comme absent.
-      absent.push({row:i+1,annee,mois,jour,observation,
-        initialObservation:idx.initialObservation>=0?String(cols[idx.initialObservation]||'').trim():'',
+      absent.push({row:excelLine,annee,mois,jour,observation,
+        initialObservation:firstObservation,
         nbPages:idx.nbPages>=0?String(cols[idx.nbPages]||'').trim():''});
       continue;
     }
@@ -1577,7 +1584,7 @@ async function recoRowsToMap(table){
     const nbPagesRaw=idx.nbPages>=0?String(cols[idx.nbPages]||'').trim():'';
     if(!hasProviderReference&&(!manualDate||(firstInt(nbPagesRaw)||0)>100||(produced!==null&&produced>100))){
       // En-tête, ligne récapitulative ou simple séparateur sans livraison.
-      administrative.push({row:i+1,annee,mois,jour,reason:'ligne sans référence ni données prestataire'});
+      administrative.push({row:excelLine,annee,mois,jour,reason:'ligne sans référence ni données prestataire'});
       continue;
     }
 
@@ -1588,13 +1595,13 @@ async function recoRowsToMap(table){
     let reasons=[];
     if(!date || date==='00000000' || !validDate(date))reasons.push('date vide ou invalide');
     if(reasons.length){
-      ignored.push({row:i+1,repertoire,date,reason:reasons.join(', ')});
+      ignored.push({row:excelLine,repertoire,date,reason:reasons.join(', ')});
       await MelanisoftPerformance.heartbeat(i+1,table.length,'Indexation du récolement : '+(i+1)+' / '+table.length+' lignes...');
       continue;
     }
 
     let entry={
-      row:i+1,
+      row:excelLine,
       annee, mois, jour, date, manualDate, manualDates:originalDates.candidates,
       manualDateRaw:originalDates.raw,manualDateComposite:originalDates.composite,
       manualDateStatus:compositeMonth?'composite':(manualDate?'valide':'non renseignée'),
@@ -1606,7 +1613,7 @@ async function recoRowsToMap(table){
       firstTiff,
       produced:Number.isFinite(produced)?produced:null,
       observation,
-      initialObservation:idx.initialObservation>=0?String(cols[idx.initialObservation]||'').trim():'',
+      initialObservation:firstObservation,
       establishment:idx.establishment>=0?String(cols[idx.establishment]||'').trim():'',
       coteTitle:idx.coteTitle>=0?String(cols[idx.coteTitle]||'').trim():''
     };
