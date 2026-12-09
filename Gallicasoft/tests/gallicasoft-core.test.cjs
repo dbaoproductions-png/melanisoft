@@ -172,6 +172,31 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(multiSample.length,213);
   assert.equal(multiSample.filter(x=>x.cote==='PAR 2').length,13);
 
+  // Recette 2023 : cas synthétiques, aucune donnée métier originale.
+  const recHeader=['Titre du périodique','Notice BnF','Cote titre','Etablissement de conservation','Année début','Mois début','Jour début','Numérotation des fascicules','Répertoire','Réf. 1er fichier numérique (JPEG)','Nbre de fichiers produits','Observations','Auxiliaire'];
+  const recRow=(date,ref,image,pages,obs='',aux='',n=1)=>['Journal test','https://catalogue.bnf.fr/ark:/12148/cb123456789','FOPER 258','Archives du test',1900,1,date,n,ref,image,pages,obs,aux];
+  const rec2023=api.parseRecoSheet({name:'Test',rows:[recHeader,recRow(1,'FRAD001_FOPER258_19000101','FRAD001_FOPER258_19000101_0001.jpg',4),recRow(1,'FRAD001_FOPER258_19000101','',null),recRow(2,'','',null,'Document manquant','FRAD001_FOPER258_19000102'),recRow(3,'','FRAD001_FOPER258_19000103_0001.jpg',4),recRow(4,'FRAD001_FOPER258_19000104_ter','',4),recRow('','FRAD001_FOPER258_1900XXXX','',2)]});
+  assert.equal(rec2023.entries.length,4);
+  assert.equal(rec2023.absentEntries.length,1);
+  assert.equal(rec2023.diagnostics.ignoredRows.length,1);
+  assert.equal(rec2023.entries[3].dateKey,'');
+  assert.equal(rec2023.entries[3].pages,2);
+  assert.equal(rec2023.entries[2].bis,true);
+  const recState=(date,line,num=1)=>({dateKey:date,line,id:String(line),title:'Journal test / sous-titre',cote:'FOPER 258/1',collectionKey:'foper2581',sourceArk:'ark:/12148/cb123456789',origin:'Archives du test',tomaison:'Année 1 Numéro '+num,validPages:4,url:'https://gallica.bnf.fr/ark:/12148/test'+line});
+  const result2023=api.compareData(rec2023,{entries:[recState('19000101',2),recState('19000103',3),recState('19000104',4)],excluded:0,diagnostics:{sheetName:'Gallica'}});
+  assert.equal(result2023.summary.collectionMappingCount,1);
+  assert.equal(result2023.summary.matchedExpectedCount,3);
+  assert.throws(()=>api.compareData(rec2023,{entries:[{...recState('19000101',2),title:'Autre journal',cote:'FOPER 258/2',collectionKey:'foper2582',sourceArk:'ark:/12148/cb123456780'}],excluded:0,diagnostics:{sheetName:'Gallica'}}),/Collections incompatibles/);
+  assert.match(api.reportHtml(result2023,[]),/Audit de lecture du récolement/);
+  assert.match(new TextDecoder().decode(api.buildResultsWorkbook(result2023,[])),/Audit_lecture_recolement/);
+  const seriesReco=api.parseRecoSheet({name:'Test série',rows:[recHeader,...Array.from({length:6},(_,i)=>recRow(i+1,'FRAD001_FOPER258_1900010'+(i+1),'',4,'','',i+1))]});
+  const seriesGal={entries:Array.from({length:6},(_,i)=>recState('1900010'+(i+1),i+2,i+3)),excluded:0,diagnostics:{sheetName:'Gallica'}};
+  const series2023=api.compareData(seriesReco,seriesGal);
+  assert.equal(series2023.summary.issueDivergent,6);
+  assert.equal(series2023.summary.numberShiftSeriesCount,1);
+  assert.equal(series2023.summary.numberShiftSeriesFindings,6);
+  assert.equal(series2023.summary.verificationGroupCount,1);
+
   const datedItems = dates => dates.map(dateKey => ({ dateKey }));
   assert.equal(api.inferPeriodicity(datedItems(['19100101', '19100102', '19100103', '19100104'])).label, 'Quotidien');
   assert.equal(api.inferPeriodicity(datedItems(['19100101', '19100104', '19100108', '19100111'])).label, 'Bihebdomadaire');
