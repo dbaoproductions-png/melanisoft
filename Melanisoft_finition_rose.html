@@ -1523,7 +1523,8 @@ async function recoRowsToMap(table){
     produced:headerIndex(headers,[/nbre.*fichiers.*produits?/, /nombre.*fichiers.*produits?/, /nb.*fichiers.*produits?/, /fichiers.*produits?/]),
     observation:headerIndex(headers,[/^observation$/, /^observations$/, /observation.*prestataire/, /observations.*prestataire/, /commentaire.*prestataire/]),
     establishment:headerIndex(headers,[/^etablissement de conservation$/, /etablissement.*conservation/]),
-    coteTitle:headerIndex(headers,[/^cote titre$/])
+    coteTitle:headerIndex(headers,[/^cote titre$/]),
+    periodicity:headerIndex(headers,[/^periodicite$/])
   };
   // Certains modèles comportent deux colonnes « Observations » : une sur
   // l’état initial du document et une autre dans la zone renseignée par le
@@ -1537,6 +1538,7 @@ async function recoRowsToMap(table){
     return {status:'headers',map:new Map(),entries:[],
       message:'Colonnes insuffisantes : il faut « Nbre de fichiers produits » et au moins un identifiant (Répertoire ou référence JPEG/TIFF).'};
   let map=new Map(), entries=[], ignored=[], absent=[], administrative=[];
+  let lastDeclaredPeriodicity='';
   for(let i=headerRow+1;i<table.length;i++){
     let cols=table[i];
     const excelLine=cols.__excelRow||i+1;
@@ -1548,6 +1550,9 @@ async function recoRowsToMap(table){
     let mois=idx.mois>=0?String(cols[idx.mois]||'').trim():'';
     let jour=idx.jour>=0?String(cols[idx.jour]||'').trim():'';
     const observation=idx.observation>=0?String(cols[idx.observation]||'').trim():'';
+    const periodicityCell=idx.periodicity>=0?String(cols[idx.periodicity]||'').trim():'';
+    if(periodicityCell&&!/^(obligatoire|facultatif|choisir dans la liste|periodicite)$/i.test(normHeader(periodicityCell)))
+      lastDeclaredPeriodicity=periodicityCell;
     // Les lignes explicatives du modèle OLL peuvent contenir « prestataire »
     // dans les colonnes Répertoire / JPEG / TIFF, sans être des fascicules.
     // Ne jamais les traiter comme des références à comparer.
@@ -1615,7 +1620,8 @@ async function recoRowsToMap(table){
       observation,
       initialObservation:firstObservation,
       establishment:idx.establishment>=0?String(cols[idx.establishment]||'').trim():'',
-      coteTitle:idx.coteTitle>=0?String(cols[idx.coteTitle]||'').trim():''
+      coteTitle:idx.coteTitle>=0?String(cols[idx.coteTitle]||'').trim():'',
+      periodicity:lastDeclaredPeriodicity
     };
     entries.push(entry);
     let keys=[repertoire, repertoire.split(/[\\/]/).pop(), cleanRef(entry.firstJpeg), cleanRef(entry.firstTiff)].map(normKey).filter(Boolean);
@@ -1623,8 +1629,8 @@ async function recoRowsToMap(table){
     await MelanisoftPerformance.heartbeat(i+1,table.length,'Indexation du récolement : '+(i+1)+' / '+table.length+' lignes...');
   }
   let found=[];
-  ['Année début','Mois début','Jour début','Nb de pages','Pagination','Répertoire','Réf. 1er fichier numérique (JPEG)','Réf. 1er fichier numérique (TIFF)','Nbre de fichiers produits','Observation prestataire','Etablissement de conservation','Cote titre'].forEach((label,i)=>{
-    const keys=['annee','mois','jour','nbPages','pagination','repertoire','firstJpeg','firstTiff','produced','observation','establishment','coteTitle']; if(idx[keys[i]]>=0)found.push(label);
+  ['Année début','Mois début','Jour début','Nb de pages','Pagination','Répertoire','Réf. 1er fichier numérique (JPEG)','Réf. 1er fichier numérique (TIFF)','Nbre de fichiers produits','Observation prestataire','Etablissement de conservation','Cote titre','Périodicité'].forEach((label,i)=>{
+    const keys=['annee','mois','jour','nbPages','pagination','repertoire','firstJpeg','firstTiff','produced','observation','establishment','coteTitle','periodicity']; if(idx[keys[i]]>=0)found.push(label);
   });
   return {status:'ok',map,entries,ignored,absent,administrative,headers:idx,
     message:entries.length+' ligne'+(entries.length>1?'s':'')+' de fascicule'+(entries.length>1?'s':'')+' exploitable'+(entries.length>1?'s':'')+', '+absent.length+
@@ -1672,7 +1678,37 @@ function median(values){
   return a.length%2 ? a[m] : (a[m-1]+a[m])/2;
 }
 function recurrenceLabel(mode){
-  return ({daily:'quotidienne',weekly:'hebdomadaire',fortnightly:'bimensuelle / tous les quinze jours',monthly:'mensuelle',irregular:'irrégulière',insufficient:'insuffisante'})[mode]||mode;
+  return ({daily:'quotidienne',weekly:'hebdomadaire',fortnightly:'tous les quinze jours',
+    monthly:'mensuelle',twiceWeekly:'deux fois par semaine',
+    threeWeekly:'trois fois par semaine',yearly:'annuelle',variable:'variable',
+    irregular:'non déduite',insufficient:'données insuffisantes'})[mode]||mode;
+}
+function melDeclaredRecurrence(value){
+  const t=normHeader(value);
+  if(!t)return null;
+  if(/puis|devenant|variable|irregulier|autre/.test(t))return 'variable';
+  if(/tri hebdomadaire|trois fois par semaine|3 fois par semaine/.test(t))return 'threeWeekly';
+  if(/bi hebdomadaire|deux fois par semaine|2 fois par semaine/.test(t))return 'twiceWeekly';
+  if(/tlj|quotidien|six fois par semaine|6 fois par semaine/.test(t))return 'daily';
+  if(/hebdomadaire/.test(t))return 'weekly';
+  if(/quinzomadaire|tous les quinze jours|15 jours/.test(t))return 'fortnightly';
+  if(/bimensuel|bi mensuel|mensuel/.test(t))return 'monthly';
+  if(/annuel/.test(t))return 'yearly';
+  return null;
+}
+function melObservedRecurrence(items,declared,estimated){
+  if(!declared)return estimated;
+  if(declared==='variable')return 'variable';
+  const distances=items.slice(1).map((v,i)=>daysBetween(items[i].dt,v.dt)).filter(x=>x>0);
+  const mid=median(distances);
+  if(!Number.isFinite(mid))return declared;
+  if(declared==='twiceWeekly'&&mid>=2&&mid<=6)return declared;
+  if(declared==='threeWeekly'&&mid>=1.5&&mid<=4)return declared;
+  if(declared==='yearly'&&mid>=300)return declared;
+  if(estimated==='irregular'&&declared==='weekly'&&mid>=5&&mid<=10)return declared;
+  if(estimated==='irregular'&&declared==='monthly'&&mid>=24&&mid<=36)return declared;
+  if(estimated==='insufficient')return declared;
+  return estimated;
 }
 function inferRecurrenceMode(items){
   if(items.length<3)return 'insufficient';
@@ -1705,6 +1741,13 @@ function recurrenceIssue(mode, prev, cur){
   if(mode==='monthly'){
     const m=monthIndex(cur.dt)-monthIndex(prev.dt);
     return (m!==1) ? `Périodicité mensuelle atypique : ${m} mois entre ${prev.date} et ${cur.date}. Vérifier un éventuel fascicule manquant ou une date erronée.` : '';
+  }
+  if(mode==='twiceWeekly'||mode==='threeWeekly'){
+    const maxGap=mode==='twiceWeekly'?7:5;
+    return d>maxGap ? `Parution à confirmer : ${d} jours entre ${prev.date} et ${cur.date} pour un titre indiqué comme paraissant ${recurrenceLabel(mode)}.` : '';
+  }
+  if(mode==='yearly'){
+    return d>400 ? `Parution annuelle à confirmer : ${d} jours entre ${prev.date} et ${cur.date}.` : '';
   }
   return '';
 }
@@ -1836,15 +1879,30 @@ function checkRecurrence(fascEntries){
   const titleSummaries=[];
   Object.entries(byTitle).forEach(([title,map])=>{
     const items=[...map.entries()].map(([date,path])=>({date,path,dt:ymdToDate(date)})).sort((a,b)=>a.dt-b.dt);
-    const mode=inferRecurrenceMode(items);
+    const empiricalMode=inferRecurrenceMode(items);
+    const declaredValues=(lastRecoRead&&lastRecoRead.entries||[])
+      .map(e=>String(e.periodicity||'').trim()).filter(Boolean);
+    const commonDeclared=declaredValues.length?
+      [...new Map([...new Set(declaredValues)].map(value=>
+        [value,declaredValues.filter(v=>v===value).length])).entries()]
+          .sort((a,b)=>b[1]-a[1])[0][0]:'';
+    const declaredMode=melDeclaredRecurrence(commonDeclared);
+    const mode=melObservedRecurrence(items,declaredMode,empiricalMode);
     const nonPublicationDays=mode==='daily'?inferredNonPublicationWeekdays(items):new Set();
-    titleSummaries.push({title,mode,count:items.length,nonPublicationDays:[...nonPublicationDays]});
+    if(mode==='daily'&&/sauf lundi/i.test(commonDeclared))nonPublicationDays.add(1);
+    if(mode==='daily'&&/sauf dimanche/i.test(commonDeclared))nonPublicationDays.add(0);
+    titleSummaries.push({title,mode,count:items.length,declared:commonDeclared,
+      estimated:empiricalMode,nonPublicationDays:[...nonPublicationDays]});
     if(mode==='insufficient'){
       add('INFO',ctrlId,title,`Périodicité non déduite : ${items.length} fascicule(s) daté(s) seulement.`);
       return;
     }
-    if(mode==='irregular'){
-      add('ALERTE',ctrlId,title,`Périodicité non régulière ou non reconnue à partir des dates de fichiers. Vérification métier conseillée.`);
+    if(mode==='irregular'||mode==='variable'){
+      // Do not generate hundreds of misleading gaps when publication frequency
+      // changes or cannot be deduced reliably from the available dates.
+      add('INFO',ctrlId,title,mode==='variable'
+        ?'Périodicité évolutive ou non régulière indiquée dans le récolement : vérification manuelle du calendrier conseillée.'
+        :'Périodicité non déduite avec assez de fiabilité : contrôler le calendrier du titre si nécessaire.');
       return;
     }
     for(let i=1;i<items.length;i++){
