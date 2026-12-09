@@ -409,7 +409,7 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(resultAbsence.absenceLinks.filter(a=>a.status==='Présent dans Gallica').length,1);
   assert.equal(resultAbsence.absenceLinks.filter(a=>a.status==='Non retrouvé dans Gallica').length,1);
   assert.ok(resultAbsence.anomalies.some(a=>a.type==='ECART_PAGES'&&a.finding.includes('Hypothèse de répartition de pages')));
-  assert.equal(resultAbsence.controls.find(c=>c.name==='Compensations possibles entre fascicules consécutifs').count,1);
+  assert.equal(resultAbsence.controls.find(c=>c.name==='Répartition des pages et absences déclarées').count,1);
 
   const absentBook=api.buildResultsWorkbook(resultAbsence,[]);
   const absentZip=Buffer.from(absentBook);
@@ -564,12 +564,12 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(joined.summary.unmatchedDocuments,0);
   assert.equal(joined.summary.groupingDifference,1);
   assert.equal(joined.summary.documentDelta,-1,'L’écart brut reste tracé');
-  const adjusted=joined.controls.find(item=>item.name==='Concordance des références après prise en compte des regroupements documentaires');
+  const adjusted=joined.controls.find(item=>item.name==='Bilan des rapprochements récolement / Gallica');
   assert.ok(adjusted);
   assert.equal(adjusted.status,'OK');
   assert.equal(adjusted.count,0);
   assert.match(adjusted.detail,/sous réserve/i);
-  const groupingControl=joined.controls.find(item=>item.name==='Regroupements documentaires à confirmer sur les originaux');
+  const groupingControl=joined.controls.find(item=>item.name==='Regroupements de fascicules à confirmer');
   assert.equal(groupingControl.status,'ALERTE');
   assert.equal(groupingControl.count,1);
   assert.equal(joined.summary.rangeDateOffsets,1);
@@ -622,7 +622,7 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(nearbyResult.summary.pageMismatchCount,0);
   assert.equal(nearbyResult.summary.matchedExpectedCount,0);
   assert.equal(nearbyResult.summary.fullCoverage,false,'Les correspondances proposées ne doivent pas être considérées comme confirmées');
-  assert.equal(nearbyResult.controls.find(item=>item.name==='Concordance des références après prise en compte des regroupements documentaires').status,'ALERTE');
+  assert.equal(nearbyResult.controls.find(item=>item.name==='Bilan des rapprochements récolement / Gallica').status,'ALERTE');
   assert.equal(nearbyResult.candidates.length,4);
   assert.ok(html.includes('id="candidateMatches"'));
 
