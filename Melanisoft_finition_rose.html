@@ -233,6 +233,11 @@ html:fullscreen .topbar,body.mel-app-wide .topbar{margin:-24px -24px 24px}
             <label class="small" for="recoFile">Ou choisir un fichier Excel situé hors du dossier sélectionné</label>
             <input id="recoFile" type="file" accept=".xlsx,.xls,.csv">
           </div>
+          <div class="field" id="recoSheetBlock" style="display:none;margin-top:12px">
+            <label for="recoSheetSelect" class="small"><strong>Feuille du récolement à utiliser</strong></label>
+            <select id="recoSheetSelect" style="width:100%;max-width:100%" aria-label="Feuille du récolement"></select>
+            <p class="small" id="recoSheetHelp">Le classeur comporte plusieurs feuilles de données. Choisissez celle du titre contrôlé, puis relancez l’analyse.</p>
+          </div>
           <input id="recoFolder" type="file" webkitdirectory multiple style="display:none" aria-hidden="true">
           <p id="recoStatus" class="small" role="status">Aucun récolement sélectionné.</p>
           <div id="sourceDiagnostic" class="small" role="status" style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">Sélectionnez le dossier de livraison et le fichier de récolement pour préparer le contrôle.</div>
@@ -906,6 +911,7 @@ function melRefreshRecoForTitle(){
   const matched=melSelectedTitle?melPickReco(candidates).file:null;
   if(matched)sel.value=matched.webkitRelativePath||matched.name;
   validatedReco='';externalRecoFile=null;recoFolderSelection='';
+  $('recoSheetSelect').value='';$('recoSheetBlock').style.display='none';
   invalidatePreviousAnalysis();
   $('recoStatus').textContent=recoCandidates.length?
     recoCandidates.length+' fichier(s) de récolement proposé(s). Vérifiez la liste, puis cliquez sur « Utiliser ce récolement ».':
@@ -924,6 +930,7 @@ $('recoFile').addEventListener('change',()=>{
   const f=$('recoFile').files[0]||null;
   if(!f)return;
   externalRecoFile=f;recoFolderSelection='';
+  $('recoSheetSelect').value='';$('recoSheetBlock').style.display='none';
   validatedReco=externalRecoPath(f);
   $('recoStatus').textContent='Récolement externe choisi : '+f.name;
   invalidatePreviousAnalysis();
@@ -934,6 +941,7 @@ $('validateReco').addEventListener('click',()=>{
   const f=allDeliveryFiles.find(f=>(f.webkitRelativePath||f.name)===path);
   if(!f){$('recoStatus').textContent='Fichier introuvable : sélectionnez de nouveau le dossier.';return;}
   externalRecoFile=f;recoFolderSelection=path;
+  $('recoSheetSelect').value='';$('recoSheetBlock').style.display='none';
   validatedReco=externalRecoPath(f);
   $('recoFile').value='';
   invalidatePreviousAnalysis();
@@ -1387,17 +1395,54 @@ async function readXlsxRows(file){
       await MelanisoftPerformance.heartbeat(i+1,siNodes.length,'Lecture du récolement XLSX : textes partagés '+(i+1)+' / '+siNodes.length+'...');
     }
   }
-  let sheetPath='xl/worksheets/sheet1.xml';
+  let sheets=[{name:'Feuille 1',path:'xl/worksheets/sheet1.xml'}];
   if(entries['xl/workbook.xml']&&entries['xl/_rels/workbook.xml.rels']){
-    const wb=parser.parseFromString(entries['xl/workbook.xml'],'application/xml'); const first=wb.getElementsByTagName('sheet')[0];
-    const rid=first && (first.getAttribute('r:id')||first.getAttribute('id'));
-    if(rid){
-      const rels=parser.parseFromString(entries['xl/_rels/workbook.xml.rels'],'application/xml');
-      const rel=Array.from(rels.getElementsByTagName('Relationship')).find(x=>x.getAttribute('Id')===rid);
-      if(rel){let target=rel.getAttribute('Target')||''; sheetPath=target.startsWith('/')?target.slice(1):'xl/'+target; sheetPath=sheetPath.replace(/\/\.\//g,'');}
-    }
+    const wb=parser.parseFromString(entries['xl/workbook.xml'],'application/xml');
+    const rels=parser.parseFromString(entries['xl/_rels/workbook.xml.rels'],'application/xml');
+    const relMap=new Map(Array.from(rels.getElementsByTagName('Relationship'))
+      .map(x=>[x.getAttribute('Id'),x.getAttribute('Target')||'']));
+    sheets=Array.from(wb.getElementsByTagName('sheet')).map(sh=>{
+      const rid=sh.getAttribute('r:id')||sh.getAttribute('id');
+      let target=relMap.get(rid)||'';
+      const path=(target.startsWith('/')?target.slice(1):'xl/'+target)
+        .replace(/\/\.\//g,'').replace(/xl\/xl\//g,'xl/');
+      return {name:sh.getAttribute('name')||'',path};
+    }).filter(sh=>entries[sh.path]);
   }
-  const xml=entries[sheetPath]||entries['xl/worksheets/sheet1.xml']; if(!xml)throw new Error('Aucune feuille XLSX lisible');
+  // Reject instructions and ancillary sheets; do not assume the first worksheet
+  // is the correct title when a workbook contains multiple actual recolements.
+  const sheetCandidates=sheets.filter(sh=>{
+    if(/listes? d[eé]roulantes?|doublons? trous?/i.test(sh.name))return false;
+    const doc=parser.parseFromString(entries[sh.path],'application/xml');
+    const rows=Array.from(doc.getElementsByTagName('row')).slice(0,10);
+    return rows.some(row=>{
+      const cells=Array.from(row.getElementsByTagName('c'));
+      const labels=cells.map(c=>normHeader(xlsxCellText(c,shared))).join('|');
+      return /annee debut/.test(labels)&&
+        (/(fichiers? produits?|fichier numerique)/.test(labels));
+    });
+  });
+  const available=sheetCandidates.length?sheetCandidates:sheets.filter(sh=>!/listes? d[eé]roulantes?/i.test(sh.name));
+  const select=$('recoSheetSelect'),block=$('recoSheetBlock');
+  let chosen=available[0];
+  if(available.length>1&&select&&block){
+    const previous=select.value;
+    select.replaceChildren();
+    const placeholder=document.createElement('option');
+    placeholder.value='';placeholder.textContent='— Choisir la feuille du titre —';
+    select.appendChild(placeholder);
+    available.forEach(sh=>{
+      const option=document.createElement('option');
+      option.value=sh.path;option.textContent=sh.name;select.appendChild(option);
+    });
+    if(available.some(sh=>sh.path===previous))select.value=previous;
+    block.style.display='block';
+    chosen=available.find(sh=>sh.path===select.value);
+    if(!chosen)throw new Error('Plusieurs feuilles de récolement : '+available.map(sh=>sh.name).join(' ; ')+
+      '. Choisissez la feuille du titre dans « Paramètres de livraison », puis relancez l’analyse.');
+  }else if(block){block.style.display='none';}
+  const xml=chosen&&entries[chosen.path];
+  if(!xml)throw new Error('Aucune feuille de récolement lisible dans ce classeur');
   await MelanisoftPerformance.yieldToBrowser('Lecture du récolement XLSX : analyse de la feuille...');
   const doc=parser.parseFromString(xml,'application/xml');
   const rowNodes=Array.from(doc.getElementsByTagName('row'));
@@ -1469,9 +1514,9 @@ async function recoRowsToMap(table){
     jour:headerIndex(headers,[/^jour debut$/, /^jour$/]),
     nbPages:headerIndex(headers,[/^nb de pages$/, /^nombre de pages$/]),
     pagination:headerIndex(headers,[/^pagination$/]),
-    repertoire:headerIndex(headers,[/^repertoire$/, /repertoire/]),
-    firstJpeg:headerIndex(headers,[/ref.*1er.*fichier.*numerique.*jpeg/, /1er.*fichier.*jpeg/, /jpeg/]),
-    firstTiff:headerIndex(headers,[/ref.*1er.*fichier.*numerique.*tiff/, /1er.*fichier.*tiff/, /tiff/]),
+    repertoire:headerIndex(headers,[/^repertoire$/, /repertoire/, /reper[0-9]+toire/, /rep[0-9]+rtoire/]),
+    firstJpeg:headerIndex(headers,[/ref.*1er.*fichier.*numerique.*jpeg/, /ref.*fichier.*numerique.*jpeg/, /1er.*fichier.*jpeg/, /jpeg/]),
+    firstTiff:headerIndex(headers,[/ref.*1er.*fichier.*numerique.*tiff/, /ref.*fichier.*numerique.*tiff/, /1er.*fichier.*tiff/, /tiff/]),
     produced:headerIndex(headers,[/nbre.*fichiers.*produits?/, /nombre.*fichiers.*produits?/, /nb.*fichiers.*produits?/, /fichiers.*produits?/]),
     observation:headerIndex(headers,[/^observation$/, /^observations$/, /observation.*prestataire/, /observations.*prestataire/, /commentaire.*prestataire/]),
     establishment:headerIndex(headers,[/^etablissement de conservation$/, /etablissement.*conservation/]),
