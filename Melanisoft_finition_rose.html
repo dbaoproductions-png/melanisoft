@@ -3183,7 +3183,8 @@ function melReviewRows(){
   return rows;
 }
 function melReviewSelect(key,status){
-  return '<label class="mel-review-status-label"><span class="small">Vérification du constat</span>'+
+  const label=String(key).startsWith('S|')?'Résultat du contrôle visuel':'Résultat de la vérification';
+  return '<label class="mel-review-status-label"><span class="small">'+label+'</span>'+
     '<select class="mel-review-status" data-key="'+esc(key)+'" aria-label="Résultat de vérification">'+
     MEL_REVIEW_OPTIONS.map(choice=>'<option value="'+esc(choice)+'"'+(choice===status?' selected':'')+'>'+
     esc(melReviewLabel(choice))+'</option>').join('')+'</select></label>';
@@ -3504,14 +3505,13 @@ function renderReviewTable(){
   melTextTarget('reviewProgress').textContent=doneA+' / '+a+' points automatiques vérifiés · '+
     doneS+' / '+n+' vues de l’échantillon ISO vérifiées. Les deux vérifications restent indépendantes.';
   const sampleBox=(sample,key,showDecision=true,showStatus=true)=>'<div class="review-sample">'+
-    '<div class="small">Échantillon ISO · lettre-code '+esc(sample.isoCode||'—')+
-    ' · seuils Ac '+esc(sample.isoAccept??'—')+' / Re '+esc(sample.isoReject??'—')+
-    ' · TIFF retenu en priorité, JPEG si absent</div>'+
+    '<div class="small">Fichier retenu : '+(sample.isoSourceKind==='JPEG (repli)'?
+      'JPEG de consultation (TIFF non disponible)':'TIFF de conservation')+'</div>'+
     (showStatus?melReviewSelect(key,melReviewStatus(key)):'')+
     (showDecision?melRefectionSelect(key):'')+melRefectionForm(key)+
     '<textarea class="mel-review-comment" data-key="'+esc(key)+'" placeholder="Contrôle visuel : cadrage, marges, lisibilité, couleur…">'+
     esc(MelReview.comments.get(key)||'')+'</textarea>'+
-    '<details class="review-panel"><summary>Les 8 points à contrôler sur cette vue</summary><div class="review-content">'+
+    '<details class="review-panel"><summary>Liste de vérification : 8 points</summary><div class="review-content">'+
     MEL_VISUAL_CHECKS.map((label,i)=>'<label class="mel-visual-check"><input type="checkbox" class="mel-check" data-key="'+
       esc(key)+'" data-point="'+i+'"'+(MelReview.checks.get(key)?.has(i)?' checked':'')+'>'+
       esc(label)+'</label>').join('')+'</div></details></div>';
@@ -3542,7 +3542,7 @@ function renderReviewTable(){
           '<td>'+melReviewSelect(key,melReviewStatus(key))+
           melRefectionSelect(key)+
           '<details class="review-simple-details" data-review-key="'+esc(key)+'"'+(MEL_REVIEW_EXPANDED.has(key)?' open':'')+'>'+
-          '<summary>Détails et observations</summary>'+detail+'</details></td></tr>';
+          '<summary>'+(isSample?'Contrôle visuel et observations':'Détails et observations')+'</summary>'+detail+'</details></td></tr>';
       }).join('')+'</tbody></table></div>'+
       (visible.length>5000?'<p class="small">Affichage limité aux 5 000 premiers groupes.</p>':'');
     return;
