@@ -3390,11 +3390,18 @@ function melGroupHypothesis(group,blocks){
     [...String(a.msg||'').matchAll(/Observation (?:de l’établissement|du prestataire)\s*:\s*«([^»]+)»/g)]
       .map(m=>m[1]));
   const suite=notes.find(x=>/suite date/i.test(x))?.trim();
-  if(counts&&sequence)return {
-    text:'L’écart entre les pages indiquées et les vues livrées pourrait être lié à la numérotation des images : vues de suite, ajout ou reprise de vues.'+
-      (suite?' La mention « '+suite+' » invite à vérifier cette piste.':''),
-    action:'Comparer la suite complète des JPEG et TIFF avec le fascicule et son récolement. Vérifier si une vue manque réellement ou si les numéros sont décalés.'
-  };
+  if(counts&&sequence){
+    const quantities=blocks.find(b=>b.category==='Pages et vues à comparer')?.description||'';
+    const match=quantities.match(/Récolement\s*:\s*(\d+)\s*pages?\.\s*Prestataire\s*:\s*(\d+)\s*fichiers produits/i);
+    const numbers=match?' ('+match[1]+' pages indiquées, '+match[2]+' vues livrées)':'';
+    return suite?{
+      text:'La mention « '+suite+' » suggère que le fascicule comporte une suite traitée séparément. Cela pourrait expliquer à la fois l’écart pages/vues'+numbers+' et la numérotation discontinue.',
+      action:'Vérifier les images du fascicule et de sa suite : toutes les pages sont-elles présentes, dans le bon ordre et avec les bons numéros ?'
+    }:{
+      text:'Le nombre de vues et leur numérotation pourraient être liés : découpage particulier du fascicule ou erreur de nommage.',
+      action:'Comparer le fascicule et toutes ses vues pour vérifier leur nombre, leur ordre et leurs numéros.'
+    };
+  }
   if(counts&&atypical)return {
     text:'Les deux constats pourraient avoir une même origine : ce fascicule comporte davantage de vues que le nombre de pages indiqué et que la plupart des autres fascicules. Un supplément, des pages ajoutées ou des vues de garde pourraient l’expliquer.',
     action:'Comparer le fascicule et les vues livrées ; rechercher un supplément ou des vues supplémentaires attendues.'
@@ -3437,9 +3444,25 @@ function melPublicationGapDetails(raw){
     priority:days>=14&&unexplained?'prioritaire':''
   };
 }
+// One fascicule can be named as an identifier and as JPEG/TIFF directories.
+// Those are not different bibliographic references. Preserve leaf image files
+// as supporting evidence, but display the fascicule identifier only once.
+function melFindingReferenceInfo(group,blocks){
+  const paths=[...new Set(blocks.flatMap(b=>b.paths||[]).filter(Boolean))];
+  const imagePaths=paths.filter(p=>/\.(?:jpe?g|tiff?)$/i.test(p));
+  const canonical=anomalyFasciculeKey({path:group.path,line:group.line});
+  const isFascicule=/\d{8}(?:_bis)?$/i.test(canonical)&&!/[\\/]/.test(canonical);
+  const placeholder=melReferenceIsPlaceholder(canonical);
+  return {
+    label:isFascicule?'Fascicule':'Référence',
+    reference:placeholder?'':canonical,
+    imagePaths
+  };
+}
 function melReviewDetailsHtml(group){
   const blocks=melConsolidatedFindingBlocks(group);
   const common=melGroupHypothesis(group,blocks);
+  const refs=melFindingReferenceInfo(group,blocks);
   const numbered=blocks.filter(b=>b.lines.length);
   const allLines=[...new Set(numbered.flatMap(b=>b.lines))];
   const sharedLine=numbered.length>1&&allLines.length===1?allLines[0]:'';
@@ -3451,33 +3474,37 @@ function melReviewDetailsHtml(group){
       (block.hypothesis&&!common?'<p><strong>Hypothèse :</strong> '+esc(block.hypothesis)+'</p>':'')+
       (block.action&&!common?'<p><strong>À vérifier :</strong> '+esc(block.action)+'</p>':'')+
       (block.lines.length&&!sharedLine?'<p class="small"><strong>Ligne'+(block.lines.length>1?'s':'')+' du récolement :</strong> '+esc(block.lines.join(', '))+'</p>':'')+
-      (block.paths.length===1?'<p class="small"><strong>Référence :</strong> '+esc(block.paths[0])+'</p>':'')+
-      (block.paths.length>1?'<details class="review-panel"><summary>'+block.paths.length+' références concernées</summary><div class="review-content">'+
-        block.paths.map(path=>'<p class="small review-file">'+esc(path)+'</p>').join('')+'</div></details>':'')+
       '</div>').join('')+
     (common?'<div class="review-signal"><strong>Hypothèse commune à vérifier</strong>'+
       '<p>'+esc(common.text)+'</p><p><strong>À vérifier :</strong> '+esc(common.action)+'</p></div>':'')+
     (sharedLine?'<p class="small"><strong>Ligne du récolement :</strong> '+esc(sharedLine)+'</p>':'')+
+    (refs.reference?'<p class="small"><strong>'+refs.label+' :</strong> '+esc(refs.reference)+'</p>':'')+
+    (refs.imagePaths.length?
+      '<details class="review-panel"><summary>'+refs.imagePaths.length+' fichier'+(refs.imagePaths.length>1?'s':'')+
+      ' image'+(refs.imagePaths.length>1?'s':'')+' concerné'+(refs.imagePaths.length>1?'s':'')+
+      '</summary><div class="review-content">'+
+      refs.imagePaths.map(p=>'<p class="small review-file">'+esc(p)+'</p>').join('')+
+      '</div></details>':'')+
     '</div>';
 }
 function melReviewDetailsPlain(group,options={}){
   const blocks=melConsolidatedFindingBlocks(group);
   const common=melGroupHypothesis(group,blocks);
+  const refs=melFindingReferenceInfo(group,blocks);
   const numbered=blocks.filter(b=>b.lines.length);
   const allLines=[...new Set(numbered.flatMap(b=>b.lines))];
   const sharedLine=numbered.length>1&&allLines.length===1?allLines[0]:'';
-  return blocks.map((block,i)=>{
-    const images=block.paths.filter(path=>/\.(?:jpe?g|tiff?)$/i.test(path));
-    return (block.title?(blocks.length>1?'Constat '+(i+1)+' — ':'')+block.title+' — ':'')+block.description+
-      (!common&&block.hypothesis?'\nHypothèse : '+block.hypothesis:'')+
-      (!common&&block.action?'\nÀ vérifier : '+block.action:'')+
-      (options.withImageList&&images.length?
-        '\nImages examinées ('+images.length+') : '+images.join(' ; '):'')+
-      (options.withLocations===false?'':
-        (block.lines.length&&!sharedLine?'\nLigne(s) du récolement : '+block.lines.join(', '):'')+
-        (block.paths.length?'\nRéférence(s) : '+block.paths.join(' ; '):''));
-  }).join('\n\n')+(common?'\n\nHypothèse commune à vérifier : '+common.text+'\nÀ vérifier : '+common.action:'')+
-    (options.withLocations===false||!sharedLine?'':'\nLigne du récolement : '+sharedLine);
+  return blocks.map((block,i)=>
+    (block.title?(blocks.length>1?'Constat '+(i+1)+' — ':'')+block.title+' — ':'')+
+    block.description+
+    (!common&&block.hypothesis?'\nHypothèse : '+block.hypothesis:'')+
+    (!common&&block.action?'\nÀ vérifier : '+block.action:'')+
+    (options.withLocations===false||sharedLine||!block.lines.length?'':'\nLigne(s) du récolement : '+block.lines.join(', '))
+  ).join('\n\n')+
+    (common?'\n\nHypothèse commune à vérifier : '+common.text+'\nÀ vérifier : '+common.action:'')+
+    (options.withLocations===false?'':(sharedLine?'\nLigne du récolement : '+sharedLine:'')+
+      (refs.reference?'\n'+refs.label+' : '+refs.reference:''))+
+    (options.withImageList&&refs.imagePaths.length?'\nFichiers image concernés ('+refs.imagePaths.length+') : '+refs.imagePaths.join(' ; '):'');
 }
 
 function renderReviewTable(){
