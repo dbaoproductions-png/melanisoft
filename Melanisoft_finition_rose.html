@@ -3481,7 +3481,7 @@ function melReviewDetailsHtml(group){
     (refs.reference?'<p class="small"><strong>'+refs.label+' :</strong> '+esc(refs.reference)+'</p>':'')+
     (refs.imagePaths.length?
       '<details class="review-panel"><summary>'+refs.imagePaths.length+' fichier'+(refs.imagePaths.length>1?'s':'')+
-      ' image'+(refs.imagePaths.length>1?'s':'')+' concerné'+(refs.imagePaths.length>1?'s':'')+
+      ' image concerné'+(refs.imagePaths.length>1?'s':'')+
       '</summary><div class="review-content">'+
       refs.imagePaths.map(p=>'<p class="small review-file">'+esc(p)+'</p>').join('')+
       '</div></details>':'')+
