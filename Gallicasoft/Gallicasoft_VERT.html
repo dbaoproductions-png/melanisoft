@@ -1327,7 +1327,7 @@
     const checks=found.map(item=>{
       const parsed=parseTomaison(item.tomaison);
       return {item,...parsed,issues:[...parsed.issues],information:[...parsed.information],
-        structureIssue:parsed.issues.length>0,chronologyIssue:false};
+        structureIssue:parsed.issues.length>0,chronologyIssue:false,numberSequenceIssue:false};
     });
     const addChronologyIssue=(check,message)=>{
       if(!check.issues.includes(message))check.issues.push(message);
@@ -1381,9 +1381,10 @@
         // Une même année de tomaison peut être réutilisée par erreur sur des
         // fascicules très éloignés ; ne pas créer de faux doublons interannuels.
         if(earlier&&earlier.date!==date&&gapDays(earlier.check,check)<=400){
-          addChronologyIssue(check,'Numéro '+check.issueNumber+
-            ' déjà observé le '+formatDateKey(earlier.date)+
-            ' dans la même série de tomaison.');
+          check.numberSequenceIssue=true;
+          addChronologyIssue(check,'Le numéro '+check.issueNumber+
+            ' est déjà attribué dans Gallica à un fascicule du '+formatDateKey(earlier.date)+
+            ' de la même série.');
         }else if(!earlier||gapDays(earlier.check,check)>400){
           seenNumbers.set(check.issueNumber,{date,check});
         }
@@ -1391,8 +1392,9 @@
           check.issueNumber<previous.issueNumber){
           // Si l'année a un défaut isolé, éviter une cascade dans la série.
           if(!suspectYear.has(check)&&!suspectYear.has(previous)){
-            addChronologyIssue(check,'Numéro '+check.issueNumber+' inférieur au numéro '+
-              previous.issueNumber+' précédent dans la même série : vérifier une éventuelle renumérotation.');
+            check.numberSequenceIssue=true;
+            addChronologyIssue(check,'Le fascicule précédent de la même série (du '+formatDateKey(firstDateKey(previous.item.dateKey))+') porte le numéro '+previous.issueNumber+
+              ' : la numérotation revient à '+check.issueNumber+'.');
           }
         }
         previous=check;
@@ -1567,7 +1569,7 @@
       return {hypothesis:'Un décalage systématique de numérotation ou une différence de convention entre les deux sources pourrait expliquer la série.',evidence:group.description,action:'Comparer les numéros imprimés au début, à la fin et à plusieurs endroits de la série. Vérifier quelle source est correcte.'};
     }
     if(group.kind==='Série de tomaisons à vérifier'){
-      return {hypothesis:'Une même erreur de saisie ou une renumérotation réelle pourrait expliquer plusieurs constats de cette série.',evidence:group.description,action:'Vérifier la chronologie et les numéros imprimés des fascicules de la série. Ne pas conclure à une erreur de saisie sans consulter les originaux.'};
+      return {hypothesis:'Plusieurs erreurs de saisie des numéros de fascicules ou un changement de numérotation du journal pourraient expliquer ces constats.',evidence:group.description,action:'Comparer les numéros enregistrés dans Gallica avec ceux imprimés sur les journaux. Vérifier si l’incohérence vient des notices Gallica ou de la numérotation du journal lui-même.'};
     }
     return null;
   }
@@ -1743,10 +1745,13 @@
             const priority=check.crossStatus==='Divergent'?'Prioritaire — divergence entre sources':
               check.structureIssue?'À vérifier — structure':
               check.crossStatus==='Concordant'?'Secondaire — numéro concordant':'À vérifier — numéro non comparable';
-            const finding='Tomaison Gallica : « '+(check.raw||'—')+' » — '+check.issues.join(' ')+
-              (check.crossStatus==='Concordant'?' Numéro concordant avec le récolement ; cela ne valide ni l’année ni l’édition.':'');
+            const finding=(check.numberSequenceIssue?'Numérotation indiquée dans Gallica : « '+(check.raw||'—')+' ». ':'Tomaison indiquée dans Gallica : « '+(check.raw||'—')+' ». ')+check.issues.join(' ')+
+              (check.numberSequenceIssue?' Il peut s’agir d’une erreur de saisie ou d’un changement réel de numérotation.':'')+
+              (check.crossStatus==='Concordant'?' Le numéro correspond à celui du récolement, mais l’année et l’édition restent à vérifier.':check.crossStatus==='Non comparable'?' Le récolement ne permet pas de comparer les numéros.':'')+
+              ' Comparer les mentions de Gallica avec celles imprimées sur le fascicule numérisé.';
             const divergence=check.crossStatus==='Divergent';
-            const anomaly=makeAnomaly(divergence?'TOMAISON_NUMERO_DIVERGENT':'TOMAISON_INCOHERENTE',divergence?'Numéro de fascicule divergent entre sources':'Tomaison absente, mal structurée ou incohérente','ALERTE',{state:check.item,title,cote,finding:priority+'. '+finding});
+            const anomaly=makeAnomaly(divergence?'TOMAISON_NUMERO_DIVERGENT':'TOMAISON_INCOHERENTE',divergence?'Numéro de fascicule différent dans le récolement et Gallica':check.numberSequenceIssue&&!check.structureIssue?'Numérotation des fascicules à vérifier':'Tomaison à vérifier','ALERTE',{state:check.item,title,cote,finding});
+            anomaly.numberSequenceIssue=check.numberSequenceIssue;
             anomaly.priority=priority;anomaly.priorityRank=check.crossStatus==='Divergent'?0:check.structureIssue?1:check.crossStatus==='Concordant'?3:2;
             anomalies.push(anomaly);
           }
@@ -1984,7 +1989,7 @@
     // Une série de notices consécutives portant la même famille d'incohérence
     // de tomaison est un dossier de travail, jamais une correction implicite.
     const tomaisonAnomalies=anomalies.filter(a=>a.type==='TOMAISON_INCOHERENTE'&&
-      (/déjà observé/i.test(a.finding)||/inférieur au numéro/i.test(a.finding))&&
+      a.numberSequenceIssue&&
       !groupedAnomalies.has(a)).sort((a,b)=>dateKeyTimestamp(a.dateGallica)-dateKeyTimestamp(b.dateGallica));
     let series=[];
     const saveSeries=()=>{
@@ -1992,9 +1997,8 @@
       series.forEach(a=>groupedAnomalies.add(a));
       verificationGroups.push({kind:'Série de tomaisons à vérifier',
         title:series[0].title,cote:series[0].cote,
-        description:series.length+' notices rapprochées chronologiquement avec numéros répétés ou régressifs entre '+
-          formatDateKey(series[0].dateGallica)+' et '+formatDateKey(series[series.length-1].dateGallica)+
-          '. Examiner la série et les exemplaires ; chaque anomalie reste conservée.',
+        description:'Entre le '+formatDateKey(series[0].dateGallica)+' et le '+formatDateKey(series[series.length-1].dateGallica)+
+          ', '+series.length+' fascicules présentent des numéros déjà utilisés ou inférieurs à ceux des fascicules précédents de la même série.',
         anomalies:[...series]});
       series=[];
     };
