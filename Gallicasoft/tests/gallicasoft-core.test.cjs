@@ -376,7 +376,7 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.equal(resultAbsence.summary.absentNotFoundCount,1);
   assert.match(api.explainCoverage(resultAbsence.summary),/Toutes les 2 références livrées ont été rapprochées/);
   assert.match(api.explainCoverage(resultAbsence.summary),/aucun fascicule livré ne reste sans correspondance/);
-  assert.match(api.explainUncontestedAbsences(resultAbsence.summary),/ne créent pas de dossier de vérification automatique/);
+  assert.match(api.explainUncontestedAbsences(resultAbsence.summary),/Aucune anomalie d’intégration détectée/);
   assert.match(api.explainCoverage({...resultAbsence.summary,unmatchedReferences:1}),/1 référence\(s\) livrée\(s\)/);
   assert.equal(api.explainUncontestedAbsences({...resultAbsence.summary,absentNotFoundCount:0}),'');
 
@@ -403,7 +403,7 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   assert.ok(!resultAbsence.anomalies.some(a=>a.type==='INTEGRE_NON_ATTENDU'));
   assert.equal(resultAbsence.compensationCases[0].pages,2);
   assert.equal(resultAbsence.compensationCases[0].absentState.id,'2');
-  assert.ok(html.includes("paragraph('Absences déclarées'"),'Le résumé doit distinguer les absences déclarées des anomalies');
+  assert.ok(html.includes("paragraph('Fascicules signalés manquants'"),'Le résumé doit distinguer les absences déclarées des anomalies');
   assert.ok(html.includes('Exhaustivité.</strong>'),'La synthèse doit être organisée par domaine');
   assert.ok(html.includes('Compensations de pages possibles'),'Le rapport doit rendre les hypothèses visibles');
   assert.equal(resultAbsence.absenceLinks.filter(a=>a.status==='Présent dans Gallica').length,1);
