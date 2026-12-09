@@ -91,8 +91,8 @@ test('Same fascicule identifier and TIFF folder count as one reference',()=>{
   assert.equal(info.imagePaths.length,0);
   const html=f.melReviewDetailsHtml(g1);
   assert.doesNotMatch(html,/2 références concernées/);
-  assert.doesNotMatch(html,/BEP_TOULOUSE_DEMOCRATIE\\/TIFF\\/1945\\/FRB315556101_P011_19451120/);
-  assert.equal((html.match(/<strong>Fascicule :<\\/strong>/g)||[]).length,1);
+  assert.ok(!html.includes('BEP_TOULOUSE_DEMOCRATIE/TIFF/1945/FRB315556101_P011_19451120'));
+  assert.equal(html.split('<strong>Fascicule :</strong>').length-1,1);
 });
 test('Real image files remain individually available for checking',()=>{
   const g={path:i,items:[
