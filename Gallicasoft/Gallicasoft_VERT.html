@@ -1573,6 +1573,21 @@
     }
     return null;
   }
+  function multipleDateText(dateKey,leftCount,rightCount){
+    const range=String(dateKey).includes('-');
+    const date=formatDateKey(dateKey);
+    const when=range?'pour la période du '+date.replace(' – ',' au '):'à la date du '+date;
+    const where=range?'cette période':'cette date';
+    const nature=rightCount>1?'Plusieurs documents Gallica pour une même '+(range?'période':'date'):'Plusieurs références du récolement pour une même '+(range?'période':'date');
+    const gallica=rightCount===0?'Aucun document Gallica ne porte exactement '+where+'.':
+      rightCount===1?'Gallica contient un document '+when+'.':'Gallica contient '+formatNumber(rightCount)+' documents '+when+'.';
+    const reco=leftCount===0?'Le récolement ne comporte aucune référence portant exactement '+where+'.':
+      leftCount===1?'Le récolement comporte une seule référence portant exactement '+where+'.':
+      'Le récolement comporte '+formatNumber(leftCount)+' références portant exactement '+where+'.';
+    const action=rightCount>1?'Vérifier si ces documents correspondent à un ou plusieurs fascicules livrés par le prestataire.':
+      'Vérifier comment les fascicules livrés correspondent aux documents Gallica.';
+    return {nature,finding:gallica+' '+reco+' '+action};
+  }
   function compareData(recoParsed,gallicaParsed,options={}){
     const resolution=verifyComparableCollections(recoParsed,gallicaParsed);
     const checkTomaison=options.checkTomaison!==false;
@@ -1656,9 +1671,10 @@
         const left=byWantedDate.get(dateKey)||[],right=byStateDate.get(dateKey)||[];
         if(left.length>1||right.length>1){
           duplicateDates++;
-          anomalies.push(makeAnomaly('DATE_MULTIPLE','Plusieurs fascicules associés à la même date','ALERTE',{
+          const message=multipleDateText(dateKey,left.length,right.length);
+          anomalies.push(makeAnomaly('DATE_MULTIPLE',message.nature,'ALERTE',{
             expected:left[0],state:right[0],title,cote,dateKey,documents:right,
-            finding:left.length+' référence(s) au récolement avec exactement cette date/plage et '+right.length+' ligne(s) Gallica. '+(left.length===0?'Des références à date simple ou plage différente peuvent néanmoins couvrir cette période. ':'')+'Examiner tous les documents concernés avant de conclure à un doublon.'
+            finding:message.finding
           }));
         }
       }
@@ -3022,7 +3038,7 @@
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,simpleRecoIssue,simpleGallicaIssue,uniqueStartPairs,
     explainCoverage,paginationText,explainUncontestedAbsences,declaredAbsenceText,summaryNoteHtml,dateRangeProblem,
     verifyComparableCollections,
-    REVIEW_STATES,anomalyIdentity,sampleIdentity,unifiedReviewRows,verificationDocumentLinks,diagnoseVerificationGroup,diagnosticHtml,groupReviewRows,sourcePreview,followupScope,makeFollowupData,restoreFollowup,groupAutomaticControls,
+    REVIEW_STATES,anomalyIdentity,sampleIdentity,unifiedReviewRows,verificationDocumentLinks,diagnoseVerificationGroup,multipleDateText,diagnosticHtml,groupReviewRows,sourcePreview,followupScope,makeFollowupData,restoreFollowup,groupAutomaticControls,
      suggestOLLCode,buildOLLRepairRows,selectedManualRepairs,manualRepairCode,OLL_HEADERS,OLL_CODES
   };
 
