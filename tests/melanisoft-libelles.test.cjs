@@ -13,11 +13,12 @@ const f=new Function(
   "const melReadableLongDate=d=>d.slice(6,8)+'/'+d.slice(4,6)+'/'+d.slice(0,4);\n"+
   "const validDate=d=>/^\\d{8}$/.test(d);\n"+
   "const anomalyBusinessLabel=a=>'Autre point';\n"+
+  "const anomalyFasciculeKey=a=>String(a.path||'').replace(/\\\\/g,'/').split('/').pop().replace(/\\.(?:jpe?g|tiff?)$/i,'').replace(/_\\d{4}$/,'');\n"+
   "const esc=s=>String(s).replace(/</g,'&lt;').replace(/>/g,'&gt;');\n"+
   slice('function melCarefulNature(', 'function melGroupNature(')+
   slice('function anomalySentence(', 'function topAnomalies(')+
   slice('function melConsolidatedFindingBlocks(', 'function renderReviewTable(){')+
-  '\nreturn {melConsolidatedFindingBlocks,melGroupHypothesis,melReviewDetailsHtml,melReviewDetailsPlain,melPublicationGapDetails};'
+  '\nreturn {melConsolidatedFindingBlocks,melGroupHypothesis,melFindingReferenceInfo,melReviewDetailsHtml,melReviewDetailsPlain,melPublicationGapDetails};'
 )();
 const i='FRB315556101_P011_19451120';
 const count=(path,initial,produced,line,extra='')=>({
@@ -27,14 +28,15 @@ const count=(path,initial,produced,line,extra='')=>({
     produced+' JPEG et '+produced+' TIFF. '+extra
 });
 const seq=[
-  {control:26,path:'JPEG07/1945/'+i,msg:'La suite des vues n’est pas continue.'},
-  {control:27,path:'TIFF/1945/'+i,msg:'Le fascicule ne commence pas par la vue 0001.'},
-  {control:26,path:'JPEG07/1945/'+i,
-   msg:'Diagnostic d’exhaustivité du fascicule : vue 0001 absente dans les deux formats ; vue supplémentaire 0005.'}
+  {control:26,path:'BEP_TOULOUSE_DEMOCRATIE/JPEG07/1945/'+i,
+   msg:'La suite des vues n’est pas continue. Une ou plusieurs vues semblent manquer.'}
 ];
-const g1={path:i,items:[count(i,2,4,43,
-  'Observation de l’établissement : « Suite date 19451120 ».'),
-  ...seq]};
+const g1={path:i,items:[
+  count(i,2,4,43,'Observation de l’établissement : « Suite date 19451120 ».'),
+  count('BEP_TOULOUSE_DEMOCRATIE/TIFF/1945/'+i,2,4,43,
+    'Observation de l’établissement : « Suite date 19451120 ».'),
+  ...seq
+]};
 test('No repeating non-informative disclaimers in page/view findings',()=>{
   const text=f.melReviewDetailsPlain(g1);
   assert.match(text,/Récolement : 2 pages.*Prestataire : 4 fichiers produits/);
@@ -81,6 +83,28 @@ test('8 August 1947 links two missing fields without asserting a defect',()=>{
   ]};
   assert.match(f.melReviewDetailsPlain(g),/Hypothèse commune/);
   assert.match(f.melReviewDetailsPlain(g),/ajout de la cote/);
+});
+test('Same fascicule identifier and TIFF folder count as one reference',()=>{
+  const blocks=f.melConsolidatedFindingBlocks(g1);
+  const info=f.melFindingReferenceInfo(g1,blocks);
+  assert.equal(info.reference,i);
+  assert.equal(info.imagePaths.length,0);
+  const html=f.melReviewDetailsHtml(g1);
+  assert.doesNotMatch(html,/2 références concernées/);
+  assert.doesNotMatch(html,/BEP_TOULOUSE_DEMOCRATIE\\/TIFF\\/1945\\/FRB315556101_P011_19451120/);
+  assert.equal((html.match(/<strong>Fascicule :<\\/strong>/g)||[]).length,1);
+});
+test('Real image files remain individually available for checking',()=>{
+  const g={path:i,items:[
+    {control:32,path:'BEP/JPEG07/1945/'+i+'/'+i+'_0002.jpg',
+     msg:'JPEG sans TIFF'},
+    {control:33,path:'BEP/TIFF/1945/'+i+'/'+i+'_0003.tif',
+     msg:'TIFF sans JPEG'}
+  ]};
+  const info=f.melFindingReferenceInfo(g,f.melConsolidatedFindingBlocks(g));
+  assert.equal(info.reference,i);
+  assert.equal(info.imagePaths.length,2);
+  assert.match(f.melReviewDetailsHtml(g),/2 fichiers image concernés/);
 });
 test('Historical Easter gap is short and qualified',()=>{
   const p=f.melPublicationGapDetails(
