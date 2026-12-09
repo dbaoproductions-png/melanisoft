@@ -3351,9 +3351,24 @@ function melConsolidatedFindingBlocks(group){
   const others=new Map();
   for(const item of items){
     if(used.has(item))continue;
-    const message=anomalySentence(item);
+    const periodic=Number(item.control)===22.5?melPublicationGapDetails(item.msg):null;
+    const atypical=Number(item.control)===35||
+      /nombre de vues atypique|valeur la plus fréquente du lot/i.test(String(item.msg||''));
+    const missingDate=/Date initiale non exploitable dans le récolement/i.test(String(item.msg||''));
+    const message=periodic?periodic.description:anomalySentence(item);
     const signature=message+'||'+String(item.line||'');
-    if(!others.has(signature))others.set(signature,{category:melCarefulNature(item),title:'',description:message,action:'',lines:[],paths:[],occurrences:0});
+    if(!others.has(signature))others.set(signature,{
+      category:atypical?'Nombre de vues inhabituel':melCarefulNature(item),
+      title:periodic?'Interruption entre deux fascicules':
+        atypical?'Plus de vues que d’habitude':missingDate?'Date du fascicule à compléter':'',
+      description:message,
+      hypothesis:periodic?periodic.hypothesis:
+        atypical?'Un numéro plus long, un supplément ou des vues ajoutées pourraient l’expliquer.':'',
+      action:periodic?periodic.action:
+        atypical?'Vérifier les pages du fascicule et le récolement.':
+        missingDate?'Lire la date sur le fascicule et compléter le récolement.':'',
+      lines:[],paths:[],occurrences:0
+    });
     const block=others.get(signature);
     block.occurrences++;
     if(item.line&&!block.lines.includes(String(item.line)))block.lines.push(String(item.line));
@@ -3362,24 +3377,92 @@ function melConsolidatedFindingBlocks(group){
   result.push(...others.values());
   return result;
 }
+// Keep observed facts distinct from possible explanations.
+function melGroupHypothesis(group,blocks){
+  const has=name=>blocks.some(b=>b.category===name);
+  const counts=has('Pages et vues à comparer');
+  const sequence=has('Numérotation des vues à vérifier');
+  const atypical=has('Nombre de vues inhabituel');
+  const missingSource=has('Information manquante dans le récolement');
+  const missingDate=has('Date initiale à confirmer dans le récolement');
+  const notes=(group.items||[]).flatMap(a=>
+    [...String(a.msg||'').matchAll(/Observation (?:de l’établissement|du prestataire)\s*:\s*«([^»]+)»/g)]
+      .map(m=>m[1]));
+  const suite=notes.find(x=>/suite date/i.test(x));
+  if(counts&&sequence)return {
+    text:'L’écart entre les pages indiquées et les vues livrées pourrait être lié à la numérotation des images : vues de suite, ajout ou reprise de vues.'+
+      (suite?' La mention « '+suite+' » invite à vérifier cette piste.':''),
+    action:'Comparer la suite complète des JPEG et TIFF avec le fascicule et son récolement. Vérifier si une vue manque réellement ou si les numéros sont décalés.'
+  };
+  if(counts&&atypical)return {
+    text:'Les deux constats pourraient avoir une même origine : ce fascicule comporte davantage de vues que le nombre de pages indiqué et que la plupart des autres fascicules. Un supplément, des pages ajoutées ou des vues de garde pourraient l’expliquer.',
+    action:'Comparer le fascicule et les vues livrées ; rechercher un supplément ou des vues supplémentaires attendues.'
+  };
+  if(missingSource&&missingDate)return {
+    text:'La ligne du récolement pourrait avoir été renseignée partiellement, notamment lors de l’ajout de la cote. Cela expliquerait les deux informations manquantes, sans prouver une erreur dans les images.',
+    action:'Vérifier la date imprimée et l’établissement de conservation, puis compléter la ligne du récolement.'
+  };
+  return null; // No artificial common cause between unrelated findings.
+}
+function melPublicationGapDetails(raw){
+  const msg=String(raw||'');
+  const match=msg.match(/(\d+)\s*jours entre\s*(\d{8})\s*et\s*(\d{8})/i);
+  if(!match)return null;
+  const days=Number(match[1]);
+  const context=msg.split(' Contexte du calendrier : ')[1]||'';
+  const num=pattern=>Number((context.match(pattern)||[])[1]||0);
+  const documented=num(/(\d+)\s*date\(s\) explicitement absente\(s\)/);
+  const normal=num(/(\d+)\s*jour\(s\) de non-parution habituelle/);
+  const unexplained=num(/(\d+)\s*date\(s\) de parution possible non expliquée\(s\)/);
+  const holiday=(context.match(/repère\(s\) calendaire\(s\) à confirmer\s*:\s*([^;.]+)/)||[])[1]||'';
+  const facts=['Du '+melReadableLongDate(match[2])+' au '+melReadableLongDate(match[3])+
+    ' : '+days+' jours entre deux fascicules datés.'];
+  if(documented)facts.push('Le récolement signale '+documented+' absence'+(documented>1?'s':'')+'.');
+  if(normal)facts.push(normal+' jour'+(normal>1?'s':'')+' correspond'+(normal>1?'ent':'')+
+    ' à une non-parution habituelle supposée.');
+  if(holiday)facts.push('Jour férié à prendre en compte : '+holiday.trim()+'.');
+  if(unexplained)facts.push('Reste '+unexplained+' date'+(unexplained>1?'s':'')+' de parution possible à expliquer.');
+  const hypothesis=unexplained>=5?
+    'Une interruption de publication ou des fascicules absents de la livraison pourraient expliquer cet intervalle.':
+    holiday&&!unexplained?
+      'Une non-parution autour du jour férié pourrait expliquer cet intervalle.':
+      unexplained?
+        'Un fascicule peut manquer, ou le titre a pu ne pas paraître à cette date.':
+        'L’intervalle pourrait correspondre aux jours sans publication habituelle.';
+  return {
+    description:facts.join(' '),
+    hypothesis,
+    action:'Comparer les numéros imprimés des fascicules voisins et vérifier le calendrier de publication.',
+    priority:days>=14&&unexplained?'prioritaire':''
+  };
+}
 function melReviewDetailsHtml(group){
   const blocks=melConsolidatedFindingBlocks(group);
-  return '<div class="review-signals">'+blocks.map(block=>
-    '<div class="review-signal">'+
-    (block.title?'<strong>'+esc(block.title)+'</strong>':'')+
-    '<p>'+esc(block.description)+'</p>'+
-    (block.action?'<p><strong>Action proposée :</strong> '+esc(block.action)+'</p>':'')+
-    (block.lines.length?'<p class="small"><strong>Ligne'+(block.lines.length>1?'s':'')+' du récolement :</strong> '+esc(block.lines.join(', '))+'</p>':'')+
-    (block.paths.length===1?'<p class="small"><strong>Référence :</strong> '+esc(block.paths[0])+'</p>':'')+
-    (block.paths.length>1?'<details class="review-panel"><summary>'+block.paths.length+' références concernées (afficher)</summary><div class="review-content">'+
-      block.paths.map(path=>'<p class="small review-file">'+esc(path)+'</p>').join('')+'</div></details>':'')+
-    '</div>').join('')+'</div>';
+  const common=melGroupHypothesis(group,blocks);
+  return '<div class="review-signals">'+
+    (common?'<div class="review-signal"><strong>Hypothèse commune à vérifier</strong>'+
+      '<p>'+esc(common.text)+'</p><p><strong>À vérifier :</strong> '+esc(common.action)+'</p></div>':'')+
+    blocks.map((block,i)=>
+      '<div class="review-signal">'+
+      (block.title?'<strong>'+(blocks.length>1?'Constat '+(i+1)+' — ':'')+esc(block.title)+'</strong>':'')+
+      '<p>'+esc(block.description)+'</p>'+
+      (block.hypothesis&&!common?'<p><strong>Hypothèse :</strong> '+esc(block.hypothesis)+'</p>':'')+
+      (block.action&&!common?'<p><strong>À vérifier :</strong> '+esc(block.action)+'</p>':'')+
+      (block.lines.length?'<p class="small"><strong>Ligne'+(block.lines.length>1?'s':'')+' du récolement :</strong> '+esc(block.lines.join(', '))+'</p>':'')+
+      (block.paths.length===1?'<p class="small"><strong>Référence :</strong> '+esc(block.paths[0])+'</p>':'')+
+      (block.paths.length>1?'<details class="review-panel"><summary>'+block.paths.length+' références concernées</summary><div class="review-content">'+
+        block.paths.map(path=>'<p class="small review-file">'+esc(path)+'</p>').join('')+'</div></details>':'')+
+      '</div>').join('')+'</div>';
 }
 function melReviewDetailsPlain(group,options={}){
-  return melConsolidatedFindingBlocks(group).map(block=>{
+  const blocks=melConsolidatedFindingBlocks(group);
+  const common=melGroupHypothesis(group,blocks);
+  const prefix=common?'Hypothèse commune à vérifier : '+common.text+'\nÀ vérifier : '+common.action+'\n\n':'';
+  return prefix+blocks.map((block,i)=>{
     const images=block.paths.filter(path=>/\.(?:jpe?g|tiff?)$/i.test(path));
-    return (block.title?block.title+' — ':'')+block.description+
-      (block.action?'\nAction proposée : '+block.action:'')+
+    return (block.title?(blocks.length>1?'Constat '+(i+1)+' — ':'')+block.title+' — ':'')+block.description+
+      (!common&&block.hypothesis?'\nHypothèse : '+block.hypothesis:'')+
+      (!common&&block.action?'\nÀ vérifier : '+block.action:'')+
       (options.withImageList&&images.length?
         '\nImages examinées ('+images.length+') : '+images.join(' ; '):'')+
       (options.withLocations===false?'':
