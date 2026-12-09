@@ -2039,7 +2039,7 @@
       {domain:'Sources',name:'Lignes du récolement à examiner',status:recoParsed.diagnostics.ignoredRows?.length?'ALERTE':'OK',count:recoParsed.diagnostics.ignoredRows?.length||0,detail:(recoParsed.diagnostics.ignoredRows||[]).map(p=>'Ligne '+p.line+' : '+p.reason+(p.reference?' ('+p.reference+')':'')).join(' ; ')||'Aucune ligne ambiguë écartée.'},
       {domain:'Pages',name:'Nombre de pages renseigné au récolement',status:summary.unknownRecoPages?'ALERTE':'OK',count:summary.unknownRecoPages,detail:summary.unknownRecoPages?qty(summary.unknownRecoPages,'référence sans pagination exploitable','références sans pagination exploitable')+'. Les totaux portent sur les valeurs renseignées.':'Le nombre de fichiers produits est renseigné pour toutes les références retenues.'},
       {domain:'Récolement',name:'Fascicules déclarés absents',status:absenceLinks.length?'ALERTE':'OK',
-        count:absenceLinks.length,detail:absenceLinks.length?qty(absenceLinks.length,'absence datée','absences datées')+' au récolement : '+qty(absentNotFoundCount,'absence non contredite par Gallica','absences non contredites par Gallica')+' ; '+qty(absentPresentCount,'document retrouvé à la même date','documents retrouvés à la même date')+' ; '+qty(absentCoveredCount,'date couverte par une plage','dates couvertes par une plage')+' ; '+qty(absentAmbiguousCount,'cas ambigu','cas ambigus')+'. Ces absences ne sont pas comptées comme des livraisons.':'Aucune déclaration d’absence datée reconnue.'},
+        count:absenceLinks.length,detail:declaredAbsenceText(summary,recoParsed.diagnostics)},
       {domain:'Pages',name:'Répartition des pages entre fascicules rapprochés',status:symmetricPageCases.length?'ALERTE':'OK',
         count:symmetricPageCases.length,detail:symmetricPageCases.length?qty(symmetricPageCases.length,'compensation possible','compensations possibles')+' entre déficit et excédent de pages. Vérifier la répartition sur les originaux ; aucun recalcul automatique.':'Aucune compensation possible entre fascicules rapprochés détectée.'},
       {domain:'Dates',name:'Validité des plages de dates Gallica',status:invalidStateRanges?'ALERTE':'OK',
@@ -2228,10 +2228,29 @@
         ' document(s) Gallica correspondent à une déclaration « Document absent » du récolement.':'');
   }
   function explainUncontestedAbsences(summary){
-    if(!summary.absentNotFoundCount)return '';
-    return summary.absentNotFoundCount+' fascicule(s) déclaré(s) absent(s) au récolement ne sont pas retrouvés dans Gallica. '+
-      'Cette concordance des absences n’est pas, à elle seule, une anomalie : ces cas restent tracés dans « Absences_declarees » '+
-      'mais ne créent pas de dossier de vérification automatique. Leur absence peut toujours être contrôlée sur les originaux.';
+    const n=summary.absentNotFoundCount||0;
+    if(!n)return '';
+    return n===1?'Un fascicule signalé manquant dans le récolement n’a pas été retrouvé dans Gallica. Aucune anomalie d’intégration détectée pour ce fascicule.':
+      formatNumber(n)+' fascicules signalés manquants dans le récolement n’ont pas été retrouvés dans Gallica. Aucune anomalie d’intégration détectée pour ces fascicules.';
+  }
+  function declaredAbsenceText(summary,diagnostics={}){
+    const qty=(n,singular,plural)=>formatNumber(n)+' '+(n===1?singular:plural);
+    const total=summary.absentDeclaredCount||0,missing=summary.absentNotFoundCount||0;
+    const present=summary.absentPresentCount||0,covered=summary.absentCoveredCount||0,ambiguous=summary.absentAmbiguousCount||0;
+    const undated=(diagnostics.ignoredRows||[]).filter(r=>r.reason==='Absence déclarée sans date exploitable').length;
+    const parts=[];
+    if(total&&missing===total){
+      parts.push(total===1?'Le prestataire signale un fascicule manquant dans le récolement. Il n’a pas été retrouvé dans Gallica. Aucune anomalie d’intégration détectée sur ce point.':
+        'Le prestataire signale '+formatNumber(total)+' fascicules manquants dans le récolement. Aucun de ces fascicules n’a été retrouvé dans Gallica. Aucune anomalie d’intégration détectée sur ce point.');
+    }else if(total){
+      parts.push('Le prestataire signale '+qty(total,'fascicule manquant avec une date exploitable','fascicules manquants avec une date exploitable')+' dans le récolement.');
+      if(missing)parts.push(qty(missing,'n’a pas été retrouvé','n’ont pas été retrouvés')+' dans Gallica.');
+      if(present)parts.push(qty(present,'document Gallica porte exactement la même date','documents Gallica portent exactement la même date')+' qu’un fascicule signalé manquant. Vérifier les documents concernés.');
+      if(covered)parts.push(qty(covered,'date figure dans une plage de dates Gallica','dates figurent dans des plages de dates Gallica')+', sans preuve que les fascicules sont présents.');
+      if(ambiguous)parts.push(qty(ambiguous,'cas reste','cas restent')+' à identifier.');
+    }else if(!undated)parts.push('Aucun fascicule signalé manquant n’a été identifié dans le récolement.');
+    if(undated)parts.push('Pour '+qty(undated,'autre fascicule signalé manquant','autres fascicules signalés manquants')+', la date doit être précisée avant de pouvoir vérifier Gallica.');
+    return parts.join(' ');
   }
   function summaryNoteHtml(result){
     const s=result.summary;
@@ -2252,20 +2271,7 @@
     const pages=pageText+' '+(s.pageMismatchCount?qty(s.pageMismatchCount,'écart de pagination','écarts de pagination')+' à vérifier à l’échelle des fascicules.':'Aucun écart individuel détecté sur les rapprochements comparables.')+
       (compensations?' '+qty(compensations,'hypothèse de compensation','hypothèses de compensation')+' à vérifier.':'')+
       (s.unknownRecoPages?' Les totaux portent sur les valeurs renseignées ; '+qty(s.unknownRecoPages,'référence sans pagination exploitable','références sans pagination exploitable')+'.':'');
-    const undated=(result.recoDiagnostics?.ignoredRows||[]).filter(r=>r.reason==='Absence déclarée sans date exploitable').length;
-    const absences=[];
-    if(s.absentDeclaredCount){
-      if(s.absentNotFoundCount===s.absentDeclaredCount)absences.push(qty(s.absentDeclaredCount,'absence datée déclarée','absences datées déclarées')+' au récolement, '+(s.absentDeclaredCount===1?'non contredite':'toutes non contredites')+' par Gallica. Aucun dossier automatique pour ce seul motif.');
-      else{
-        absences.push(qty(s.absentDeclaredCount,'absence datée déclarée','absences datées déclarées')+' au récolement.');
-        if(s.absentNotFoundCount)absences.push(qty(s.absentNotFoundCount,'absence non contredite','absences non contredites')+' par Gallica (sans dossier automatique pour ce seul motif).');
-        if(s.absentPresentCount)absences.push(qty(s.absentPresentCount,'document retrouvé à la date exacte','documents retrouvés à la date exacte')+' : vérifier la déclaration d’absence.');
-        if(s.absentCoveredCount)absences.push(qty(s.absentCoveredCount,'date couverte par une plage','dates couvertes par une plage')+', sans preuve de présence du fascicule.');
-        if(s.absentAmbiguousCount)absences.push(qty(s.absentAmbiguousCount,'cas ambigu','cas ambigus')+' à examiner.');
-      }
-    }
-    if(undated)absences.push(qty(undated,'déclaration supplémentaire sans date exploitable','déclarations supplémentaires sans date exploitable')+' à préciser.');
-    if(!absences.length)absences.push('Aucune déclaration d’absence reconnue.');
+    const absenceText=declaredAbsenceText(s,result.recoDiagnostics);
     const dates=s.regularityBreakCount?qty(s.regularityBreakCount,'rupture de calendrier','ruptures de calendrier')+' à examiner.':'Aucune rupture de régularité détectée.';
     const dateNotes=(s.invalidStateRanges?' '+qty(s.invalidStateRanges,'plage de dates incohérente exclue','plages de dates incohérentes exclues')+' du rapprochement automatique.':'')+
       (s.blankStateDates&&s.missingCount?' Des dates Gallica non exploitables peuvent expliquer une partie des références non rapprochées.':'');
@@ -2277,7 +2283,7 @@
     return '<strong>'+escapeHtml(heading)+'</strong>'+
       paragraph('Rapprochement des fascicules',coverage)+
       (s.rangeStartMatchCount?paragraph('Rapprochements par début de plage',qty(s.rangeStartMatchCount,'rapprochement','rapprochements')+' par concordance du début de plage, du numéro et de la pagination. Pas d’alerte pour ce seul motif.'):'')+
-      paragraph('Pagination',pages)+paragraph('Absences déclarées',absences.join(' '))+
+      paragraph('Pagination',pages)+paragraph('Fascicules signalés manquants',absenceText)+
       paragraph('Dates et régularité',dates+dateNotes)+paragraph('Tomaisons',tomaisons);
   }
   function renderResult(){
@@ -2296,7 +2302,7 @@
     $('report').className='report';
     $('report').innerHTML=`<p><strong>Périmètre.</strong> ${formatNumber(summary.expectedCount)} fascicule(s) du récolement ont été comparés à ${formatNumber(summary.integratedCount)} ligne(s) de l’état Gallica${summary.excludedByDecision?`, après exclusion de ${formatNumber(summary.excludedByDecision)} ligne(s) dont la décision n’est pas « Admission partielle »`:''}.</p>
       <p><strong>Exhaustivité.</strong> La différence brute est de ${summary.documentDelta>0?'+':''}${summary.documentDelta} entre les références et les documents Gallica. ${summary.fullCoverage?'Toutes les références et tous les documents ont été rapprochés'+(summary.groupedDocuments?', sous réserve de confirmer les regroupements documentaires':''):'Le rapprochement n’est pas complet : '+summary.unmatchedReferences+' référence(s) et '+summary.unmatchedDocuments+' document(s) restent sans correspondance stricte'}. ${summary.groupedDocuments} regroupement(s) documentaire(s) à confirmer et ${summary.rangeDateOffsets} décalage(s) de début de plage. ${summary.matchedExpectedCount} références et ${summary.matchedStateCount} documents sont rapprochés. Le rapprochement par cote et plage de dates identifie ${summary.missingCount} date(s) attendue(s) sans correspondance et ${summary.unexpectedCount} ligne(s) Gallica datée(s) absente(s) du récolement.</p>
-      <p><strong>Absences déclarées au récolement.</strong> ${summary.absentDeclaredCount} déclaration(s), dont ${summary.absentPresentCount} contredite(s) par un document Gallica, ${summary.absentNotFoundCount} non retrouvée(s), ${summary.absentCoveredCount} simplement couvertes par une plage et ${summary.absentAmbiguousCount} ambiguë(s). Les absences déclarées ne sont pas assimilées à des références livrées.</p>
+      <p><strong>Fascicules signalés manquants.</strong> ${escapeHtml(declaredAbsenceText(summary,result.recoDiagnostics))}</p>
       <p><strong>Compensations de pages possibles.</strong> ${summary.compensationCount} association(s) entre déficit de pages sur un fascicule et document déclaré absent avant ou après celui-ci. Ce rapprochement ne modifie aucun total ni aucune demande de réfection.</p>
       <p><strong>Correspondances probables.</strong> ${summary.candidateCount} suggestion(s) de proximité, dont ${candidateStats(result).confirmed} confirmée(s) et ${candidateStats(result).rejected} écartée(s) par le contrôleur. ${summary.systematicShiftCount} séquence(s) de décalage identique ; ces propositions ne remplacent pas le contrôle visuel.</p>
       <p><strong>Dates et régularité.</strong> ${summary.blankStateDates} ligne(s) Gallica ne comportent pas de date exploitable et ${summary.duplicateDates} date(s) regroupent plusieurs fascicules. La périodicité probable a été déterminée pour ${summary.periodicityDeterminedCount} titre(s) à partir du récolement ; ${summary.regularityBreakCount} rupture(s) du calendrier Gallica regroupent ${summary.missingCount} fascicule(s) attendu(s) non retrouvé(s). Ces cas nécessitent une revue manuelle du calendrier.</p>
@@ -2328,7 +2334,7 @@
       '<p><strong>Pagination.</strong> '+summary.pageMismatchCount+' écart(s) sur documents rapprochés, pour un écart global de '+summary.pageDelta+' page(s). Un total proche ne démontre pas à lui seul la conformité individuelle.</p>'+
       '<p><strong>Plages de dates.</strong> '+summary.invalidStateRanges+' plage(s) de dates incohérente(s) exclue(s) du rapprochement automatique.</p>'+
       '<p><strong>Compensations entre fascicules.</strong> '+summary.symmetricPageCount+' rapprochement(s) entre déficits et excédents de pages sont proposés, à confirmer sur les originaux, sans modifier la pagination.</p>'+
-      '<p><strong>Récolement et Gallica.</strong> '+summary.absentPresentCount+' correspondance(s) de date exacte pour des fascicules déclarés absents ; '+summary.absentNotFoundCount+' déclaration(s) non contredite(s) ; '+summary.absentCoveredCount+' date(s) couvertes par une plage ; '+summary.absentAmbiguousCount+' cas ambigu(s). '+escapeHtml(explainUncontestedAbsences(summary))+' '+summary.compensationCount+' répartition(s) de pages potentiellement compensées doivent être examinées sur les originaux.</p>'+
+      '<p><strong>Fascicules signalés manquants.</strong> '+escapeHtml(declaredAbsenceText(summary,result.recoDiagnostics))+'</p>'+
       '<p><strong>Réfections.</strong> '+repair+' constat(s) automatique(s) et '+manualRepair+' fascicule(s) issu(s) du contrôle manuel explicitement sélectionnés pour réfection. Aucune demande automatique.</p>'+
       '<p><strong>Conclusion générale.</strong> '+(summary.anomalyCount||summary.missingCount||summary.unexpectedCount||summary.pageMismatchCount||summary.metadataIssues||summary.tomaisonIssueCount||summary.groupedDocuments||summary.rangeDateOffsets||result.candidates.length
         ?'Le contrôle appelle des vérifications documentaires avant toute décision définitive de conformité ou de réfection. '
@@ -2560,8 +2566,8 @@
     <p>${result.summary.anomalyCount} constats automatiques conservés, réunis en ${result.summary.verificationGroupCount} dossiers de vérification. Les dossiers réunissent les constats liés, sans valider les hypothèses ni modifier les demandes de réfection.</p>
     <table><tr><th>Dossier</th><th>Type</th><th>N° des constats</th><th>Vérification à mener</th></tr>${dossierRows}</table>
     <h2>Documents déclarés absents au récolement</h2>
-    <p>${result.summary.absentDeclaredCount} déclaration(s) : ${result.summary.absentPresentCount} document(s) trouvé(s) dans Gallica ; ${result.summary.absentNotFoundCount} non retrouvé(s) ; ${result.summary.absentCoveredCount} dates couvertes par une plage ; ${result.summary.absentAmbiguousCount} cas ambigu(s). La qualification doit être confirmée sur les originaux.</p>
-    <p>${escapeHtml(explainUncontestedAbsences(result.summary))}</p>
+    <p>${escapeHtml(declaredAbsenceText(result.summary,result.recoDiagnostics))}</p>
+
     <table><tr><th>Date du récolement</th><th>Constat</th><th>ID Gallica</th><th>Pages Gallica</th><th>Observation</th></tr>${absenceRows}</table>
     <h2>Compensations de pages possibles</h2>
     <p>Les rapprochements suivants sont des hypothèses de ventilation des pages et ne modifient aucun bilan.</p>
@@ -2940,7 +2946,7 @@
     parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,compareData,
     detectSheetIndex,readWorkbookFile,buildResultsWorkbook,createManualSample,isoSampleSize,manualIsoPlan,createIsoManualSample,parseDeliveryReference,collectionMappingsFor,reportHtml,
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,simpleRecoIssue,simpleGallicaIssue,uniqueStartPairs,
-    explainCoverage,explainUncontestedAbsences,summaryNoteHtml,dateRangeProblem,
+    explainCoverage,explainUncontestedAbsences,declaredAbsenceText,summaryNoteHtml,dateRangeProblem,
     verifyComparableCollections,
     REVIEW_STATES,anomalyIdentity,sampleIdentity,unifiedReviewRows,verificationDocumentLinks,groupReviewRows,sourcePreview,followupScope,makeFollowupData,restoreFollowup,groupAutomaticControls,
      suggestOLLCode,buildOLLRepairRows,selectedManualRepairs,manualRepairCode,OLL_HEADERS,OLL_CODES
