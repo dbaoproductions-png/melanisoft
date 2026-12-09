@@ -588,8 +588,8 @@
     const raw=String(value??'').trim();
     if(!raw||/^#?n\/?a$/i.test(raw))return null;
     const base=raw.replace(/^.*[\\/]/,'').replace(/\.[A-Za-z0-9]+$/,'');
-    const bis=/_bis$/i.test(base);
-    const match=base.match(/(\d{8})(?:-(\d{8}))?(?:_bis)?$/i);
+    const bis=/_(?:bis|ter|quater|quinquies)$/i.test(base);
+    const match=base.match(/(\d{8})(?:-(\d{8}))?(?:_(?:bis|ter|quater|quinquies))?$/i);
     if(!match||!validYmd(match[1])||(match[2]&&!validYmd(match[2])))return null;
     const dateKey=[match[1],match[2]].filter(Boolean).join('-');
     const prefix=base.slice(0,match.index).replace(/_+$/,'');
@@ -918,7 +918,89 @@
     }
     return best.index;
   }
+  function canonicalSourceArk(value){
+    const m=String(value??'').match(/(?:ark:\/12148\/)?\b(cb[0-9]{7,}[0-9a-z])\b/i);
+    return m?'ark:/12148/'+m[1].toLowerCase():'';
+  }
+  function mainTitleKey(value){return normalizeText(String(value??'').split(/\r?\n|\s+\/\s+/)[0]);}
+  function parseDeliveryReference(value,fromImage=false){
+    const raw=String(value??'').trim();
+    if(!raw)return null;
+    let base=raw.replace(/^.*[\\/]/,'');
+    const image=/\.(?:jpe?g|tiff?)$/i.test(base);
+    if(image)base=base.replace(/\.(?:jpe?g|tiff?)$/i,'').replace(/_\d{4,6}$/,'');
+    const strict=parseProviderRef(base);
+    if(strict)return {...strict,raw:base,original:raw,image};
+    // Une date partielle ou impossible n'efface pas un fascicule effectivement livré.
+    const source=base.match(/^(FR[A-Z]+\d+)_/i);
+    if(!source)return null;
+    const dated=base.match(/_((?:17|18|19|20)\d{2}(?:[\dX]{4}|_\d{2}(?:_\d{2})?)?)(?:_(?:bis|ter|quater|quinquies))?$/i);
+    if(!dated&&!image)return null; // Répertoire de volume, pas une référence de fascicule.
+    const prefix=dated?base.slice(0,dated.index):base;
+    const cote=prefix.split('_').slice(1).join(' ');
+    return {raw:base,original:raw,image,dateKey:'',bis:/_(?:bis|ter|quater|quinquies)$/i.test(base),sourceCode:source[1],cote,collectionKey:normalizeCote(cote)};
+  }
   function parseRecoSheet(sheet){
+    const rows=sheet.rows;
+    const headerIndex=rows.slice(0,15).findIndex(row=>row.some(v=>/fichiers produits/.test(normalizeText(v)))&&row.some(v=>/^annee debut/.test(normalizeText(v))));
+    if(headerIndex<0)return parseRecoSheetLegacy(sheet);
+    const labels=rows[headerIndex].map(normalizeText);
+    const pagesColumn=findHeaderIndex(labels,[/fichiers produits/]);
+    const columns=labels.flatMap((label,i)=>i<pagesColumn&&(/^repertoire/.test(label)||/^ref\b.*(?:jpeg|tiff)/.test(label))?[i]:[]);
+    if(!columns.length)return parseRecoSheetLegacy(sheet);
+    const directoryColumns=columns.filter(i=>/^repertoire/.test(labels[i]));
+    const imageColumns=columns.filter(i=>!directoryColumns.includes(i));
+    const titleColumn=findHeaderIndex(labels,[/^titre du periodique/,/titre du document/]);
+    const coteColumn=findHeaderIndex(labels,[/^cote titre/,/cote original/]);
+    const establishmentColumn=findHeaderIndex(labels,[/etablissement de conservation/,/origine collection/]);
+    const noticeColumn=findHeaderIndex(labels,[/^notice bnf/]);
+    const issueColumn=findHeaderIndex(labels,[/numerotation des fascicules/,/^numero (du |de )?fascicules?/]);
+    const yearColumn=findHeaderIndex(labels,[/^annee debut/]);
+    const monthColumn=findHeaderIndex(labels,[/^mois debut/]);
+    const dayColumn=findHeaderIndex(labels,[/^jour debut/]);
+    const dateForRow=row=>{
+      const year=String(row[yearColumn]??'').trim(),month=String(row[monthColumn]??'').trim(),day=String(row[dayColumn]??'').trim();
+      const monthNames=['janvier','fevrier','mars','avril','mai','juin','juillet','aout','septembre','octobre','novembre','decembre'];
+      const mn=/^\d{1,2}$/.test(month)?Number(month):monthNames.indexOf(normalizeText(month))+1;
+      return /^\d{4}$/.test(year)&&mn>0&&/^\d{1,2}$/.test(day)?ymd(year,mn,day):'';
+    };
+    let currentTitle='',currentCote='',currentEstablishment='',currentArk='';
+    const entries=[],absentEntries=[],ignoredRows=[];
+    for(let index=headerIndex+1;index<rows.length;index++){
+      const row=rows[index]||[];
+      if(row.some(v=>normalizeText(v)==='obligatoire')||/^titre du periodique ex\b/.test(normalizeText(row[titleColumn])))continue;
+      const title=String(row[titleColumn]??'').trim();
+      if(title){if(currentTitle&&mainTitleKey(title)!==mainTitleKey(currentTitle))currentArk='';currentTitle=title;}
+      if(coteColumn>=0&&String(row[coteColumn]??'').trim()&&!/^la cote du titre/.test(normalizeText(row[coteColumn])))currentCote=String(row[coteColumn]).trim();
+      if(establishmentColumn>=0&&String(row[establishmentColumn]??'').trim()&&normalizeText(row[establishmentColumn])!=='choisir dans la liste')currentEstablishment=String(row[establishmentColumn]).trim();
+      const ark=canonicalSourceArk(row[noticeColumn]);if(ark)currentArk=ark;
+      const pages=asNumber(row[pagesColumn]);
+      const directory=directoryColumns.map(i=>parseDeliveryReference(row[i])).find(Boolean);
+      const image=imageColumns.map(i=>parseDeliveryReference(row[i],true)).find(p=>p?.image);
+      const parsed=directory||image;
+      const absenceMention=row.find(v=>/\bdocument\s+(?:absent|manquant)\b/i.test(String(v??'')));
+      if(absenceMention&&!(pages>0)&&!image){
+        const dateKey=dateForRow(row)||parsed?.dateKey||'';
+        if(dateKey)absentEntries.push({line:index+1,dateKey,reference:'',pages:null,cote:currentCote||parsed?.cote||'',title:currentTitle,establishment:currentEstablishment,sourceArk:currentArk,collectionKey:normalizeCote(currentCote||parsed?.cote||''),observation:String(absenceMention).trim()});
+        else ignoredRows.push({line:index+1,reason:'Absence déclarée sans date exploitable',reference:parsed?.raw||''});
+        continue;
+      }
+      if(!parsed)continue;
+      const cote=currentCote||parsed.cote;
+      const dateKey=parsed.dateKey||image?.dateKey||dateForRow(row);
+      entries.push({line:index+1,reference:parsed.raw,dateKey,bis:parsed.bis,issueRaw:issueColumn>=0?String(row[issueColumn]??'').trim():'',pages,sourceCode:parsed.sourceCode,cote,title:currentTitle,establishment:currentEstablishment,sourceArk:currentArk,collectionKey:normalizeCote(cote),deliveryImage:Boolean(image),rawDeliveryReference:parsed.original||parsed.raw});
+    }
+    const deliveredKeys=new Set(entries.filter(e=>e.pages>0).map(e=>e.collectionKey+'|'+e.reference));
+    const retained=entries.filter(e=>{
+      if(e.pages===null&&!e.deliveryImage&&deliveredKeys.has(e.collectionKey+'|'+e.reference)){
+        ignoredRows.push({line:e.line,reason:'Référence répétée sans fichier image ni pagination, autre ligne livrée identique',reference:e.reference});return false;
+      }
+      return true;
+    });
+    if(!retained.length)throw new Error('Aucun fascicule livré reconnu dans les colonnes Répertoire / JPEG / TIFF de cette feuille.');
+    return {entries:retained,absentEntries,diagnostics:{absentDeclared:absentEntries.length,sheetName:sheet.name,referenceColumn:directoryColumns[0]??imageColumns[0],referenceColumns:columns,pagesColumn,issueColumn,referencesFound:retained.length,ignoredRows}};
+  }
+  function parseRecoSheetLegacy(sheet){
     const rows=sheet.rows;
     const referenceChoice=chooseReferenceColumn(rows);
     if(referenceChoice.index<0||referenceChoice.count===0)throw new Error('Aucune référence prestataire terminée par une date AAAAMMJJ n’a été reconnue dans cette feuille.');
@@ -1378,38 +1460,59 @@
     const rejected=result.candidates.filter(p=>candidateStatus(p)==='Correspondance écartée').length;
     return {confirmed,rejected,pending:result.candidates.length-confirmed-rejected};
   }
+  function collectionMappingsFor(recoParsed,gallicaParsed){
+    const expected=groupBy(recoParsed.entries||[],i=>safeCollectionKey(i,'attendu-inconnu'));
+    const state=groupBy(gallicaParsed.entries||[],i=>safeCollectionKey(i,'gallica-inconnu'));
+    const mappings=new Map(),details=[];
+    const titleKeys=items=>new Set(items.map(i=>mainTitleKey(i.title)).filter(Boolean));
+    const arkKeys=items=>new Set(items.map(i=>canonicalSourceArk(i.sourceArk)).filter(Boolean));
+    const overlap=(a,b)=>[...a].some(x=>b.has(x));
+    const hasExact=[...expected.keys()].some(k=>state.has(k));
+    for(const [key,items] of expected){
+      if(state.has(key)){mappings.set(key,key);continue;}
+      const e=items[0],candidates=[];
+      for(const [target,rows] of state){
+        const g=rows[0];
+        const eArk=arkKeys(items),gArk=arkKeys(rows),sameArk=overlap(eArk,gArk);
+        const conflictingArk=eArk.size&&gArk.size&&!sameArk;
+        const sameTitle=overlap(titleKeys(items),titleKeys(rows));
+        const sameOrigin=!!normalizeText(e.establishment)&&normalizeText(e.establishment)===normalizeText(g.origin);
+        const base=cote=>normalizeCote(String(cote??'').split('/')[0]);
+        const sameBase=!!base(e.cote)&&base(e.cote)===base(g.cote);
+        if(conflictingArk)continue;
+        if(sameBase&&(sameArk||(sameTitle&&sameOrigin)))candidates.push({target,reason:sameArk?'Cote développée et ARK de notice concordant':'Cote développée, titre et établissement concordants',needsReview:false});
+        else if(state.size===1&&hasExact&&(sameArk||sameTitle))candidates.push({target,reason:'Même titre, cote ou établissement de conservation différent — vérifier le périmètre',needsReview:true});
+      }
+      if(candidates.length===1){const p=candidates[0];mappings.set(key,p.target);details.push({from:key,to:p.target,recoCote:e.cote,gallicaCote:state.get(p.target)[0].cote,title:e.title,count:items.length,reason:p.reason,needsReview:p.needsReview});}
+    }
+    return {mappings,details};
+  }
   function verifyComparableCollections(recoParsed,gallicaParsed){
-    // Refuser une comparaison lorsque les deux sources exposent des cotes
-    // identifiables, mais que leurs périmètres ne se recouvrent pas du tout.
     const expected=[...new Set((recoParsed.entries||[]).map(item=>normalizeCote(item.cote)).filter(Boolean))];
     const actual=[...new Set((gallicaParsed.entries||[]).map(item=>normalizeCote(item.cote)).filter(Boolean))];
-    if(!expected.length||!actual.length)return;
-    const common=expected.filter(key=>actual.includes(key));
-    if(common.length)return;
+    const resolution=collectionMappingsFor(recoParsed,gallicaParsed);
+    if(!expected.length||!actual.length||resolution.mappings.size)return resolution;
     const names=items=>items.slice(0,5).map(key=>key.toUpperCase()).join(', ')+(items.length>5?'…':'');
     throw new Error('Collections incompatibles : le récolement correspond à la cote '+names(expected)+
       ', tandis que l’état Gallica correspond à '+names(actual)+
       '. Vérifiez les feuilles sélectionnées dans chaque fichier. Aucun résultat de contrôle n’a été établi.');
   }
   function compareData(recoParsed,gallicaParsed,options={}){
-    verifyComparableCollections(recoParsed,gallicaParsed);
+    const resolution=verifyComparableCollections(recoParsed,gallicaParsed);
     const checkTomaison=options.checkTomaison!==false;
     const expected=recoParsed.entries;
     const absentDeclared=recoParsed.absentEntries||[];
     const integrated=gallicaParsed.entries;
     const anomalies=[];
     const stateGroups=groupBy(integrated,item=>safeCollectionKey(item,'gallica-inconnu'));
-    const uniqueStateKeys=[...stateGroups.keys()];
     const mappedExpected=expected.map(item=>{
-      let key=safeCollectionKey(item,'attendu-inconnu');
-      if(!stateGroups.has(key)&&uniqueStateKeys.length===1)key=uniqueStateKeys[0];
-      return {...item,mappedCollectionKey:key};
+      const key=safeCollectionKey(item,'attendu-inconnu');
+      return {...item,mappedCollectionKey:resolution.mappings.get(key)||key};
     });
     const expectedGroups=groupBy(mappedExpected,item=>item.mappedCollectionKey);
     const mappedAbsences=absentDeclared.map(item=>{
-      let key=safeCollectionKey(item,'attendu-inconnu');
-      if(!stateGroups.has(key)&&uniqueStateKeys.length===1)key=uniqueStateKeys[0];
-      return {...item,mappedCollectionKey:key};
+      const key=safeCollectionKey(item,'attendu-inconnu');
+      return {...item,mappedCollectionKey:resolution.mappings.get(key)||key};
     });
     const absenceGroups=groupBy(mappedAbsences,item=>item.mappedCollectionKey);
     const allKeys=[...new Set([...stateGroups.keys(),...expectedGroups.keys()])];
@@ -1434,8 +1537,11 @@
 
       wanted.filter(item=>!item.dateKey).forEach(item=>{
         anomalies.push(makeAnomaly('DATE_ATTENDUE_INVALIDE','Référence prestataire sans date exploitable','ERREUR',{
-          expected:item,title,cote,finding:'La référence prestataire ne se termine pas par une date AAAAMMJJ valide.'
+          expected:item,title,cote,finding:'Référence livrée conservée avec ses pages, mais date précise absente, partielle ou impossible. Aucun rapprochement strict sans date exploitable.'
         }));
+      });
+      wanted.filter(item=>!Number.isFinite(item.pages)).forEach(item=>{
+        anomalies.push(makeAnomaly('PAGINATION_RECOLEMENT_INCONNUE','Pagination du récolement non renseignée','ALERTE',{expected:item,title,cote,finding:'La référence est présente mais le nombre de fichiers produits est absent ou illisible. Vérifier la livraison ; aucune différence de pages certaine ne peut être calculée.'}));
       });
       found.filter(item=>Boolean(dateRangeProblem(item.dateKey))).forEach(item=>{
         const problem=dateRangeProblem(item.dateKey);
@@ -1498,7 +1604,7 @@
         if(candidates.length===1)assigned=[candidates[0]];
         else{
           const total=sumNumbers(candidates,'pages');
-          if(Number.isFinite(stateItem.validPages)&&total===stateItem.validPages)assigned=candidates;
+          if(candidates.every(item=>Number.isFinite(item.pages))&&Number.isFinite(stateItem.validPages)&&total===stateItem.validPages)assigned=candidates;
           else{
             const exactPages=candidates.filter(item=>Number.isFinite(item.pages)&&item.pages===stateItem.validPages);
             if(exactPages.length===1)assigned=[exactPages[0]];
@@ -1519,7 +1625,7 @@
             if(n===g)issueAgreed++;else{issueDivergent++;check.issues.push('Numéros divergents : récolement '+n+', Gallica '+g+'. Vérifier la mention imprimée.');}
           }
         }
-        if(Number.isFinite(stateItem.validPages)&&expectedPages!==stateItem.validPages){
+        if(assigned.every(item=>Number.isFinite(item.pages))&&Number.isFinite(stateItem.validPages)&&expectedPages!==stateItem.validPages){
           groupPageMismatch++;pageMismatchCount++;
           const pageAnomaly=makeAnomaly('ECART_PAGES','Nombre de pages différent','ALERTE',{
             expected:assigned[0],state:stateItem,title,cote,
@@ -1758,6 +1864,28 @@
     anomalies.forEach((anomaly,index)=>anomaly.number=index+1);
     const groupedAnomalies=new Set();
     const verificationGroups=[];
+    const numberShiftAnomalies=new Map(anomalies.filter(a=>a.type==='TOMAISON_NUMERO_DIVERGENT').map(a=>[a.stateLine+'|'+normalizeCote(a.cote),a]));
+    for(const checks of groupBy(tomaisonChecks,check=>safeCollectionKey(check.item,'collection')).values()){
+      const ordered=checks.filter(check=>Number.isFinite(dateKeyTimestamp(check.item.dateKey))).sort((a,b)=>dateKeyTimestamp(a.item.dateKey)-dateKeyTimestamp(b.item.dateKey)||(a.item.line||0)-(b.item.line||0));
+      let run=[],offset=null;
+      const flush=()=>{
+        if(run.length>=5){
+          const detail=run.length+' numéros divergents successifs avec un décalage Gallica − récolement de '+(offset>0?'+':'')+offset+' entre '+formatDateKey(run[0].dateGallica)+' et '+formatDateKey(run[run.length-1].dateGallica)+'. Vérifier plusieurs originaux aux limites et au sein de la série ; aucune correction automatique.';
+          run.forEach(a=>{groupedAnomalies.add(a);a.finding+=' '+detail;});
+          verificationGroups.push({kind:'Série de divergences de numérotation',title:run[0].title,cote:run[0].cote,description:detail,anomalies:[...run]});
+        }
+        run=[];offset=null;
+      };
+      for(const check of ordered){
+        const a=numberShiftAnomalies.get(check.item.line+'|'+normalizeCote(check.item.cote));
+        if(check.crossStatus!=='Divergent'||!a){flush();continue;}
+        const delta=check.issueNumber-Number(check.recoIssue);
+        const gap=run.length?(dateKeyTimestamp(a.dateGallica)-dateKeyTimestamp(run[run.length-1].dateGallica))/DAY_MS:0;
+        if(run.length&&(delta!==offset||gap<=0||gap>14))flush();
+        offset=delta;run.push(a);
+      }
+      flush();
+    }
     for(const caseItem of compensationCases){
       const page=anomalies.find(item=>item.type==='ECART_PAGES'&&
         item.id===caseItem.state.id&&item.dateExpected===caseItem.expected.dateKey);
@@ -1822,6 +1950,7 @@
     const groupingDifference=matchedExpectedCount-matchedStateCount;
     const summary={
       fullCoverage,unmatchedReferences,unmatchedDocuments,groupingDifference,
+      collectionMappingCount:resolution.details.length,unknownRecoPages:expected.filter(i=>!Number.isFinite(i.pages)).length,
       absentDeclaredCount:absenceLinks.length,absentPresentCount,absentNotFoundCount,absentAmbiguousCount,absentCoveredCount,
       issueCompared,issueAgreed,issueDivergent,issueUnavailable,
       compensationCount:compensationCases.length,symmetricPageCount:symmetricPageCases.length,
@@ -1838,6 +1967,8 @@
       checkTomaison,
        excludedByDecision:gallicaParsed.excluded,
       candidateCount:candidates.length,systematicShiftCount:systematicShifts.length,
+      numberShiftSeriesCount:verificationGroups.filter(g=>g.kind==='Série de divergences de numérotation').length,
+      numberShiftSeriesFindings:verificationGroups.filter(g=>g.kind==='Série de divergences de numérotation').reduce((n,g)=>n+g.anomalies.length,0),
       anomalyCount:anomalies.length,verificationGroupCount:verificationGroups.length,
       multipleFindingGroupCount:verificationGroups.filter(group=>group.anomalies.length>1).length
     };
@@ -1847,6 +1978,9 @@
     const controls=[
       {domain:'Sources',name:'Lecture du récolement prestataire',status:expected.length?'OK':'ERREUR',count:expected.length,detail:`${expected.length} référence(s) exploitable(s), feuille « ${recoParsed.diagnostics.sheetName} ».`},
       {domain:'Sources',name:'Lecture de l’état Gallica',status:integrated.length?'OK':'ERREUR',count:integrated.length,detail:`${integrated.length} ligne(s) comparée(s), feuille « ${gallicaParsed.diagnostics.sheetName} ».`},
+      {domain:'Sources',name:'Correspondances de cotes et périmètre documentaire',status:resolution.details.some(p=>p.needsReview)?'ALERTE':'OK',count:resolution.details.length,detail:resolution.details.map(p=>p.recoCote+' → '+p.gallicaCote+' ('+p.count+' références) : '+p.reason).join(' ; ')||'Aucune correspondance de cotes nécessaire.'},
+      {domain:'Sources',name:'Lignes du récolement écartées ou à identifier',status:recoParsed.diagnostics.ignoredRows?.length?'ALERTE':'OK',count:recoParsed.diagnostics.ignoredRows?.length||0,detail:(recoParsed.diagnostics.ignoredRows||[]).map(p=>'Ligne '+p.line+' : '+p.reason+(p.reference?' ('+p.reference+')':'')).join(' ; ')||'Aucune ligne ambiguë écartée.'},
+      {domain:'Pages',name:'Pagination du récolement renseignée',status:summary.unknownRecoPages?'ALERTE':'OK',count:summary.unknownRecoPages,detail:summary.unknownRecoPages+' référence(s) sans nombre de fichiers produits exploitable. Les totaux portent sur les valeurs connues.'},
       {domain:'Récolement',name:'Documents déclarés absents dans la livraison',status:absenceLinks.length?'ALERTE':'OK',
         count:absenceLinks.length,detail:`${absentPresentCount} mention(s) « Document absent » contredite(s) par un document présent dans Gallica ; ${absentNotFoundCount} sans document correspondant, ${absentCoveredCount} date(s) simplement couvertes par une plage, ${absentAmbiguousCount} ambiguë(s). Les absences déclarées ne sont pas ajoutées aux références livrées.`},
       {domain:'Pages',name:'Compensations possibles entre fascicules rapprochés',status:symmetricPageCases.length?'ALERTE':'OK',
@@ -1874,6 +2008,7 @@
       {domain:'Dates',name:'Dates uniques ou multiplicités explicitement vérifiées',status:duplicateDates===0?'OK':'ALERTE',count:duplicateDates,detail:`${duplicateDates} date(s) avec plusieurs fascicules à vérifier.`},
       {domain:'Calendrier',name:'Périodicité déduite et régularité des parutions',status:regularityBreakCount===0?'OK':'ALERTE',count:regularityBreakCount,detail:`${periodicityDeterminedCount} titre(s) avec une périodicité probable (${periodicityDetail||'aucune périodicité déterminée'}). ${regularityBreakCount} rupture(s) regroupant ${missingCount} fascicule(s) attendu(s) non retrouvé(s).`},
       {domain:'Tomaison',name:'Année, édition éventuelle et numéro du fascicule',status:!checkTomaison?'NON RÉALISÉ':tomaisonIssueCount===0?'OK':'ALERTE',count:tomaisonIssueCount,detail:!checkTomaison?'Contrôle optionnel non demandé.':`${tomaisonStructureCount} tomaison(s) avec défaut de structure, dont ${blankTomaisonCount} absente(s), et ${tomaisonChronologyCount} avec incohérence chronologique. ${tomaisonPartialCount} mention(s) partielles (année seule ou numéro seul) sans erreur structurelle déduite de l’absence de l’autre élément. La concordance avec le fascicule numérisé reste à contrôler visuellement.`},
+      {domain:'Tomaison',name:'Séries de divergences de numérotation',status:!checkTomaison?'NON RÉALISÉ':summary.numberShiftSeriesCount?'ALERTE':'OK',count:summary.numberShiftSeriesCount,detail:summary.numberShiftSeriesFindings+' divergences regroupées en '+summary.numberShiftSeriesCount+' série(s) à décalage constant ; toutes les anomalies restent conservées.'},
       {domain:'Tomaison',name:'Croisement des numéros avec le récolement',status:!checkTomaison?'NON RÉALISÉ':issueDivergent?'ALERTE':issueCompared?'OK':'NON RÉALISÉ',count:issueDivergent,detail:!checkTomaison?'Contrôle optionnel non demandé.':issueCompared+' numéros comparés : '+issueAgreed+' concordants, '+issueDivergent+' divergents ; '+issueUnavailable+' notices non comparables. Les originaux restent à vérifier.'},
       {domain:'Rapprochement',name:'Rapprochements par début de plage, numéro et pages concordants',status:'OK',count:rangeStartMatches.length,detail:rangeStartMatches.length+' rapprochement(s) obtenus par concordance des trois critères. Tracés dans le bilan et l’onglet Plages_rapprochees, sans alerte individuelle pour ce seul motif. La plage imprimée peut être vérifiée sur l’échantillon.'},
       {domain:'Rapprochement',name:'Correspondances proches restant à confirmer',status:candidates.length?'ALERTE':'OK',count:candidates.length,detail:candidates.length+' paire(s) proposée(s) par proximité ou concordance du début de plage, du numéro et des pages. Aucune conclusion automatique.'},
@@ -1885,7 +2020,7 @@
       {domain:'Métadonnées',name:'URL Gallica non dupliquée',status:urlDuplicates.length===0?'OK':'ALERTE',count:urlDuplicates.length,detail:`${urlDuplicates.length} URL dupliquée(s).`}
     ];
     return {summary,titleSummaries,controls,anomalies,verificationGroups,candidates,systematicShifts,
-      absenceLinks,compensationCases,symmetricPageCases,rangeStartMatches,tomaisonChecks,expected,integrated,recoDiagnostics:recoParsed.diagnostics,gallicaDiagnostics:gallicaParsed.diagnostics};
+      absenceLinks,compensationCases,symmetricPageCases,rangeStartMatches,tomaisonChecks,collectionMappings:resolution.details,expected,integrated,recoDiagnostics:recoParsed.diagnostics,gallicaDiagnostics:gallicaParsed.diagnostics};
   }
 
   function fisherYates(items){
