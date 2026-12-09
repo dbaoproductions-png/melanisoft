@@ -153,6 +153,7 @@
     @media print{#anomalies .review-section-heading>th{break-after:avoid}}
     #anomalies .review-comment{margin-top:8px}
     #anomalies .oll-code{margin-top:8px}
+    #anomalies .manual-repair-controls:not(:first-child){border-top:1px solid var(--line);margin-top:12px;padding-top:8px}
     #anomalies .repair-check{flex:0 0 auto}
     @container (max-width:760px){
       #anomalies table,#anomalies tbody{display:block;width:100%}
@@ -321,7 +322,7 @@
 
     <section id="attention">
       <div class="section-heading"><h2>Tableau unifié de vérification</h2><button type="button" class="secondary width-toggle" id="toggleReviewWidth" aria-pressed="false">Pleine largeur</button></div>
-      <p class="small">Deux parties dans un même tableau : anomalies automatiques regroupées par document, puis fascicules de l’échantillon. Les constats liés restent sur des lignes distinctes, avec une validation et une réfection indépendantes. Recherche, filtres et sauvegarde restent communs. Un fascicule relevant des deux est affiché dans les anomalies avec les deux mentions, sans duplication. Les réfections OLL concernent uniquement les constats automatiques.</p>
+      <p class="small">Deux parties dans un même tableau : anomalies automatiques regroupées par document, puis fascicules de l’échantillon. Les constats liés restent sur des lignes distinctes, avec une validation et une réfection indépendantes. Recherche, filtres et sauvegarde restent communs. Un fascicule relevant des deux est affiché dans les anomalies avec les deux mentions, sans duplication. Une réfection OLL peut être demandée à la suite d’un constat automatique ou d’un contrôle visuel manuel. Aucune réfection n’est sélectionnée automatiquement.</p>
       <div class="actions">
         <button id="regenerateSample" class="secondary" disabled>Regénérer l’échantillon</button>
         <span class="small" id="sampleSummary">Échantillon non généré.</span>
@@ -389,6 +390,8 @@
     reviewStatuses:new Map(),
     sampleReviews:new Map(),
     sampleComments:new Map(),
+    sampleRepairSelections:new Set(),
+    sampleRepairCodes:new Map(),
     followupScope:'',
     ollTemplate:null
   };
@@ -416,10 +419,10 @@
         status:appState.reviewStatuses.get(anomalyIdentity(item))||'Non vérifié'}))
         .filter(row=>row.status!=='Non vérifié'),
       sampleSelection:appState.manualSample.map(sampleIdentity),
-      samples:[...new Set([...appState.sampleReviews.keys(),...appState.sampleComments.keys()])]
+      samples:[...new Set([...appState.sampleReviews.keys(),...appState.sampleComments.keys(),...appState.sampleRepairSelections,...appState.sampleRepairCodes.keys()])]
         .map(key=>({key,status:appState.sampleReviews.get(key)||'Non vérifié',
-          comment:appState.sampleComments.get(key)||''}))
-        .filter(item=>item.status!=='Non vérifié'||item.comment)};
+          comment:appState.sampleComments.get(key)||'',repair:appState.sampleRepairSelections.has(key),repairCode:appState.sampleRepairCodes.get(key)||''}))
+        .filter(item=>item.status!=='Non vérifié'||item.comment||item.repair||item.repairCode)};
   }
   function restoreFollowup(data,result){
     if(!data||data.format!=='gallicasoft-suivi-v1'||data.scope!==followupScope(result)||
@@ -441,12 +444,15 @@
     const validSamples=new Set((result.integrated||[]).map(sampleIdentity));
     appState.sampleReviews=new Map();
     appState.sampleComments=new Map();
+    appState.sampleRepairSelections=new Set();appState.sampleRepairCodes=new Map();
     if(Array.isArray(data.samples))for(const item of data.samples){
       if(!item||!validSamples.has(item.key))continue;
       if(REVIEW_STATES.includes(item.status)&&item.status!=='Non vérifié')
         appState.sampleReviews.set(item.key,item.status);
       if(typeof item.comment==='string')
         appState.sampleComments.set(item.key,item.comment.slice(0,2000));
+      if(item.repair===true)appState.sampleRepairSelections.add(item.key);
+      if(OLL_CODES.some(([code])=>code===item.repairCode))appState.sampleRepairCodes.set(item.key,item.repairCode);
     }
     syncSampleResults();
     return entries.size+appState.sampleReviews.size;
@@ -492,7 +498,7 @@
     const sampleDone=appState.manualSample.filter(item=>sampleStatus(item).startsWith('Contrôlé')).length;
     $('followupSummary').textContent=anomalyDone+' / '+appState.result.anomalies.length+
       ' anomalies contrôlées ; '+sampleDone+' / '+appState.manualSample.length+
-      ' fascicules de l’échantillon contrôlés. Les réfections sont indépendantes.';
+      ' fascicules de l’échantillon contrôlés. '+selectedManualRepairs(appState.result).length+' réfection(s) issues du contrôle manuel sélectionnée(s), conservées même après régénération du tirage.';
   }
   function automaticControlFamily(domain){
     if(domain==='Sources')return '1. Sources et périmètre';
@@ -519,10 +525,23 @@
     return '';
   }
   function ollCodeFor(item){return appState.repairCodes.has(item.number)?appState.repairCodes.get(item.number):suggestOLLCode(item)}
+  function selectedManualRepairs(result){
+    const unique=new Map();
+    for(const item of result.integrated||[]){
+      const key=sampleIdentity(item);
+      if(appState.sampleRepairSelections.has(key)&&!unique.has(key))unique.set(key,item);
+    }
+    return [...unique.values()];
+  }
+  function manualRepairCode(item){return appState.sampleRepairCodes.get(sampleIdentity(item))||'';}
   function buildOLLRepairRows(result){
     return [OLL_HEADERS,...result.anomalies.filter(item=>appState.repairSelections.has(item.number)).map(item=>[
       item.id||'',(String(item.url||'').match(/ark:\/[^\\s?#]+/)||[])[0]||'','',ollCodeFor(item),
       [item.nature,item.finding,item.title&&'Titre : '+item.title,item.cote&&'Cote : '+item.cote].filter(Boolean).join(' — '),
+      '','','','','',''
+    ]),...selectedManualRepairs(result).map(item=>[
+      item.id||'',(String(item.url||'').match(/ark:\/[^\s?#]+/)||[])[0]||'','',manualRepairCode(item),
+      ['Contrôle visuel manuel',appState.sampleComments.get(sampleIdentity(item))||'',item.title&&'Titre : '+item.title,item.cote&&'Cote : '+item.cote,formatDateKey(item.dateKey)].filter(Boolean).join(' — '),
       '','','','','',''
     ])];
   }
@@ -2293,7 +2312,7 @@
   }
 
   function generalConclusionHtml(result){
-    const summary=result.summary,stats=candidateStats(result),repair=appState.repairSelections.size;
+    const summary=result.summary,stats=candidateStats(result),repair=appState.repairSelections.size,manualRepair=selectedManualRepairs(result).length;
     const patterns=result.systematicShifts.map(p=>p.count+' fascicules présentent un décalage de '+p.delta+' jour(s) entre '+formatDateKey(p.from)+' et '+formatDateKey(p.to)).join(' ; ');
     return '<p><strong>Correspondances probables.</strong> '+result.candidates.length+' couple(s) proposés (dates proches ou début de plage et numéro concordants, pages identiques) ; '+stats.pending+' à vérifier, '+stats.confirmed+' confirmé(s), '+stats.rejected+' écarté(s). Ces hypothèses ne changent pas les comptes de rapprochements stricts.</p>'+
       (patterns?'<p><strong>Décalages répétés.</strong> '+escapeHtml(patterns)+'. Une série homogène peut évoquer une pratique de datation différente, à confronter aux originaux.</p>':'')+
@@ -2301,7 +2320,7 @@
       '<p><strong>Plages de dates.</strong> '+summary.invalidStateRanges+' plage(s) de dates incohérente(s) exclue(s) du rapprochement automatique.</p>'+
       '<p><strong>Compensations entre fascicules.</strong> '+summary.symmetricPageCount+' rapprochement(s) entre déficits et excédents de pages sont proposés, à confirmer sur les originaux, sans modifier la pagination.</p>'+
       '<p><strong>Récolement et Gallica.</strong> '+summary.absentPresentCount+' correspondance(s) de date exacte pour des fascicules déclarés absents ; '+summary.absentNotFoundCount+' déclaration(s) non contredite(s) ; '+summary.absentCoveredCount+' date(s) couvertes par une plage ; '+summary.absentAmbiguousCount+' cas ambigu(s). '+escapeHtml(explainUncontestedAbsences(summary))+' '+summary.compensationCount+' répartition(s) de pages potentiellement compensées doivent être examinées sur les originaux.</p>'+
-      '<p><strong>Réfections.</strong> '+repair+' anomalie(s) explicitement sélectionnée(s) par le contrôleur. Aucune suggestion de date ne crée automatiquement une demande de réfection.</p>'+
+      '<p><strong>Réfections.</strong> '+repair+' constat(s) automatique(s) et '+manualRepair+' fascicule(s) issu(s) du contrôle manuel explicitement sélectionnés pour réfection. Aucune demande automatique.</p>'+
       '<p><strong>Conclusion générale.</strong> '+(summary.anomalyCount||summary.missingCount||summary.unexpectedCount||summary.pageMismatchCount||summary.metadataIssues||summary.tomaisonIssueCount||summary.groupedDocuments||summary.rangeDateOffsets||result.candidates.length
         ?'Le contrôle appelle des vérifications documentaires avant toute décision définitive de conformité ou de réfection. '
         :'Aucun écart n’a été relevé par les contrôles automatiques effectués ; une revue visuelle reste néanmoins nécessaire. ')+
@@ -2421,13 +2440,21 @@
         escapeHtml(sampleIdentity(sample))+'" aria-label="Commentaire du contrôle visuel">'+
         escapeHtml(appState.sampleComments.get(sampleIdentity(sample))||'')+'</textarea>':
         '<span class="small">—</span>';
-      const repair=anomaly?'<label class="check"><input class="repair-check" type="checkbox" data-number="'+number+'"'+
+      const automaticRepair=anomaly?'<label class="check"><input class="repair-check" type="checkbox" data-number="'+number+'"'+
         (appState.repairSelections.has(number)?' checked':'')+'> Réfection'+(item.documents?.length>1?' D1 uniquement':'')+'</label>'+
         '<select class="oll-code" data-number="'+number+'" aria-label="Code erreur OLL">'+
         '<option value="">Code à déterminer</option>'+
         OLL_CODES.map(([code,label])=>'<option value="'+code+'"'+
           (ollCodeFor(item)===code?' selected':'')+'>'+code+' — '+escapeHtml(label)+'</option>').join('')+
-        '</select>':'<span class="small">Sans objet</span>';
+        '</select>':'';
+      const manualKey=sample?escapeHtml(sampleIdentity(sample)):'';
+      const manualRepair=sample?'<div class="manual-repair-controls">'+(anomaly?'<div class="review-meta"><strong>Réfection — contrôle visuel</strong></div>':'')+
+        '<label class="check"><input class="sample-repair-check" type="checkbox" data-sample-key="'+manualKey+'"'+
+        (appState.sampleRepairSelections.has(sampleIdentity(sample))?' checked':'')+'> Réfection</label>'+
+        '<select class="oll-code sample-oll-code" data-sample-key="'+manualKey+'" aria-label="Code erreur OLL du contrôle manuel"><option value="">Code à déterminer</option>'+
+        OLL_CODES.map(([code,label])=>'<option value="'+code+'"'+(manualRepairCode(sample)===code?' selected':'')+'>'+code+' — '+escapeHtml(label)+'</option>').join('')+
+        '</select></div>':'';
+      const repair=automaticRepair+manualRepair;
       const identification=(anomaly?number+' / '+escapeHtml(item.verificationGroup||'—'):'Éch. '+item.sampleNumber);
       const date=escapeHtml(formatDateKey(anomaly?(item.dateExpected||item.dateGallica):item.dateKey));
       const pages=anomaly?escapeHtml(item.pagesExpected)+' / '+escapeHtml(item.pagesGallica):escapeHtml(item.validPages??'—');
@@ -2495,7 +2522,7 @@
     const regularityRows=result.titleSummaries.map(item=>`<tr><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(item.periodicity)}</td><td>${item.typicalDays??'—'}</td><td>${escapeHtml(item.periodicityConfidence)}</td><td>${item.regularityMissingIssues}</td><td>${item.regularityBreaks}</td><td>${escapeHtml(item.regularityDetails.join(' ; '))}</td></tr>`).join('');
     const sortedTomaisonChecks=sortTomaisonChecks(result.tomaisonChecks);
     const tomaisonRows=sortedTomaisonChecks.map(check=>`<tr><td>${escapeHtml(check.item.title)}</td><td>${escapeHtml(check.item.cote)}</td><td>${escapeHtml(formatDateKey(check.item.dateKey))}</td><td>${escapeHtml(check.raw)}</td><td>${escapeHtml(check.year)}</td><td>${escapeHtml(check.edition||'—')}</td><td>${escapeHtml(check.number)}</td><td>${check.issues.length?'À vérifier':check.information.length?'Information partielle':'Conforme'}</td><td>${escapeHtml([...check.issues,...check.information,'Récolement : '+(check.recoIssue||'—')+' ; croisement : '+(check.crossStatus||'Non comparable')].join(' '))}</td></tr>`).join('');
-    const sampleRows=sample.map(item=>`<tr><td>${item.sampleNumber}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateKey))}</td><td>${escapeHtml(item.tomaison)}</td><td>${escapeHtml(item.id)}</td><td>${item.url?`<a href="${escapeHtml(item.url)}">${escapeHtml(item.url)}</a>`:''}</td><td>${escapeHtml(item.result)}</td><td>${escapeHtml(item.comment)}</td></tr>`).join('');
+    const sampleRows=sample.map(item=>`<tr><td>${item.sampleNumber}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.cote)}</td><td>${escapeHtml(formatDateKey(item.dateKey))}</td><td>${escapeHtml(item.tomaison)}</td><td>${escapeHtml(item.id)}</td><td>${item.url?`<a href="${escapeHtml(item.url)}">${escapeHtml(item.url)}</a>`:''}</td><td>${escapeHtml(item.result)}</td><td>${escapeHtml(item.comment)}</td><td>${appState.sampleRepairSelections.has(sampleIdentity(item))?'Oui':'Non'}</td><td>${escapeHtml(manualRepairCode(item))}</td></tr>`).join('');
     const candidateRows=result.candidates.map(p=>`<tr><td>${escapeHtml(p.providerRef)}</td><td>${escapeHtml(formatDateKey(p.dateExpected))}</td><td>${escapeHtml(p.idGallica)}</td><td>${escapeHtml(formatDateKey(p.dateGallica))}</td><td>${p.delta}</td><td>${p.pages}</td><td>${escapeHtml(candidateStatus(p)+(p.reason?' — '+p.reason:''))}</td></tr>`).join('');
     const absenceRows=(result.absenceLinks||[]).map(link=>
       `<tr><td>${escapeHtml(formatDateKey(link.expected.dateKey))}</td><td>${escapeHtml(link.status)}</td><td>${escapeHtml(link.state?.id||'—')}</td><td>${link.state?.validPages??'—'}</td><td>${escapeHtml(link.compensation||'À confronter au récolement et à l’original.')}</td></tr>`).join('');
@@ -2533,7 +2560,7 @@
     <h2>Compensations possibles entre fascicules rapprochés</h2>
     <p>${result.summary.symmetricPageCount} hypothèse(s) entre déficits et excédents de pages, sans recalcul automatique. Les deux constats restent accessibles.</p>
     <table><tr><th>Date déficit</th><th>Pages attendues / Gallica</th><th>Date excédent</th><th>Pages attendues / Gallica</th><th>Dossier</th></tr>${symmetricReportRows}</table>
-    <h2>Régularité des parutions</h2><table><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Intervalle type (jours)</th><th>Confiance</th><th>Fascicules manquants</th><th>Ruptures</th><th>Détail</th></tr>${regularityRows}</table><h2>Tomaisons</h2><p>${result.summary.checkTomaison?"La structure et la cohérence chronologique sont contrôlées automatiquement. La concordance avec les mentions imprimées reste manuelle.":"Contrôle optionnel non demandé."}</p><table><tr><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison Gallica</th><th>Année</th><th>Édition</th><th>Numéro</th><th>Statut</th><th>Constat</th></tr>${tomaisonRows}</table><h2>Points d’attention détaillés</h2><table><tr><th>N°</th><th>Niveau</th><th>Nature</th><th>Titre</th><th>Cote</th><th>Date</th><th>Pages attendu / Gallica</th><th>Référence ou ID</th><th>Constat</th><th>Contrôle humain</th></tr>${rows}</table><h2>Contrôle manuel sur échantillon</h2><p>Taille proposée selon le barème ISO 2859-1 niveau II (fascicules par titre/cote) : ${manualIsoPlan(result.integrated).recommended} ; taille effective : ${sample.length}. Ce dimensionnement ne constitue pas à lui seul une décision d’acceptation ISO.</p><table><tr><th>N°</th><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison</th><th>ID DOC NUM</th><th>URL</th><th>Résultat</th><th>Commentaire</th></tr>${sampleRows}</table><h2>Correspondances probables à confirmer</h2><p>Propositions sans correction automatique ; statuts issus du contrôle métier.</p><table><tr><th>Référence prestataire</th><th>Date récolement</th><th>ID Gallica</th><th>Date Gallica</th><th>Écart jours</th><th>Pages concordantes</th><th>Qualification</th></tr>${candidateRows}</table><h2>Conclusion générale et suites à donner</h2>${conclusion}</body></html>`;
+    <h2>Régularité des parutions</h2><table><tr><th>Titre</th><th>Cote</th><th>Périodicité probable</th><th>Intervalle type (jours)</th><th>Confiance</th><th>Fascicules manquants</th><th>Ruptures</th><th>Détail</th></tr>${regularityRows}</table><h2>Tomaisons</h2><p>${result.summary.checkTomaison?"La structure et la cohérence chronologique sont contrôlées automatiquement. La concordance avec les mentions imprimées reste manuelle.":"Contrôle optionnel non demandé."}</p><table><tr><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison Gallica</th><th>Année</th><th>Édition</th><th>Numéro</th><th>Statut</th><th>Constat</th></tr>${tomaisonRows}</table><h2>Points d’attention détaillés</h2><table><tr><th>N°</th><th>Niveau</th><th>Nature</th><th>Titre</th><th>Cote</th><th>Date</th><th>Pages attendu / Gallica</th><th>Référence ou ID</th><th>Constat</th><th>Contrôle humain</th></tr>${rows}</table><h2>Contrôle manuel sur échantillon</h2><p>Taille proposée selon le barème ISO 2859-1 niveau II (fascicules par titre/cote) : ${manualIsoPlan(result.integrated).recommended} ; taille effective : ${sample.length}. Ce dimensionnement ne constitue pas à lui seul une décision d’acceptation ISO.</p><table><tr><th>N°</th><th>Titre</th><th>Cote</th><th>Date</th><th>Tomaison</th><th>ID DOC NUM</th><th>URL</th><th>Résultat</th><th>Commentaire</th><th>Réfection OLL</th><th>Code erreur OLL</th></tr>${sampleRows}</table><h2>Correspondances probables à confirmer</h2><p>Propositions sans correction automatique ; statuts issus du contrôle métier.</p><table><tr><th>Référence prestataire</th><th>Date récolement</th><th>ID Gallica</th><th>Date Gallica</th><th>Écart jours</th><th>Pages concordantes</th><th>Qualification</th></tr>${candidateRows}</table><h2>Conclusion générale et suites à donner</h2>${conclusion}</body></html>`;
   }
 
   function xmlEscape(value){
@@ -2704,9 +2731,9 @@
       formatDateKey(pair.right.expected.dateKey),pair.right.expected.reference,pair.right.expected.pages,
       pair.right.state.validPages,pair.pages,'Hypothèse à vérifier sur les exemplaires'
     ])];
-    const sampleHeaders=['N°','Titre','Cote','Date','Tomaison','ID DOC NUM','URL Gallica','Origine de la collection','ARK du titre','Résultat manuel','Commentaire'];
+    const sampleHeaders=['N°','Titre','Cote','Date','Tomaison','ID DOC NUM','URL Gallica','Origine de la collection','ARK du titre','Résultat manuel','Commentaire','Réfection OLL','Code erreur OLL'];
     const sampleRows=[sampleHeaders,...sample.map(item=>[
-      item.sampleNumber,item.title,item.cote,formatDateKey(item.dateKey),item.tomaison,item.id,item.url,item.origin,item.sourceArk,item.result,item.comment
+      item.sampleNumber,item.title,item.cote,formatDateKey(item.dateKey),item.tomaison,item.id,item.url,item.origin,item.sourceArk,item.result,item.comment,appState.sampleRepairSelections.has(sampleIdentity(item))?'Oui':'Non',manualRepairCode(item)
     ])];
     const instructionRows=[
       ['Point de contrôle','Consigne'],
@@ -2751,7 +2778,7 @@
       {name:'Absences_declarees',xml:worksheetXml(absenceRows,[36,16,19,22,33,23,22,20,45,95,34],{headerRows:[1],filterRef:'A1:K'+Math.max(1,absenceRows.length),freezeRows:1})},
       {name:'Compensations_pages',xml:worksheetXml(compensationRows,[36,16,22,45,18,18,23,24,24,22,45],{headerRows:[1],filterRef:'A1:K'+Math.max(1,compensationRows.length),freezeRows:1})},
       {name:'Compensations_entre_fascicules',xml:worksheetXml(symmetricRows,[15,16,20,45,18,18,22,45,18,18,18,44],{headerRows:[1],filterRef:'A1:L'+Math.max(1,symmetricRows.length),freezeRows:1})},
-      {name:'Echantillon_manuel',xml:worksheetXml(sampleRows,[8,30,16,16,28,16,42,32,32,18,45],{headerRows:[1],filterRef:`A1:K${sampleRows.length}`,freezeRows:1,validation:{range:`J2:J${Math.max(2,sampleRows.length)}`,formula:"'Listes'!$A$1:$A$4"}})},
+      {name:'Echantillon_manuel',xml:worksheetXml(sampleRows,[8,30,16,16,28,16,42,32,32,18,45,17,20],{headerRows:[1],filterRef:`A1:M${sampleRows.length}`,freezeRows:1,validation:{range:`J2:J${Math.max(2,sampleRows.length)}`,formula:"'Listes'!$A$1:$A$4"}})},
       {name:'Consignes',xml:worksheetXml(instructionRows,[30,100],{headerRows:[1],freezeRows:1})},
       {name:'Audit_lecture_recolement',xml:worksheetXml(auditRows,[30,18,40,22,22,14,90],{headerRows:[1],filterRef:'A1:G'+auditRows.length,freezeRows:1})},
       {name:'Plages_rapprochees',xml:worksheetXml(rangeStartRows,[30,15,38,18,18,19,30,35,18,18,42,65],{headerRows:[1],filterRef:'A1:L'+rangeStartRows.length,freezeRows:1})},
@@ -2847,7 +2874,7 @@
       await new Promise(resolve=>setTimeout(resolve,0));
       appState.result=compareData(reco,gallica,{checkTomaison:$('checkTomaison').checked});
       appState.followupScope=followupScope(appState.result);
-      appState.reviewStatuses=new Map();appState.sampleReviews=new Map();appState.sampleComments=new Map();
+      appState.reviewStatuses=new Map();appState.sampleReviews=new Map();appState.sampleComments=new Map();appState.sampleRepairSelections=new Set();appState.sampleRepairCodes=new Map();
       appState.manualSample=generateConfiguredSample(appState.result.integrated);
       try{
         const saved=localStorage.getItem(REVIEW_STORAGE_PREFIX+appState.followupScope);
@@ -2877,7 +2904,7 @@
     }
   }
   function resetApplication(){
-    appState.recoWorkbook=null;appState.gallicaWorkbook=null;appState.result=null;appState.manualSample=[];appState.repairSelections=new Set();appState.repairCodes=new Map();appState.reviewStatuses=new Map();appState.sampleReviews=new Map();appState.sampleComments=new Map();appState.followupScope='';
+    appState.recoWorkbook=null;appState.gallicaWorkbook=null;appState.result=null;appState.manualSample=[];appState.repairSelections=new Set();appState.repairCodes=new Map();appState.reviewStatuses=new Map();appState.sampleReviews=new Map();appState.sampleComments=new Map();appState.sampleRepairSelections=new Set();appState.sampleRepairCodes=new Map();appState.followupScope='';
     ['recoFile','gallicaFile'].forEach(id=>$(id).value='');
     ['recoSheet','gallicaSheet'].forEach(id=>{$(id).innerHTML='<option>Aucun fichier chargé</option>';$(id).disabled=true});
     $('recoStatus').className='status-line';$('recoStatus').textContent='En attente du récolement.';
@@ -2907,7 +2934,7 @@
     explainCoverage,explainUncontestedAbsences,dateRangeProblem,
     verifyComparableCollections,
     REVIEW_STATES,anomalyIdentity,sampleIdentity,unifiedReviewRows,verificationDocumentLinks,groupReviewRows,sourcePreview,followupScope,makeFollowupData,restoreFollowup,groupAutomaticControls,
-     suggestOLLCode,buildOLLRepairRows,OLL_HEADERS,OLL_CODES
+     suggestOLLCode,buildOLLRepairRows,selectedManualRepairs,manualRepairCode,OLL_HEADERS,OLL_CODES
   };
 
   $('ollTemplateFile').addEventListener('change',event=>{
@@ -2990,6 +3017,17 @@
        syncSampleResults();persistFollowup();updateReviewSummary();
        if($('reviewFilter').value)renderAnomalies();
        return;
+     }
+     if(event.target.matches('.sample-repair-check,.sample-oll-code')){
+       const key=event.target.dataset.sampleKey;
+       if(!appState.manualSample.some(item=>sampleIdentity(item)===key))return;
+       if(event.target.matches('.sample-repair-check')){
+         if(event.target.checked)appState.sampleRepairSelections.add(key);else appState.sampleRepairSelections.delete(key);
+       }else{
+         const code=event.target.value;
+         if(OLL_CODES.some(([value])=>value===code))appState.sampleRepairCodes.set(key,code);else appState.sampleRepairCodes.delete(key);
+       }
+       persistFollowup();renderGeneralConclusion();return;
      }
      if(event.target.matches('.oll-code')){appState.repairCodes.set(Number(event.target.dataset.number),event.target.value);return;}
      if(!event.target.matches('.repair-check'))return;
