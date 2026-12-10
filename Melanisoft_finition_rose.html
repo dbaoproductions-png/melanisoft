@@ -1606,7 +1606,7 @@ async function recoRowsToMap(table){
       const inRange=table.slice(i+1).filter(row=>{
         const refs=[row[idx.repertoire],row[idx.firstJpeg],row[idx.firstTiff]];
         if(!refs.some(v=>/^FR(?:B\d{9}|AD\d{3})_/i.test(String(v||'').replace(/\\/g,'/').split('/').pop())))return false;
-        const d=recoManualDateCandidates(row[idx.annee],row[idx.mois],row[idx.jour]).candidates[0];
+        const d=refs.map(ref=>parseFasciculeIdentity(ref)).find(p=>p&&validDate(p.date))?.date||recoManualDateCandidates(row[idx.annee],row[idx.mois],row[idx.jour]).candidates[0];
         return d&&d>=start&&d<=end;
       });
       const sum=inRange.reduce((n,row)=>{const v=String(row[idx.produced]??'').trim();return n+(/^\d+$/.test(v)?Number(v):0);},0);
