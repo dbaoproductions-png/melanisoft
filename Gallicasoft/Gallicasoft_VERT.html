@@ -588,7 +588,11 @@
   function excelSerialToYmd(serial){
     const number=Number(serial);
     if(!Number.isFinite(number)||number<=0)return '';
-    const date=new Date(Date.UTC(1899,11,30)+Math.round(number)*DAY_MS);
+    // Calendrier Excel 1900 : le numéro 60 représente le 29 février 1900,
+    // date fictive. Les jours 1 à 59 utilisent une origine différente.
+    const day=Math.floor(number);
+    if(day<=0||day===60)return '';
+    const date=new Date(Date.UTC(1899,11,day<60?31:30)+day*DAY_MS);
     return ymd(date.getUTCFullYear(),date.getUTCMonth()+1,date.getUTCDate());
   }
   function parseGallicaDate(value){
