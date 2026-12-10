@@ -1757,11 +1757,12 @@
           const expectedDate=dateBounds(assigned[0].dateKey),stateDate=dateBounds(stateItem.dateKey);
           if(expectedDate.start!==stateDate.start&&expectedDate.start<=stateDate.end&&expectedDate.start>=stateDate.start){
             rangeDateOffsets++;
-            anomalies.push(makeAnomaly('DATE_DANS_PLAGE','Date du récolement différente du début de la plage Gallica','ALERTE',{
+            anomalies.push(makeAnomaly('DATE_DANS_PLAGE','Différence de date entre le récolement et Gallica','ALERTE',{
               expected:assigned[0],state:stateItem,title,cote,
-              finding:'Le récolement indique le '+formatDateKey(assigned[0].dateKey)+
-                ', compris dans la période Gallica '+formatDateKey(stateItem.dateKey)+
-                ' mais différent de son premier jour. Contrôler la date imprimée.'
+              finding:'Le récolement indique '+(expectedDate.start===expectedDate.end?'le '+formatDateKey(expectedDate.start):'une période du '+formatDateKey(expectedDate.start)+' au '+formatDateKey(expectedDate.end))+
+                ', tandis que Gallica indique une période du '+formatDateKey(stateDate.start)+' au '+formatDateKey(stateDate.end)+'. '+
+                (expectedDate.start===expectedDate.end?'La date du récolement se situe bien dans cette période. ':expectedDate.end<=stateDate.end?'La période du récolement est comprise dans celle de Gallica. ':'Les deux périodes se recoupent, sans être identiques. ')+
+                'Vérifier la date imprimée sur le fascicule numérisé pour déterminer si la période indiquée dans Gallica est justifiée.'
             }));
           }
         }
