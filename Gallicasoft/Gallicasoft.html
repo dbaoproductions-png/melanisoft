@@ -1865,14 +1865,16 @@
       const candidateByState=new Map(groupCandidates.map(p=>[p.state,p]));
       remainingExpected.forEach(item=>{
         groupMissing++;missingCount++;
-        anomalies.push(makeAnomaly('ATTENDU_NON_INTEGRE','Fascicule attendu non retrouvé à cette date','ALERTE',{
-          expected:item,title,cote,finding:candidateByExpected.has(item)
-             ?'Aucun rapprochement strict. Candidat : document Gallica '+(candidateByExpected.get(item).state.id||'sans ID')+
-               ', date '+formatDateKey(candidateByExpected.get(item).dateGallica)+
-               ' ('+(candidateByExpected.get(item).reason||'décalage de '+candidateByExpected.get(item).delta+' jour(s), pages concordantes')+'). À confirmer visuellement.'
-             :foundDated.some(doc=>intervalsOverlap(item.dateKey,doc.dateKey))
-               ?'Une date ou plage Gallica couvre cette référence, mais aucun appariement individuel suffisamment fiable n’a été retenu. Vérifier la répartition des fascicules et des pages.'
-               :'Aucun document Gallica à date exploitable ne couvre la date de cette référence du récolement.'
+        const candidate=candidateByExpected.get(item);
+        const covered=foundDated.some(doc=>intervalsOverlap(item.dateKey,doc.dateKey));
+        anomalies.push(makeAnomaly('ATTENDU_NON_INTEGRE',candidate||covered?'Fascicule non identifié dans Gallica':'Fascicule attendu non retrouvé à cette date','ALERTE',{
+          expected:item,title,cote,finding:candidate
+             ?'Le fascicule livré n’a pas été identifié avec certitude dans Gallica. Le document '+(candidate.state.id||'sans identifiant')+
+               ', daté du '+formatDateKey(candidate.dateGallica)+
+               ', pourrait lui correspondre ('+(candidate.reason||'écart de '+Math.abs(candidate.delta)+' jour'+(Math.abs(candidate.delta)===1?'':'s')+' entre les dates, même nombre de pages')+'). Comparer le document numérisé avec le récolement.'
+             :covered
+               ?'La date ou la période du fascicule livré correspond au moins en partie à celle d’un document Gallica. Toutefois, Gallicasoft n’a pas pu identifier avec certitude le document correspondant. Vérifier si le fascicule est présent dans un document regroupant plusieurs numéros du journal ou si ses pages ont été réparties différemment.'
+               :'Aucun document Gallica dont la date est exploitable ne correspond à la date ou à la période de ce fascicule livré ('+formatDateKey(item.dateKey)+'). Vérifier si le fascicule est absent ou si sa date a été mal renseignée dans Gallica.'
         }));
       });
       remainingState.forEach(item=>{
