@@ -1030,7 +1030,7 @@
       const image=imageColumns.map(i=>parseDeliveryReference(row[i],true)).find(p=>p?.image);
       const parsed=directory||image;
       const absenceMention=row.find(explicitMissingDocument);
-      if(absenceMention&&!(pages>0)&&!image){
+      if(absenceMention&&(pages===0||(pages===null&&!image))){
         const dateKey=dateForRow(row)||parsed?.dateKey||'';
         if(dateKey)absentEntries.push({line:index+1,dateKey,reference:'',pages:null,cote:currentCote||parsed?.cote||'',title:currentTitle,establishment:currentEstablishment,sourceArk:currentArk,collectionKey:normalizeCote(currentCote||parsed?.cote||''),observation:String(absenceMention).trim()});
         else ignoredRows.push({line:index+1,reason:'Absence déclarée sans date exploitable',reference:parsed?.raw||''});
@@ -1038,8 +1038,12 @@
       }
       if(!parsed)continue;
       const cote=currentCote||parsed.cote;
-      const dateKey=parsed.dateKey||image?.dateKey||dateForRow(row);
-      entries.push({line:index+1,reference:parsed.raw,dateKey,bis:parsed.bis,issueRaw:issueColumn>=0?String(row[issueColumn]??'').trim():'',pages,sourceCode:parsed.sourceCode,cote,title:currentTitle,establishment:currentEstablishment,sourceArk:currentArk,collectionKey:normalizeCote(cote),deliveryImage:Boolean(image),rawDeliveryReference:parsed.original||parsed.raw});
+      const declaredDate=dateForRow(row);
+      const namedDate=parsed.dateKey||image?.dateKey||'';
+      const dateKey=namedDate||declaredDate;
+      const observationColumns=labels.flatMap((label,i)=>/^observations?\b/.test(label)?[i]:[]);
+      const observation=observationColumns.map(i=>String(row[i]??'').trim()).filter(Boolean).join(' ; ');
+      entries.push({line:index+1,reference:parsed.raw,dateKey,declaredDate,namedDate,observation,bis:parsed.bis,issueRaw:issueColumn>=0?String(row[issueColumn]??'').trim():'',pages,sourceCode:parsed.sourceCode,cote,title:currentTitle,establishment:currentEstablishment,sourceArk:currentArk,collectionKey:normalizeCote(cote),deliveryImage:Boolean(image),rawDeliveryReference:parsed.original||parsed.raw});
     }
     const deliveredKeys=new Set(entries.filter(e=>e.pages>0).map(e=>e.collectionKey+'|'+e.reference));
     const retained=entries.filter(e=>{
@@ -1687,6 +1691,12 @@
         anomalies.push(makeAnomaly('DATE_ATTENDUE_INVALIDE','Référence prestataire sans date exploitable','ERREUR',{
           expected:item,title,cote,finding:'Référence livrée conservée avec ses pages, mais date précise absente, partielle ou impossible. Aucun rapprochement strict sans date exploitable.'
         }));
+      });
+      wanted.filter(item=>item.declaredDate&&item.namedDate&&item.declaredDate!==item.namedDate).forEach(item=>{
+        anomalies.push(makeAnomaly('DATE_RECOLEMENT_NOMMAGE','Discordance entre date déclarée et nom de fichier','ALERTE',{expected:item,title,cote,finding:'Date déclarée : '+formatDateKey(item.declaredDate)+' ; date du nom de fichier : '+formatDateKey(item.namedDate)+'. Vérifier le récolement avant toute demande de réfection Gallica. Le rapprochement existant est conservé à titre provisoire.'}));
+      });
+      wanted.filter(item=>item.pages===0).forEach(item=>{
+        anomalies.push(makeAnomaly('PRODUCTION_NULLE_RECOLEMENT','Référence sans fichier produit','ALERTE',{expected:item,title,cote,finding:'Le récolement déclare zéro fichier produit. '+(/\bdoublon\b/i.test(item.observation||'')?'Mention de doublon à confirmer. ':'')+'Les noms de fichiers renseignés ne prouvent pas une livraison. Vérifier le statut de la référence avant toute réfection.'}));
       });
       wanted.filter(item=>!Number.isFinite(item.pages)).forEach(item=>{
         anomalies.push(makeAnomaly('PAGINATION_RECOLEMENT_INCONNUE','Pagination du récolement non renseignée','ALERTE',{expected:item,title,cote,finding:'La référence est présente mais le nombre de fichiers produits est absent ou illisible. Vérifier la livraison ; aucune différence de pages certaine ne peut être calculée.'}));
