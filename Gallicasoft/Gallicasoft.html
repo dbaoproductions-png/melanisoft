@@ -1714,7 +1714,12 @@
           check.recoIssue=assigned[0].issueRaw||'';check.recoReference=assigned[0].reference||'';
           if(n!==null&&g!==null){
             issueCompared++;check.crossStatus=n===g?'Concordant':'Divergent';
-            if(n===g)issueAgreed++;else{issueDivergent++;check.issues.push('Numéros divergents : récolement '+n+', Gallica '+g+'. Vérifier la mention imprimée.');}
+            if(n===g)issueAgreed++;else{
+              issueDivergent++;
+              const context=[check.year?'année '+check.year:'',check.edition?'édition '+check.edition:''].filter(Boolean).join(', ');
+              check.numberDifference='Le récolement indique le numéro '+n+', tandis que Gallica indique le numéro '+g+(context?' ('+context+')':'')+'.';
+              check.issues.push(check.numberDifference);
+            }
           }
         }
         if(assigned.every(item=>Number.isFinite(item.pages))&&Number.isFinite(stateItem.validPages)&&expectedPages!==stateItem.validPages){
@@ -1761,12 +1766,17 @@
             const priority=check.crossStatus==='Divergent'?'Prioritaire — divergence entre sources':
               check.structureIssue?'À vérifier — structure':
               check.crossStatus==='Concordant'?'Secondaire — numéro concordant':'À vérifier — numéro non comparable';
-            const finding=(check.numberSequenceIssue?'Numérotation indiquée dans Gallica : « '+(check.raw||'—')+' ». ':'Tomaison indiquée dans Gallica : « '+(check.raw||'—')+' ». ')+check.issues.join(' ')+
+            const divergence=check.crossStatus==='Divergent';
+            const otherIssues=divergence?check.issues.filter(issue=>issue!==check.numberDifference):check.issues;
+            const finding=divergence?
+              check.numberDifference+(otherIssues.length?' Autre point à vérifier : '+otherIssues.join(' '):'')+
+              ' Vérifier le numéro imprimé sur le fascicule numérisé pour déterminer quelle indication est correcte.'+
+              (otherIssues.length?' Vérifier également les autres mentions signalées.':''):
+              (check.numberSequenceIssue?'Numérotation indiquée dans Gallica : « '+(check.raw||'—')+' ». ':'Tomaison indiquée dans Gallica : « '+(check.raw||'—')+' ». ')+otherIssues.join(' ')+
               (check.numberSequenceIssue?' Il peut s’agir d’une erreur de saisie ou d’un changement réel de numérotation.':'')+
               (check.crossStatus==='Concordant'?' Le numéro correspond à celui du récolement, mais l’année et l’édition restent à vérifier.':check.crossStatus==='Non comparable'?' Le récolement ne permet pas de comparer les numéros.':'')+
               ' Comparer les mentions de Gallica avec celles imprimées sur le fascicule numérisé.';
-            const divergence=check.crossStatus==='Divergent';
-            const anomaly=makeAnomaly(divergence?'TOMAISON_NUMERO_DIVERGENT':'TOMAISON_INCOHERENTE',divergence?'Numéro de fascicule différent dans le récolement et Gallica':check.numberSequenceIssue&&!check.structureIssue?'Numérotation des fascicules à vérifier':'Tomaison à vérifier','ALERTE',{state:check.item,title,cote,finding});
+            const anomaly=makeAnomaly(divergence?'TOMAISON_NUMERO_DIVERGENT':'TOMAISON_INCOHERENTE',divergence?'Numéro de fascicule différent':check.numberSequenceIssue&&!check.structureIssue?'Numérotation des fascicules à vérifier':'Tomaison à vérifier','ALERTE',{state:check.item,title,cote,finding});
             anomaly.numberSequenceIssue=check.numberSequenceIssue;
             anomaly.priority=priority;anomaly.priorityRank=check.crossStatus==='Divergent'?0:check.structureIssue?1:check.crossStatus==='Concordant'?3:2;
             anomalies.push(anomaly);
