@@ -107,6 +107,10 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
 
 (async () => {
   assert.equal(api.parseGallicaDate(3771), '19100428');
+  for(const [serial,expected] of [[1,'19000101'],[31,'19000131'],[32,'19000201'],[59,'19000228'],[60,''],[61,'19000301'],[59.75,'19000228']]){
+    assert.equal(api.parseGallicaDate(serial),expected);
+    assert.equal(api.parseGallicaDate(String(serial)),expected);
+  }
   assert.equal(api.parseGallicaDate('28/04/1910'), '19100428');
   assert.equal(api.parseGallicaDate('1910/04/28'), '19100428');
   assert.equal(api.parseGallicaDate('02/01/1910-03/01/1910'), '19100102-19100103');
@@ -144,7 +148,38 @@ function fileLike(filePath, forcedName = path.basename(filePath)) {
   cross=crossCompare([crossReco('19200101',1,2,1)],[crossGal('19200101-19200102',1,2,1)],[crossReco('19200102',2,0,2)]);
   assert.equal(cross.summary.absentCoveredCount,1);
   assert.equal(cross.summary.absentPresentCount,0);
+  assert.equal(cross.summary.absentInformationCount,1);
+  assert.equal(cross.summary.absentTargetedSampleCount,1);
+  assert.ok(!cross.anomalies.some(a=>a.type==='ABSENCE_COUVERTURE_A_VERIFIER'));
+  assert.ok(cross.absenceLinks[0].informationOnly);
+  assert.match(api.summaryNoteHtml(cross),/Contrôle ciblé des dates déclarées absentes/);
+  cross=crossCompare([crossReco('19200101',1,2,1)],[crossGal('19200101-19200102',1,3,1)],[crossReco('19200102',2,0,2)]);
+  assert.equal(cross.summary.absentInformationCount,0);
   assert.ok(cross.anomalies.some(a=>a.type==='ABSENCE_COUVERTURE_A_VERIFIER'));
+  // Les suffixes ne sont ni supprimés ni assimilés à un numéro simple.
+  const suffixReco=[crossReco('18821130',144,4,1),crossReco('18821202','144BIS',4,2),crossReco('18821203',145,4,3)];
+  const suffixGal=[crossGal('18821130',144,4,1),crossGal('18821202','144BIS',4,2),crossGal('18821203',145,4,3)];
+  const suffixResult=crossCompare(suffixReco,suffixGal);
+  assert.equal(suffixResult.summary.tomaisonIssueCount,0);
+  assert.equal(suffixResult.tomaisonChecks.find(c=>c.item.line===2).number,'144 BIS');
+  assert.equal(suffixResult.summary.issueCompared,2);
+  // Identifiants voisins : une proposition, jamais un rapprochement strict.
+  const undatedReco=[crossReco('18981201',278,4,1),crossReco('18981202',279,4,2),crossReco('18981203',280,4,3)];
+  const undatedGal=[crossGal('18981201',278,4,10),{...crossGal('',279,4,11),tomaison:''},crossGal('18981203',280,4,12)];
+  const undated=crossCompare(undatedReco,undatedGal);
+  assert.equal(undated.summary.undatedCandidateCount,1);
+  assert.equal(undated.summary.matchedExpectedCount,2);
+  assert.equal(undated.candidates[0].dateExpected,'18981202');
+  assert.equal(undated.candidates[0].idGallica,'11');
+  assert.ok(undated.verificationGroups.some(g=>g.kind==='Fascicule sans date à identifier'&&g.diagnostic&&g.anomalies.length===3));
+  assert.equal(crossCompare(undatedReco,[undatedGal[0],{...undatedGal[1],validPages:5},undatedGal[2]]).summary.undatedCandidateCount,0);
+  assert.equal(crossCompare(undatedReco,[undatedGal[0],{...undatedGal[1],id:'99'},undatedGal[2]]).summary.undatedCandidateCount,0);
+  const runReco=[1,2,3].map(n=>crossReco('1920010'+n,n,4,n));
+  const runGal=[1,2,3].map(n=>crossGal('1920010'+n,n+1,4,n));
+  const numberRun=crossCompare(runReco,runGal);
+  assert.equal(numberRun.summary.numberShiftSeriesCount,1);
+  assert.equal(numberRun.summary.numberShiftSeriesFindings,3);
+  assert.ok(api.groupReviewRows(numberRun.anomalies.map(item=>({kind:'anomaly',item})),true).every(r=>r.documentGroupSize===3));
   cross=crossCompare([crossReco('19200101',1,2,1),crossReco('19200102',2,4,2)],[crossGal('19200101',1,3,1),crossGal('19200102',2,3,2)]);
   assert.equal(cross.summary.symmetricPageCount,1);
   assert.equal(cross.symmetricPageCases[0].days,-1);
