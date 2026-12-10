@@ -1448,8 +1448,8 @@
     const start=dateKeyTimestamp(bounds.start),end=dateKeyTimestamp(bounds.end);
     if(!Number.isFinite(start)||!Number.isFinite(end))return 'Date absente ou illisible';
     const duration=(end-start)/DAY_MS;
-    if(duration<0)return 'La fin de la plage précède le début';
-    if(duration>maxDays)return 'Plage de '+Math.round(duration)+' jours, supérieure à '+maxDays+' jours';
+    if(duration<0)return 'Gallica indique une date de début au '+formatDateKey(bounds.start)+' et une date de fin au '+formatDateKey(bounds.end)+'. La fin de la plage précède le début'
+    if(duration>maxDays)return 'Gallica indique une période du '+formatDateKey(bounds.start)+' au '+formatDateKey(bounds.end)+', soit '+formatNumber(Math.round(duration))+' jours. Cette durée est supérieure à '+maxDays+' jours, le seuil de vérification retenu par Gallicasoft'
     return '';
   }
   function intervalsOverlap(a,b){
@@ -1636,13 +1636,17 @@
       });
       found.filter(item=>Boolean(dateRangeProblem(item.dateKey))).forEach(item=>{
         const problem=dateRangeProblem(item.dateKey);
-        const invalidRange=Boolean(dateBounds(item.dateKey));
+        const bounds=dateBounds(item.dateKey);
+        const invalidRange=Boolean(bounds);
+        const duration=bounds?(dateKeyTimestamp(bounds.end)-dateKeyTimestamp(bounds.start))/DAY_MS:NaN;
+        const longPeriod=duration>366;
         groupBlankDates++;blankStateDates++;
         if(invalidRange)invalidStateRanges++;
         anomalies.push(makeAnomaly(invalidRange?'DATE_PLAGE_SUSPECTE':'DATE_GALLICA_ABSENTE',
-          invalidRange?'Plage de dates Gallica incohérente':'Date d’édition Gallica absente ou illisible','ALERTE',{
-          state:item,title,cote,finding:problem+
-            '. Aucun rapprochement automatique sur cette date : vérifier les métadonnées et l’original.'
+          longPeriod?'Période de publication anormalement longue':invalidRange&&duration<0?'Dates de début et de fin inversées':invalidRange?'Dates de publication à vérifier':'Date d’édition Gallica absente ou illisible','ALERTE',{
+          state:item,title,cote,finding:problem+'. '+
+            (longPeriod?'Vérifier si les dates sont correctes ou si le document rassemble réellement plusieurs années de publication. ':duration<0?'Vérifier les deux dates dans Gallica et sur le document numérisé. ':'Vérifier la date dans Gallica et sur le document numérisé. ')+
+            'Dans l’attente de cette vérification, Gallicasoft ne rapproche pas automatiquement ce document du récolement.'
         }));
       });
       found.forEach(item=>{
