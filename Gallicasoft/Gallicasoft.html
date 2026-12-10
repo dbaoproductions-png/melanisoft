@@ -1728,9 +1728,13 @@
         }
         if(assigned.every(item=>Number.isFinite(item.pages))&&Number.isFinite(stateItem.validPages)&&expectedPages!==stateItem.validPages){
           groupPageMismatch++;pageMismatchCount++;
-          const pageAnomaly=makeAnomaly('ECART_PAGES','Nombre de pages différent','ALERTE',{
+          const pageAnomaly=makeAnomaly('ECART_PAGES','Écart du nombre de pages','ALERTE',{
             expected:assigned[0],state:stateItem,title,cote,
-            finding:expectedPages+' page(s) au récolement, '+stateItem.validPages+' page(s) valides dans Gallica pour la date ou plage considérée.'
+            finding:(assigned.length>1?'Les '+formatNumber(assigned.length)+' références du récolement totalisent ':'Le récolement indique ')+
+              formatNumber(expectedPages)+' page'+(expectedPages===1?'':'s')+', contre '+formatNumber(stateItem.validPages)+' page'+(stateItem.validPages===1?'':'s')+
+              ' comptabilisée'+(stateItem.validPages===1?'':'s')+' dans le document Gallica correspondant, soit '+formatNumber(Math.abs(expectedPages-stateItem.validPages))+' page'+(Math.abs(expectedPages-stateItem.validPages)===1?'':'s')+
+              ' de '+(expectedPages>stateItem.validPages?'moins':'plus')+' dans Gallica. '+
+              (expectedPages>stateItem.validPages?'Vérifier si des pages manquent ou si elles ont été réparties différemment entre les documents Gallica.':'Vérifier si des pages supplémentaires ont été intégrées ou si elles ont été réparties différemment entre les documents Gallica.')
           });
           anomalies.push(pageAnomaly);
           if(assigned.length===1)pageDiscrepancies.push({
