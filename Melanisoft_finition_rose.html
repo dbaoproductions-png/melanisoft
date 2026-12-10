@@ -1595,7 +1595,7 @@ async function recoRowsToMap(table){
     const hasProviderData=hasProviderReference||Number.isFinite(produced);
     const firstObservation=idx.initialObservation>=0?String(cols[idx.initialObservation]||'').trim():'';
     const absenceMention=cols.some(v=>recoDocumentAbsent(v));
-    if(absenceMention&&!(produced>0)&&!hasImageReference){
+    if(absenceMention&&(produced===0||(produced===null&&!hasImageReference))){
       // Absence attestée dans le récolement : ne pas demander au prestataire
       // de numériser un fascicule que l'établissement signale comme absent.
       absent.push({row:excelLine,annee,mois,jour,observation:observation||String(cols.find(v=>recoDocumentAbsent(v))||''),
