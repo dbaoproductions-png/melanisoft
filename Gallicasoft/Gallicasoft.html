@@ -1395,7 +1395,23 @@
       rows.sort((a,b)=>dateKeyTimestamp(a.item.dateKey)-dateKeyTimestamp(b.item.dateKey)||(a.item.line||0)-(b.item.line||0));
       let previous=null;
       const seenNumbers=new Map();
-      for(const check of rows){
+      for(let j=0;j<rows.length;j++){
+        const check=rows[j];
+        const prior=rows[j-1];
+        if(prior&&gapDays(prior,check)<=7){
+          const offset=prior.issueNumber+1-check.issueNumber;
+          if(offset>=100&&offset%100===0){
+            const run=[check];
+            for(let k=j+1;k<rows.length;k++){
+              if(gapDays(rows[k-1],rows[k])>14||rows[k].issueNumber!==rows[k-1].issueNumber+1)break;
+              run.push(rows[k]);
+            }
+            if(run.length>=3){
+              check.numberSequenceIssue=true;
+              addChronologyIssue(check,'Hypothèse : décalage de −'+offset+' à partir de cette notice, suivi de '+run.length+' numéros consécutifs. Vérifier les numéros imprimés aux limites et dans la série ; aucune correction automatique.');
+            }
+          }
+        }
         const date=firstDateKey(check.item.dateKey);
         const earlier=seenNumbers.get(check.issueNumber);
         // Une même année de tomaison peut être réutilisée par erreur sur des
