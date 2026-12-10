@@ -550,9 +550,13 @@ function anomalyFasciculeKey(a){
   const last=(raw.split('/').pop()||raw).trim();
   const parsed=parseRefName(last);
   if(parsed&&parsed.ok&&parsed.fascicule)return parsed.fascicule;
+  const loose=melInventoryReference(last,true);
+  if(loose)return loose.fascicule;
   const noExt=baseNoExt(last);
   const parsedBase=parseRefName(noExt);
   if(parsedBase&&parsedBase.ok&&parsedBase.fascicule)return parsedBase.fascicule;
+  const looseFolder=melInventoryReference(last)||melInventoryReference(raw.split('/').slice(-2,-1)[0]);
+  if(looseFolder)return looseFolder.fascicule;
   const dateMatch=raw.match(/([^/]*\d{8}(?:_(?:bis|ter|quater|quinquies))?)(?:\/[^/]*)?$/i);
   if(dateMatch)return dateMatch[1];
   if(raw)return raw;
@@ -1039,6 +1043,23 @@ function parseFasciculeIdentity(v){
   if(direct.ok)return direct;
   const withView=parseName(raw+'_0001.jpg');
   return withView.ok?withView:null;
+}
+// Identité d'inventaire uniquement : une date partielle reste non conforme
+// au nommage strict, mais les fichiers réellement présents restent comptables.
+function melInventoryReference(value,image=false){
+  const name=String(value||'').trim().replace(/\\/g,'/').split('/').pop()||'';
+  if(!name||/\s|__/.test(name))return null;
+  let base=name.replace(/\.(?:jpe?g|tiff?)$/i,'');
+  let viewNumber=null;
+  if(image){
+    const view=base.match(/_(\d{4})$/);
+    if(!view)return null;
+    viewNumber=Number(view[1]);base=base.slice(0,view.index);
+  }
+  if(!/^(?:FRB\d{9}|FRAD\d{3})_.+_(?:\d{4}(?:[\dX]{4}|_\d{2}(?:_\d{2})?)?)(?:_(?:bis|ter|quater|quinquies))?$/i.test(base))return null;
+  // Une référence d'année seule peut aussi désigner un dossier de volume.
+  if(!image&&/_\d{4}$/i.test(base))return null;
+  return {fascicule:base,viewNumber};
 }
 function exifDpiFromSegment(seg){
   if(seg.length<14 || String.fromCharCode(...seg.slice(0,4))!=='Exif')return null;
@@ -1989,7 +2010,7 @@ function findRecoEntryForImage(recoResult,row){
   const parsed=row&&row.parsed;
   const candidates=[
     cleanRef(row&&row.name),
-    parsed&&parsed.ok?parsed.fascicule:'',
+    imageFasciculeIdentity(row),
     row&&row.parts&&row.parts.length>1?row.parts[row.parts.length-2]:'',
     row&&row.path?row.path:''
   ].filter(Boolean);
@@ -2124,7 +2145,8 @@ function folderOfPath(path){
   return i>=0?p.slice(0,i):'';
 }
 function imageFasciculeIdentity(row){
-  return row&&row.parsed&&row.parsed.ok?normKey(row.parsed.fascicule):'';
+  if(row&&row.parsed&&row.parsed.ok)return normKey(row.parsed.fascicule);
+  return normKey(melInventoryReference(row?.name||row?.path,true)?.fascicule||'');
 }
 function recoEntryFasciculeIdentity(entry){
   const parsed=[
@@ -2132,7 +2154,10 @@ function recoEntryFasciculeIdentity(entry){
     parseRefName(entry&&entry.firstTiff),
     parseFasciculeIdentity(entry&&entry.repertoire)
   ].find(p=>p&&p.ok);
-  return parsed?normKey(parsed.fascicule):'';
+  if(parsed)return normKey(parsed.fascicule);
+  const keys=[melInventoryReference(entry?.firstJpeg,true),melInventoryReference(entry?.firstTiff,true),melInventoryReference(entry?.repertoire)]
+    .filter(Boolean).map(p=>normKey(p.fascicule));
+  return new Set(keys).size===1?keys[0]:'';
 }
 function recoReferenceLookupKey(value){
   return normKey(baseNoExt(fascLastPart(String(value||'').replace(/\\/g,'/'))));
@@ -2227,9 +2252,11 @@ function diskCountsForRecoEntry(entry, allImageRows, lookup=null){
 
 let lastExhaustivitySummary=null;
 function exhaustivityIdentityFromRow(row){
-  if(row&&row.parsed&&row.parsed.ok)return normKey(row.parsed.fascicule);
-  const folder=parseFasciculeIdentity(fascLastPart(folderOfPath(row&&row.path||'')));
-  return folder&&folder.ok?normKey(folder.fascicule):'';
+  const identity=imageFasciculeIdentity(row);
+  if(identity)return identity;
+  const folderName=fascLastPart(folderOfPath(row&&row.path||''));
+  const folder=parseFasciculeIdentity(folderName);
+  return folder&&folder.ok?normKey(folder.fascicule):normKey(melInventoryReference(folderName)?.fascicule||'');
 }
 function buildExhaustivityAudit(imageRows,recoResult){
   const records=new Map();
@@ -2243,7 +2270,7 @@ function buildExhaustivityAudit(imageRows,recoResult){
     const rec=ensure(identity,row.parsed&&row.parsed.ok?row.parsed.fascicule:identity);
     if(!rec)continue;
     rec.paths.add(folderOfPath(row.path));
-    const view=row.parsed&&row.parsed.ok?Number(row.parsed.viewNumber):null;
+    const view=row.parsed&&row.parsed.ok?Number(row.parsed.viewNumber):melInventoryReference(row.name||row.path,true)?.viewNumber??null;
     if(!Number.isFinite(view))continue;
     const target=['.jpg','.jpeg'].includes(row.ext)?rec.jpeg:rec.tiff;
     if(!target.has(view))target.set(view,[]);
@@ -2257,7 +2284,7 @@ function buildExhaustivityAudit(imageRows,recoResult){
     }
   }
   let expectedFascicules=0,foundFascicules=0,missingFascicules=0,extraFascicules=0;
-  let expectedViews=0,logicalViews=0,missingViews=0,extraViews=0,duplicates=0,jpegWithoutTiff=0,tiffWithoutJpeg=0;
+  let expectedViews=0,logicalViews=0,missingViews=0,extraViews=0,duplicates=0,jpegWithoutTiff=0,tiffWithoutJpeg=0,ambiguousRecoFascicules=0;
   const diagnostics=[];
   for(const rec of records.values()){
     const entry=rec.reco[0]||null;
@@ -2265,7 +2292,8 @@ function buildExhaustivityAudit(imageRows,recoResult){
     const prest=entry&&Number.isFinite(entry.produced)?entry.produced:null;
     // « Nb de pages » n'est pas un nombre attendu d'images : ne jamais
     // l'employer à la place du décompte prestataire.
-    const expected=prest;
+    const expected=rec.reco.length>1?null:prest;
+    if(rec.reco.length>1)ambiguousRecoFascicules++;
     const diskViews=new Set([...rec.jpeg.keys(),...rec.tiff.keys()]);
     logicalViews+=diskViews.size;
     if(entry)expectedFascicules++;
@@ -2275,7 +2303,7 @@ function buildExhaustivityAudit(imageRows,recoResult){
       extraFascicules++;
       rec.problems.push('fascicule présent sur le disque mais absent du récolement');
     }
-    if(manual!==null&&prest!==null&&manual!==prest)
+    if(rec.reco.length===1&&manual!==null&&prest!==null&&manual!==prest)
       rec.problems.push('Quantités à contextualiser : récolement initial '+manual+
         ' pages ; prestataire '+prest+' fichiers produits (sur disque : '+
         rec.jpeg.size+' JPEG et '+rec.tiff.size+' TIFF). Les pages et les images ne sont pas des unités nécessairement équivalentes.');
@@ -2296,10 +2324,10 @@ function buildExhaustivityAudit(imageRows,recoResult){
       if(rows.length>1){duplicates+=rows.length-1;rec.problems.push('TIFF dupliqué pour la vue '+String(n).padStart(4,'0'));}
       if(!rec.jpeg.has(n)){tiffWithoutJpeg++;rec.problems.push('JPEG absent pour la vue '+String(n).padStart(4,'0'));}
     }
-    if(rec.reco.length>1)rec.problems.push('plusieurs lignes de récolement correspondent au même fascicule');
+    if(rec.reco.length>1)rec.problems.push('Plusieurs lignes du récolement désignent la même référence. Aucun nombre de vues attendu ne peut être retenu avec certitude : vérifier les lignes '+rec.reco.map(e=>e.row).join(', ')+'.');
     if(rec.problems.length)diagnostics.push(rec);
   }
-  return {records,diagnostics,expectedFascicules,foundFascicules,missingFascicules,extraFascicules,expectedViews,logicalViews,missingViews,extraViews,duplicates,jpegWithoutTiff,tiffWithoutJpeg};
+  return {records,diagnostics,expectedFascicules,foundFascicules,missingFascicules,extraFascicules,expectedViews,logicalViews,missingViews,extraViews,duplicates,jpegWithoutTiff,tiffWithoutJpeg,ambiguousRecoFascicules};
 }
 function recordExhaustivityAudit(audit){
   lastExhaustivitySummary=audit;
@@ -2320,7 +2348,8 @@ function exhaustivitySummaryHtml(){
     `<tr><td>Fascicules retrouvés</td><td>${s.foundFascicules}</td></tr>`+
     `<tr><td>Fascicules manquants</td><td>${s.missingFascicules}</td></tr>`+
     `<tr><td>Fascicules supplémentaires</td><td>${s.extraFascicules}</td></tr>`+
-    `<tr><td>Vues attendues selon les quantités déclarées par le prestataire</td><td>${s.expectedViews}</td></tr>`+
+    `<tr><td>Vues attendues (références sans ambiguïté)</td><td>${s.expectedViews}</td></tr>`+
+    `<tr><td>Références avec plusieurs lignes de récolement, quantités à confirmer</td><td>${s.ambiguousRecoFascicules||0}</td></tr>`+
     `<tr><td>Vues logiques présentes</td><td>${s.logicalViews}</td></tr>`+
     `<tr><td>Vues manquantes</td><td>${s.missingViews}</td></tr>`+
     `<tr><td>Vues supplémentaires</td><td>${s.extraViews}</td></tr>`+
