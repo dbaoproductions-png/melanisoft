@@ -2434,6 +2434,12 @@
     if(undated)parts.push('Pour '+qty(undated,'autre fascicule signalé manquant','autres fascicules signalés manquants')+', la date doit être précisée avant de pouvoir vérifier Gallica.');
     return parts.join(' ');
   }
+  function targetedAbsenceHtml(result){
+    const sample=(result.absenceLinks||[]).filter(link=>link.targetedSample);
+    if(!sample.length)return '';
+    return '<details class="control-family"><summary><strong>Contrôle ciblé des dates déclarées absentes</strong> — '+formatNumber(sample.length)+' document'+(sample.length===1?'':'s')+' à examiner</summary><p class="small">Vérification complémentaire, indépendante de l’échantillon ISO. Les autres cas restent consultables dans l’onglet Excel Absences_declarees.</p><div class="table-wrap"><table><thead><tr><th>Titre / cote</th><th>Date déclarée absente</th><th>Période Gallica</th><th>Document à examiner</th></tr></thead><tbody>'+
+      sample.map(l=>'<tr><td>'+escapeHtml(l.title)+'<br>'+escapeHtml(l.cote)+'</td><td>'+escapeHtml(formatDateKey(l.expected.dateKey))+'</td><td>'+escapeHtml(formatDateKey(l.state.dateKey))+'<br>'+formatNumber(l.state.validPages)+' pages</td><td>'+(l.state.url?'<a class="url" href="'+escapeHtml(l.state.url)+'" target="_blank" rel="noopener">Ouvrir dans Gallica</a>':'Lien non renseigné')+'<br>'+escapeHtml(l.state.id||'')+'</td></tr>').join('')+'</tbody></table></div></details>';
+  }
   function summaryNoteHtml(result){
     const s=result.summary;
     const qty=(n,singular,plural=singular+'s')=>formatNumber(n)+' '+(n===1?singular:plural);
@@ -2452,7 +2458,7 @@
     return '<strong>'+escapeHtml(heading)+'</strong>'+
       paragraph('Exhaustivité',coverage)+
       (s.rangeStartMatchCount?paragraph('Rapprochements par début de plage',qty(s.rangeStartMatchCount,'rapprochement','rapprochements')+' par concordance du début de plage, du numéro et de la pagination. Pas d’alerte pour ce seul motif.'):'')+
-      paragraph('Pagination',pages)+paragraph('Fascicules signalés manquants',absenceText)+
+      paragraph('Pagination',pages)+paragraph('Fascicules signalés manquants',absenceText)+targetedAbsenceHtml(result)+
       paragraph('Dates et régularité',dates+dateNotes)+paragraph('Tomaisons',tomaisons);
   }
   function renderResult(){
@@ -3146,7 +3152,7 @@
     parseGallicaDate,parseProviderRef,parseRecoSheet,parseGallicaSheet,compareData,
     detectSheetIndex,readWorkbookFile,buildResultsWorkbook,createManualSample,isoSampleSize,manualIsoPlan,createIsoManualSample,parseDeliveryReference,collectionMappingsFor,reportHtml,
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,simpleRecoIssue,simpleGallicaIssue,uniqueStartPairs,
-    explainCoverage,paginationText,explainUncontestedAbsences,declaredAbsenceText,summaryNoteHtml,dateRangeProblem,
+    explainCoverage,paginationText,explainUncontestedAbsences,declaredAbsenceText,summaryNoteHtml,targetedAbsenceHtml,dateRangeProblem,
     verifyComparableCollections,
     REVIEW_STATES,anomalyIdentity,sampleIdentity,unifiedReviewRows,verificationDocumentLinks,diagnoseVerificationGroup,multipleDateText,possibleMatchText,suggestUndatedMatches,diagnosticHtml,groupReviewRows,sourcePreview,followupScope,makeFollowupData,restoreFollowup,groupAutomaticControls,
      suggestOLLCode,buildOLLRepairRows,selectedManualRepairs,manualRepairCode,OLL_HEADERS,OLL_CODES
