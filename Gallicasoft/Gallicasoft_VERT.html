@@ -986,6 +986,11 @@
     const cote=prefix.split('_').slice(1).join(' ');
     return {raw:base,original:raw,image,dateKey:'',bis:/_(?:bis|ter|quater|quinquies)$/i.test(base),sourceCode:source[1],cote,collectionKey:normalizeCote(cote)};
   }
+  function explicitMissingDocument(value){
+    const text=normalizeText(value);
+    if(/\b(?:pas de|aucun|aucune|sans)\s+(?:document|numero)\s+(?:absent|manquant)\b/.test(text))return false;
+    return /\b(?:document|numero)\s+(?:absent|manquant)\b/.test(text)||/^pas de numero datant du\b/.test(text);
+  }
   function parseRecoSheet(sheet){
     const rows=sheet.rows;
     const headerIndex=rows.slice(0,15).findIndex(row=>row.some(v=>/fichiers produits/.test(normalizeText(v)))&&row.some(v=>/^annee debut/.test(normalizeText(v))));
@@ -1024,7 +1029,7 @@
       const directory=directoryColumns.map(i=>parseDeliveryReference(row[i])).find(Boolean);
       const image=imageColumns.map(i=>parseDeliveryReference(row[i],true)).find(p=>p?.image);
       const parsed=directory||image;
-      const absenceMention=row.find(v=>/\bdocument\s+(?:absent|manquant)\b/i.test(String(v??'')));
+      const absenceMention=row.find(explicitMissingDocument);
       if(absenceMention&&!(pages>0)&&!image){
         const dateKey=dateForRow(row)||parsed?.dateKey||'';
         if(dateKey)absentEntries.push({line:index+1,dateKey,reference:'',pages:null,cote:currentCote||parsed?.cote||'',title:currentTitle,establishment:currentEstablishment,sourceArk:currentArk,collectionKey:normalizeCote(currentCote||parsed?.cote||''),observation:String(absenceMention).trim()});
@@ -1076,7 +1081,7 @@
       if(!parsed){
         // Les fascicules déclarés « Document absent » n’ont ni chemin de
         // livraison ni nombre de fichiers, mais portent une date bibliographique.
-        const absenceMention=row.find(value=>/\bdocument\s+(?:absent|manquant)\b/i.test(String(value??'')));
+        const absenceMention=row.find(explicitMissingDocument);
         if(absenceMention){
           const dateKey=absentDateForRow(row);
           if(dateKey)absentEntries.push({
