@@ -1017,10 +1017,8 @@ function parseName(n){
     out.bis=out.suffix==='bis';
     end--;
   }
-  let dateIdx=-1;
-  for(let i=end-1;i>=1;i--){
-    if(/^\d{8}$/.test(p[i])){dateIdx=i;break;}
-  }
+  const dateIdx=end-1;
+  if(dateIdx<2||!/^\d{8}$/.test(p[dateIdx]))return out;
   if(dateIdx<0)return out;
   out.date=p[dateIdx];
   out.rcr=p[0]||'';
@@ -1508,7 +1506,7 @@ function recoCompositeDateMatches(annee,mois,jour,referenceDate){
     (refY===y||(months.includes(12)&&months.includes(1)&&refY===y-1));
 }
 function recoDocumentAbsent(value){
-  return /\bdocument\s+(?:absent|manquant)\b/i.test(String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,''));
+  return /\b(?:document|numero)\s+(?:absent|manquant)\b|\bpas de numero datant du\b/i.test(String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,''));
 }
 async function recoRowsToMap(table){
   if(!table||table.length<2)return {status:'empty',map:new Map(),entries:[],message:'Récolement vide'};
@@ -1518,6 +1516,9 @@ async function recoRowsToMap(table){
     annee:headerIndex(headers,[/^annee debut$/, /^annee$/]),
     mois:headerIndex(headers,[/^mois debut$/, /^mois$/]),
     jour:headerIndex(headers,[/^jour debut$/, /^jour$/]),
+    anneeFin:headerIndex(headers,[/^annee fin$/]),
+    moisFin:headerIndex(headers,[/^mois fin$/]),
+    jourFin:headerIndex(headers,[/^jour fin$/]),
     nbPages:headerIndex(headers,[/^nb de pages$/, /^nombre de pages$/]),
     pagination:headerIndex(headers,[/^pagination$/]),
     repertoire:headerIndex(headers,[/^repertoire$/, /repertoire/, /reper[0-9]+toire/, /rep[0-9]+rtoire/]),
@@ -1583,7 +1584,9 @@ async function recoRowsToMap(table){
     }
     const originalDates=recoManualDateCandidates(annee,mois,jour);
     const volumeSummary=/^FR(?:B\d{9}|AD\d{3})_.+_\d{1,3}$/i.test(repertoire.replace(/\\/g,'/').split('/').pop())&&!hasImageReference&&produced>100;
-    if(volumeSummary){administrative.push({row:excelLine,repertoire,reason:'total de volume, distinct des lignes de fascicules'});continue;}
+    if(volumeSummary||(!hasImageReference&&/^FR(?:B\d{9}|AD\d{3})_.+_\d{1,3}$/i.test(repertoire.replace(/\\/g,'/').split('/').pop())&&produced===null)){
+      administrative.push({row:excelLine,repertoire,reason:'ligne descriptive de volume, distincte des lignes de fascicules'});continue;
+    }
     const dateInRefs=[repertoire,firstJpeg,firstTiff].map(ref=>{
       const parsed=parseRefName(ref);
       if(parsed&&parsed.ok&&parsed.date&&validDate(parsed.date))return parsed.date;
@@ -1595,6 +1598,22 @@ async function recoRowsToMap(table){
     const date=matchManual?dateInRefs:(originalDates.candidates[0]||dateInRefs);
     const manualDate=originalDates.candidates[0]||'';
     const nbPagesRaw=idx.nbPages>=0?String(cols[idx.nbPages]||'').trim():'';
+    const endDates=recoManualDateCandidates(cols[idx.anneeFin],cols[idx.moisFin],cols[idx.jourFin]).candidates;
+    const start=originalDates.candidates[0],end=endDates.at(-1);
+    // Une ligne descriptive de couverture n'est pas une livraison de fascicule.
+    // Ne pas déduire une absence des dates globales de titre/volume.
+    if(!hasProviderReference&&!hasImageReference&&start&&end&&end>start){
+      const inRange=table.slice(i+1).filter(row=>{
+        const refs=[row[idx.repertoire],row[idx.firstJpeg],row[idx.firstTiff]];
+        if(!refs.some(v=>/^FR(?:B\d{9}|AD\d{3})_/i.test(String(v||'').replace(/\\/g,'/').split('/').pop())))return false;
+        const d=recoManualDateCandidates(row[idx.annee],row[idx.mois],row[idx.jour]).candidates[0];
+        return d&&d>=start&&d<=end;
+      });
+      const sum=inRange.reduce((n,row)=>{const v=String(row[idx.produced]??'').trim();return n+(/^\d+$/.test(v)?Number(v):0);},0);
+      if(inRange.length>=2&&(produced===null||produced===sum)){
+        administrative.push({row:excelLine,repertoire,reason:produced===null?'ligne descriptive de couverture de titre ou de volume':'total de production répété dans les lignes détaillées'});continue;
+      }
+    }
     if(!hasProviderReference&&(!manualDate||(firstInt(nbPagesRaw)||0)>100||(produced!==null&&produced>100))){
       // En-tête, ligne récapitulative ou simple séparateur sans livraison.
       administrative.push({row:excelLine,annee,mois,jour,reason:'ligne sans référence ni données prestataire'});
