@@ -553,7 +553,7 @@ function anomalyFasciculeKey(a){
   const noExt=baseNoExt(last);
   const parsedBase=parseRefName(noExt);
   if(parsedBase&&parsedBase.ok&&parsedBase.fascicule)return parsedBase.fascicule;
-  const dateMatch=raw.match(/([^/]*\d{8}(?:_bis)?)(?:\/[^/]*)?$/i);
+  const dateMatch=raw.match(/([^/]*\d{8}(?:_(?:bis|ter|quater|quinquies))?)(?:\/[^/]*)?$/i);
   if(dateMatch)return dateMatch[1];
   if(raw)return raw;
   return line ? 'Ligne de récolement '+line : 'Livraison';
@@ -967,7 +967,7 @@ function baseNoExt(name){let i=name.lastIndexOf('.'); return i>=0?name.slice(0,i
 function validDate(s){if(!/^\d{8}$/.test(s))return false; let y=+s.slice(0,4),m=+s.slice(4,6),d=+s.slice(6,8); let dt=new Date(y,m-1,d); return dt.getFullYear()==y && dt.getMonth()==m-1 && dt.getDate()==d}
 
 function fasciculeDateFromFolder(name){
-  const m=String(name||'').match(/(\d{8})(?:_bis)?$/);
+  const m=String(name||'').match(/(\d{8})(?:_(?:bis|ter|quater|quinquies))?$/);
   return m ? m[1] : '';
 }
 function imagePathContext(parts){
@@ -1011,8 +1011,10 @@ function parseName(n){
   if(!/^\d{4}$/.test(last))return out;
   out.view=last; out.viewNumber=parseInt(last,10);
   let end=p.length-1;
-  if(end>0 && String(p[end-1]).toLowerCase()==='bis'){
-    out.bis=true;
+  out.suffix='';
+  if(end>0 && /^(?:bis|ter|quater|quinquies)$/i.test(p[end-1])){
+    out.suffix=p[end-1].toLowerCase();
+    out.bis=out.suffix==='bis';
     end--;
   }
   let dateIdx=-1;
@@ -1023,8 +1025,8 @@ function parseName(n){
   out.date=p[dateIdx];
   out.rcr=p[0]||'';
   out.cote=p.slice(1,dateIdx).join('_');
-  if(!/^FRB\d{9}$/i.test(out.rcr) || !out.cote)return out;
-  out.fascicule=[out.rcr,out.cote,out.date].concat(out.bis?['bis']:[]).join('_');
+  if(!/^(?:FRB\d{9}|FRAD\d{3})$/i.test(out.rcr) || !out.cote)return out;
+  out.fascicule=[out.rcr,out.cote,out.date].concat(out.suffix?[out.suffix]:[]).join('_');
   out.ok=true;
   return out;
 }
@@ -1506,7 +1508,7 @@ function recoCompositeDateMatches(annee,mois,jour,referenceDate){
     (refY===y||(months.includes(12)&&months.includes(1)&&refY===y-1));
 }
 function recoDocumentAbsent(value){
-  return /\bdocument\s+absent\b/i.test(String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,''));
+  return /\bdocument\s+(?:absent|manquant)\b/i.test(String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,''));
 }
 async function recoRowsToMap(table){
   if(!table||table.length<2)return {status:'empty',map:new Map(),entries:[],message:'Récolement vide'};
@@ -1546,7 +1548,8 @@ async function recoRowsToMap(table){
     let repertoire=String(cols[idx.repertoire]||'').trim();
     let firstJpeg=idx.firstJpeg>=0?String(cols[idx.firstJpeg]||'').trim():'';
     let firstTiff=idx.firstTiff>=0?String(cols[idx.firstTiff]||'').trim():'';
-    let produced=firstInt(cols[idx.produced]);
+    const producedRaw=String(cols[idx.produced]??'').trim();
+    let produced=/^\d+$/.test(producedRaw)&&Number.isSafeInteger(Number(producedRaw))?Number(producedRaw):null;
     let annee=idx.annee>=0?String(cols[idx.annee]||'').trim():'';
     let mois=idx.mois>=0?String(cols[idx.mois]||'').trim():'';
     let jour=idx.jour>=0?String(cols[idx.jour]||'').trim():'';
@@ -1565,18 +1568,22 @@ async function recoRowsToMap(table){
       administrative.push({row:excelLine,annee,mois,jour,reason:'consigne ou en-tête du modèle de récolement'});
       continue;
     }
-    const hasProviderReference=Boolean(repertoire||firstJpeg||firstTiff);
+    const hasProviderReference=[repertoire,firstJpeg,firstTiff].some(ref=>/^FR(?:B\d{9}|AD\d{3})_/i.test(String(ref||'').replace(/\\/g,'/').split('/').pop()));
+    const hasImageReference=[firstJpeg,firstTiff].some(ref=>/\.jpe?g$|\.tiff?$|_\d{4}$/i.test(ref)&&/^FR/i.test(ref.replace(/\\/g,'/').split('/').pop()));
     const hasProviderData=hasProviderReference||Number.isFinite(produced);
     const firstObservation=idx.initialObservation>=0?String(cols[idx.initialObservation]||'').trim():'';
-    if((recoDocumentAbsent(observation)||recoDocumentAbsent(firstObservation))&&!hasProviderData){
+    const absenceMention=cols.some(v=>recoDocumentAbsent(v));
+    if(absenceMention&&!(produced>0)&&!hasImageReference){
       // Absence attestée dans le récolement : ne pas demander au prestataire
       // de numériser un fascicule que l'établissement signale comme absent.
-      absent.push({row:excelLine,annee,mois,jour,observation,
+      absent.push({row:excelLine,annee,mois,jour,observation:observation||String(cols.find(v=>recoDocumentAbsent(v))||''),
         initialObservation:firstObservation,
         nbPages:idx.nbPages>=0?String(cols[idx.nbPages]||'').trim():''});
       continue;
     }
     const originalDates=recoManualDateCandidates(annee,mois,jour);
+    const volumeSummary=/^FR(?:B\d{9}|AD\d{3})_.+_\d{1,3}$/i.test(repertoire.replace(/\\/g,'/').split('/').pop())&&!hasImageReference&&produced>100;
+    if(volumeSummary){administrative.push({row:excelLine,repertoire,reason:'total de volume, distinct des lignes de fascicules'});continue;}
     const dateInRefs=[repertoire,firstJpeg,firstTiff].map(ref=>{
       const parsed=parseRefName(ref);
       if(parsed&&parsed.ok&&parsed.date&&validDate(parsed.date))return parsed.date;
@@ -1600,7 +1607,7 @@ async function recoRowsToMap(table){
     // l’on peut repérer un fascicule oublié dans la livraison.
     let reasons=[];
     if(!date || date==='00000000' || !validDate(date))reasons.push('date vide ou invalide');
-    if(reasons.length){
+    if(reasons.length&&!hasProviderReference){
       ignored.push({row:excelLine,repertoire,date,reason:reasons.join(', ')});
       await MelanisoftPerformance.heartbeat(i+1,table.length,'Indexation du récolement : '+(i+1)+' / '+table.length+' lignes...');
       continue;
@@ -1608,9 +1615,10 @@ async function recoRowsToMap(table){
 
     let entry={
       row:excelLine,
-      annee, mois, jour, date, manualDate, manualDates:originalDates.candidates,
+      annee, mois, jour, date:validDate(date)?date:'', manualDate, manualDates:originalDates.candidates,
       manualDateRaw:originalDates.raw,manualDateComposite:originalDates.composite,
       manualDateStatus:compositeMonth?'composite':(manualDate?'valide':'non renseignée'),
+      dateUncertain:!validDate(date),
       dateSource:matchManual||manualDate?'récolement initial':'référence prestataire',
       nbPages:idx.nbPages>=0?String(cols[idx.nbPages]||'').trim():'',
       pagination:idx.pagination>=0?String(cols[idx.pagination]||'').trim():'',
@@ -1625,15 +1633,28 @@ async function recoRowsToMap(table){
       periodicity:lastDeclaredPeriodicity
     };
     entries.push(entry);
-    let keys=[repertoire, repertoire.split(/[\\/]/).pop(), cleanRef(entry.firstJpeg), cleanRef(entry.firstTiff)].map(normKey).filter(Boolean);
-    for(let k of keys){ if(!map.has(k))map.set(k, entry); }
     await MelanisoftPerformance.heartbeat(i+1,table.length,'Indexation du récolement : '+(i+1)+' / '+table.length+' lignes...');
   }
+  // Les lignes répétées sans production ni référence d'image ne constituent pas une seconde livraison.
+  const positive=new Set(entries.filter(e=>e.produced>0).map(e=>recoEntryFasciculeIdentity(e)).filter(Boolean));
+  entries=entries.filter(e=>{
+    const key=recoEntryFasciculeIdentity(e);
+    if(key&&positive.has(key)&&e.produced===null&&!e.firstJpeg&&!e.firstTiff){
+      administrative.push({row:e.row,repertoire:e.repertoire,reason:'référence répétée sans production : ligne de livraison positive conservée'});return false;
+    }
+    return true;
+  });
+  const ambiguousKeys=new Set();
+  for(const entry of entries){
+    const keys=[entry.repertoire,entry.repertoire.split(/[\\/]/).pop(),cleanRef(entry.firstJpeg),cleanRef(entry.firstTiff),recoEntryFasciculeIdentity(entry)].map(normKey).filter(Boolean);
+    for(const k of new Set(keys)){if(map.has(k)&&map.get(k)!==entry)ambiguousKeys.add(k);else map.set(k,entry);}
+  }
+  for(const k of ambiguousKeys)map.delete(k);
   let found=[];
   ['Année début','Mois début','Jour début','Nb de pages','Pagination','Répertoire','Réf. 1er fichier numérique (JPEG)','Réf. 1er fichier numérique (TIFF)','Nbre de fichiers produits','Observation prestataire','Etablissement de conservation','Cote titre','Périodicité'].forEach((label,i)=>{
     const keys=['annee','mois','jour','nbPages','pagination','repertoire','firstJpeg','firstTiff','produced','observation','establishment','coteTitle','periodicity']; if(idx[keys[i]]>=0)found.push(label);
   });
-  return {status:'ok',map,entries,ignored,absent,administrative,headers:idx,
+  return {status:'ok',map,entries,ignored,absent,administrative,ambiguousKeys,headers:idx,
     message:entries.length+' ligne'+(entries.length>1?'s':'')+' de fascicule'+(entries.length>1?'s':'')+' exploitable'+(entries.length>1?'s':'')+', '+absent.length+
       ' document'+(absent.length>1?'s':'')+' explicitement absent'+(absent.length>1?'s':'')+
       ' (exclu'+(absent.length>1?'s':'')+' du contrôle de livraison), '+
@@ -2016,7 +2037,7 @@ function recordEmbeddedMetadataIssues(meta,row,recoResult){
 }
 
 function firstInt(v){
-  const m=String(v||'').match(/\d+/);
+  const m=String(v??'').match(/\d+/);
   return m ? parseInt(m[0],10) : null;
 }
 function entryDateFromRefs(entry){
@@ -2045,7 +2066,7 @@ function findDiskFascForReco(entry, fascEntries){
     const kNorm=normKey(k), kLast=normKey(fascLastPart(k));
     const first=arr.find(r=>r.parsed&&r.parsed.ok);
     if(refParsed && first && first.parsed && first.parsed.ok){
-      const sameObject=first.parsed.rcr===refParsed.rcr && first.parsed.cote===refParsed.cote && first.parsed.date===refParsed.date && !!first.parsed.bis===!!refParsed.bis;
+      const sameObject=first.parsed.rcr===refParsed.rcr && first.parsed.cote===refParsed.cote && first.parsed.date===refParsed.date && (first.parsed.suffix||'')===(refParsed.suffix||'');
       if(sameObject){best=[k,arr]; break;}
     }
     if(repLast && (kLast===repLast || kNorm.endsWith('/'+repLast) || repFull.endsWith('/'+kLast))){best=[k,arr]; break;}
@@ -2338,17 +2359,17 @@ for(let imageIndex=0;imageIndex<imageRows.length;imageIndex++){
    if(!r.name.includes('_'))add('ERREUR',16,r.path,'Underscore absent');
    if(/__/.test(base))add('ERREUR',16,r.path,'Deux underscores consécutifs dans le nom de fichier');
    if(!/^\d{4}$/.test(viewToken))add('ERREUR',19,r.path,'Le numéro de vue doit comporter exactement quatre chiffres');
-   if(!r.parsed.ok)add('ERREUR',17,r.path,'Nommage non conforme au modèle FRB#########_COTE_DATE[_bis]_0001');
+   if(!r.parsed.ok)add('ERREUR',17,r.path,'Nommage à vérifier : identifiant établissement (FRB ou FRAD), cote, date et numéro de vue attendus');
    else {
      if(!validDate(r.parsed.date))add('ERREUR',21,r.path,'Date impossible');
      if(r.parsed.view==='0000')add('ERREUR',20,r.path,'Vue 0000 interdite');
      let ctx=imagePathContext(r.parts);
      if(ctx.yearFolder && r.parsed.date.slice(0,4)!==ctx.yearFolder)add('ERREUR',23,r.path,'Année fichier différente du dossier année');
      if(ctx.fascFolder){
-       let m=ctx.fascFolder.match(/(\d{8})(?:_bis)?$/);
+       let m=ctx.fascFolder.match(/(\d{8})(?:_(?:bis|ter|quater|quinquies))?$/);
        if(m && m[1]!==r.parsed.date)add('ERREUR',24,r.path,'Date fichier différente du dossier fascicule');
-       const folderBis=/_bis$/i.test(ctx.fascFolder);
-       if(folderBis!==r.parsed.bis)add('ERREUR',25,r.path,'Suffixe bis incohérent entre le fichier et le dossier de fascicule');
+       const folderSuffix=(ctx.fascFolder.match(/_(bis|ter|quater|quinquies)$/i)||[])[1]?.toLowerCase()||'';
+       if(folderSuffix!==(r.parsed.suffix||''))add('ERREUR',25,r.path,'Suffixe de numéro particulier incohérent entre le fichier et le dossier de fascicule');
      }
    }
    let ctx=imagePathContext(r.parts);
@@ -2356,11 +2377,11 @@ for(let imageIndex=0;imageIndex<imageRows.length;imageIndex++){
      let year=ctx.yearFolder,fasc=ctx.fascFolder;
      if(year&&!/^\d{4}$/.test(year))add('ERREUR',7,r.path,'Dossier année non AAAA');
      if(fasc){
-       const simple=/^\d{8}(?:_bis)?$/.test(fasc);
+       const simple=/^\d{8}(?:_(?:bis|ter|quater|quinquies))?$/.test(fasc);
        const full=!!parseFasciculeIdentity(fasc);
        if(!simple&&!full)add('ERREUR',8,r.path,'Dossier fascicule atypique');
        if(/bis/i.test(fasc)&&!/_bis$/i.test(fasc))add('ERREUR',9,r.path,'Le suffixe bis doit être placé après la date sous la forme _bis');
-       if(/^FRB/i.test(fasc)&&!full)add('ERREUR',10,r.path,'Dossier fascicule non conforme au modèle RCR_COTE_AAAAMMJJ[_bis]');
+       if(/^FR(?:B|AD)/i.test(fasc)&&!full)add('ERREUR',10,r.path,'Dossier fascicule non conforme au modèle RCR_COTE_AAAAMMJJ[_bis]');
      }
    }
  }
@@ -2402,7 +2423,8 @@ if(recoViewCounts.status==='ok'){
     // 1. récolement manuel collègue (date, nb de pages),
     // 2. report prestataire dans le tableur (répertoire, réf. 1er JPEG/TIFF, nb fichiers produits),
     // 3. fichiers réellement présents sur le disque.
-    if(e.manualDateStatus==='non renseignée'&&!e.manualDateComposite)add('ALERTE',36,e.repertoire||e.firstJpeg||('Ligne '+e.row),
+    if(e.dateUncertain)add('ALERTE',36,e.repertoire||e.firstJpeg||e.firstTiff||('Ligne '+e.row),'Date précise non exploitable. La référence et les quantités déclarées sont conservées pour le contrôle de livraison ; vérifier la date sur le document.',e.row);
+    if(!e.dateUncertain&&e.manualDateStatus==='non renseignée'&&!e.manualDateComposite)add('ALERTE',36,e.repertoire||e.firstJpeg||('Ligne '+e.row),
       'Date initiale non exploitable dans le récolement : la référence prestataire indique '+e.date+
       '. Confirmer la date de publication à partir du fascicule.'+recoObservationNote(e),e.row);
     if(e.manualDateComposite&&!e.manualDate&&prestDate&&!recoCompositeDateMatches(e.annee,e.mois,e.jour,prestDate)){
@@ -3451,7 +3473,7 @@ function melFindingReferenceInfo(group,blocks){
   const paths=[...new Set(blocks.flatMap(b=>b.paths||[]).filter(Boolean))];
   const imagePaths=paths.filter(p=>/\.(?:jpe?g|tiff?)$/i.test(p));
   const canonical=anomalyFasciculeKey({path:group.path,line:group.line});
-  const isFascicule=/\d{8}(?:_bis)?$/i.test(canonical)&&!/[\\/]/.test(canonical);
+  const isFascicule=/\d{8}(?:_(?:bis|ter|quater|quinquies))?$/i.test(canonical)&&!/[\\/]/.test(canonical);
   const placeholder=melReferenceIsPlaceholder(canonical);
   return {
     label:isFascicule?'Fascicule':'Référence',
@@ -3673,7 +3695,7 @@ function buildRecoAbsencesHtml(){
   const list=(lastRecoRead&&lastRecoRead.absent)||[];
   if(!list.length)return '';
   return '<div class="report-section"><h3>Documents explicitement absents du récolement</h3>'+
-    '<p><strong>'+list.length+' ligne'+(list.length>1?'s':'')+'</strong> portent la mention « Document absent ». '+
+    '<p><strong>'+list.length+' ligne'+(list.length>1?'s':'')+'</strong> portent la mention « Document absent » ou « Document manquant », sans production positive ni référence d’image.'+
     'Ces documents ne sont pas attendus dans les images livrées et ne sont pas comptés comme manquants. '+
     'La mention provient du récolement et ne vaut pas vérification des originaux.</p>'+
     '<table><thead><tr><th>Ligne</th><th>Date indiquée dans le récolement</th><th>Observation de l’établissement</th><th>Mention du prestataire</th></tr></thead><tbody>'+
