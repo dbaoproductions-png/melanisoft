@@ -1589,6 +1589,7 @@
     if(group.kind==='Série de divergences de numérotation'){
       return {hypothesis:'Un décalage systématique de numérotation ou une différence de convention entre les deux sources pourrait expliquer la série.',evidence:group.description,action:'Comparer les numéros imprimés au début, à la fin et à plusieurs endroits de la série. Vérifier quelle source est correcte.'};
     }
+    if(group.kind==='Série d’écarts de pagination')return {hypothesis:'Une même particularité documentaire ou une erreur répétée de pagination pourrait expliquer ces écarts.',evidence:group.description,action:'Comparer les premières et dernières pages de plusieurs fascicules : suppléments, doublons, regroupements ou récolement incomplet. Conserver les validations individuelles.'};
     if(group.kind==='Série de tomaisons à vérifier'){
       return {hypothesis:'Plusieurs erreurs de saisie des numéros de fascicules ou un changement de numérotation du journal pourraient expliquer ces constats.',evidence:group.description,action:'Comparer les numéros enregistrés dans Gallica avec ceux imprimés sur les journaux. Vérifier si l’incohérence vient des notices Gallica ou de la numérotation du journal lui-même.'};
     }
@@ -1855,6 +1856,8 @@
               ' Comparer les mentions de Gallica avec celles imprimées sur le fascicule numérisé.';
             const anomaly=makeAnomaly(divergence?'TOMAISON_NUMERO_DIVERGENT':'TOMAISON_INCOHERENTE',divergence?'Numéro de fascicule différent':check.numberSequenceIssue&&!check.structureIssue?'Numérotation des fascicules à vérifier':'Tomaison à vérifier','ALERTE',{state:check.item,title,cote,finding});
             anomaly.numberSequenceIssue=check.numberSequenceIssue;
+            anomaly.issueNumber=check.issueNumber;
+            anomaly.seriesKey=JSON.stringify([check.yearNumber,check.edition,check.extraSeries]);
             anomaly.priority=priority;anomaly.priorityRank=check.crossStatus==='Divergent'?0:check.structureIssue?1:check.crossStatus==='Concordant'?3:2;
             anomalies.push(anomaly);
           }
@@ -2135,7 +2138,7 @@
     for(const item of tomaisonAnomalies){
       const prev=series[series.length-1];
       const days=prev?(dateKeyTimestamp(item.dateGallica)-dateKeyTimestamp(prev.dateGallica))/DAY_MS:0;
-      if(prev&&(item.cote!==prev.cote||days>14||days<0))saveSeries();
+      if(prev&&(item.cote!==prev.cote||item.seriesKey!==prev.seriesKey||days>14||days<0))saveSeries();
       series.push(item);
     }
     saveSeries();
@@ -2161,6 +2164,14 @@
       if(members.length<2)continue;
       members.forEach(a=>groupedAnomalies.add(a));
       verificationGroups.push({kind:'Fascicule sans date à identifier',title:proposal.state.title,cote:proposal.state.cote,description:proposal.evidence,anomalies:members,proposal});
+    }
+    // Regroupements de pagination par collection, année et écart identique.
+    const pageSeries=groupBy(anomalies.filter(a=>a.type==='ECART_PAGES'&&!groupedAnomalies.has(a)&&Number.isFinite(a.pagesExpected)&&Number.isFinite(a.pagesGallica)),a=>JSON.stringify([a.title,normalizeCote(a.cote),firstDateKey(a.dateGallica).slice(0,4),a.pagesExpected,a.pagesGallica]));
+    for(const members of pageSeries.values()){
+      if(members.length<3)continue;
+      members.sort((a,b)=>dateKeyTimestamp(a.dateGallica)-dateKeyTimestamp(b.dateGallica));
+      members.forEach(a=>groupedAnomalies.add(a));
+      verificationGroups.push({kind:'Série d’écarts de pagination',title:members[0].title,cote:members[0].cote,description:members.length+' fascicules en '+firstDateKey(members[0].dateGallica).slice(0,4)+' : '+members[0].pagesExpected+' pages déclarées contre '+members[0].pagesGallica+' dans Gallica. Vérifier plusieurs originaux, sans correction collective automatique.',anomalies:members});
     }
     for(const anomaly of anomalies){
       if(!groupedAnomalies.has(anomaly))verificationGroups.push({
@@ -2675,7 +2686,7 @@
       const grouped=anomaly&&row.documentGroupSize>1;
       const groupClass=grouped?(row.documentGroupIndex===0?' class="review-document-start"':' class="review-document-member"'):'';
       const groupStart=grouped&&row.documentGroupIndex===0;
-      const groupText=groupStart?row.documentGroupSize+' constats liés': '';
+      const groupText=groupStart?row.documentGroupSize+' constats liés à l’écran (plusieurs dossiers possibles)': '';
       const alertText=diagnosticGroup?'<a class="review-diagnostic-alert" href="#diagnostic-'+escapeHtml(diagnosticGroup.id)+'" aria-label="Voir l’hypothèse commune du dossier '+escapeHtml(diagnosticGroup.id)+'"><span aria-hidden="true">⚠ </span>Hypothèse à vérifier ci-dessous</a>':'';
       const groupLabel=groupText||alertText?'<div class="review-document-count">'+groupText+alertText+'</div>':'';
       return '<tr'+groupClass+'><td data-label="Identification"><strong>'+identification+'</strong><div class="review-meta">'+source+'</div>'+groupLabel+'</td>'+
