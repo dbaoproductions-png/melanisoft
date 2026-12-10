@@ -1588,6 +1588,15 @@
       'Vérifier comment les fascicules livrés correspondent aux documents Gallica.';
     return {nature,finding:gallica+' '+reco+' '+action};
   }
+  function possibleMatchText(candidate){
+    const reco=formatDateKey(candidate.dateExpected),gallica=formatDateKey(candidate.dateGallica);
+    const delta=Math.abs(candidate.delta);
+    const range=String(candidate.dateGallica).includes('-');
+    const dates='Le récolement indique '+(String(candidate.dateExpected).includes('-')?'la période ':'le ')+reco+'. Un document Gallica '+(range?'porte la période '+gallica:'est daté du '+gallica);
+    const evidence=range?'. Le début de la période, le numéro du fascicule et le nombre de pages correspondent au récolement.':
+      ' et présente le même nombre de pages'+(Number.isFinite(delta)&&delta?' avec '+(delta===1?'un jour':formatNumber(delta)+' jours')+' d’écart entre les dates':'')+'.';
+    return dates+evidence+' Il pourrait s’agir du même fascicule. Vérifier la date imprimée sur le document numérisé pour confirmer cette correspondance.';
+  }
   function compareData(recoParsed,gallicaParsed,options={}){
     const resolution=verifyComparableCollections(recoParsed,gallicaParsed);
     const checkTomaison=options.checkTomaison!==false;
@@ -1867,15 +1876,14 @@
         groupMissing++;missingCount++;
         const candidate=candidateByExpected.get(item);
         const covered=foundDated.some(doc=>intervalsOverlap(item.dateKey,doc.dateKey));
-        anomalies.push(makeAnomaly('ATTENDU_NON_INTEGRE',candidate||covered?'Fascicule non identifié dans Gallica':'Fascicule attendu non retrouvé à cette date','ALERTE',{
+        anomalies.push(makeAnomaly('ATTENDU_NON_INTEGRE',candidate?'Correspondance possible avec un document Gallica':covered?'Fascicule non identifié dans Gallica':'Fascicule attendu non retrouvé à cette date','ALERTE',{
           expected:item,title,cote,finding:candidate
-             ?'Le fascicule livré n’a pas été identifié avec certitude dans Gallica. Le document '+(candidate.state.id||'sans identifiant')+
-               ', daté du '+formatDateKey(candidate.dateGallica)+
-               ', pourrait lui correspondre ('+(candidate.reason||'écart de '+Math.abs(candidate.delta)+' jour'+(Math.abs(candidate.delta)===1?'':'s')+' entre les dates, même nombre de pages')+'). Comparer le document numérisé avec le récolement.'
+             ?possibleMatchText(candidate)
              :covered
                ?'La date ou la période du fascicule livré correspond au moins en partie à celle d’un document Gallica. Toutefois, Gallicasoft n’a pas pu identifier avec certitude le document correspondant. Vérifier si le fascicule est présent dans un document regroupant plusieurs numéros du journal ou si ses pages ont été réparties différemment.'
                :'Aucun document Gallica dont la date est exploitable ne correspond à la date ou à la période de ce fascicule livré ('+formatDateKey(item.dateKey)+'). Vérifier si le fascicule est absent ou si sa date a été mal renseignée dans Gallica.'
         }));
+        if(candidate)anomalies[anomalies.length-1].candidateDocument={id:candidate.state.id||'',url:candidate.state.url||''};
       });
       remainingState.forEach(item=>{
         groupUnexpected++;unexpectedCount++;
@@ -1889,13 +1897,11 @@
               (link.compensation||'Vérifier l’origine de cette divergence avant toute demande de réfection.')
           }));
         }else{
-          anomalies.push(makeAnomaly('INTEGRE_NON_ATTENDU','Document Gallica non rapproché','ALERTE',{
+          anomalies.push(makeAnomaly('INTEGRE_NON_ATTENDU',!absentAtDate.length&&candidateByState.has(item)?'Correspondance possible avec le récolement':'Document Gallica non rapproché','ALERTE',{
             state:item,title,cote,finding:absentAtDate.length>1
                ?'Plusieurs mentions « Document absent » peuvent concerner ce document : identification manuelle nécessaire.'
                :candidateByState.has(item)
-                 ?'Aucun rapprochement strict. Candidat : '+(candidateByState.get(item).providerRef||'référence du récolement')+
-                   ', date '+formatDateKey(candidateByState.get(item).dateExpected)+
-                   ' ('+(candidateByState.get(item).reason||'décalage de '+candidateByState.get(item).delta+' jour(s), pages concordantes')+'). À confirmer visuellement.'
+                 ?possibleMatchText(candidateByState.get(item))
                  :'Aucune référence du récolement n’a pu être rattachée de façon suffisamment fiable.'
           }));
         }
@@ -2574,7 +2580,7 @@
         '<td data-label="Document"><strong>'+escapeHtml(item.title)+'</strong><span class="review-meta">'+escapeHtml(item.cote)+'</span>'+
         '<span class="review-meta">'+date+' · Pages : '+pages+'</span>'+
         (reference?'<span class="review-meta">Réf. / ID : '+reference+'</span>':'')+
-        verificationDocumentLinks(item)+'</td>'+
+        verificationDocumentLinks(item)+(item.candidateDocument?'<div class="review-meta">Document possible : '+escapeHtml(item.candidateDocument.id||'sans identifiant')+(item.candidateDocument.url?'<br><a class="url" href="'+escapeHtml(item.candidateDocument.url)+'" target="_blank" rel="noopener">Gallica — à confirmer</a>':'')+'</div>':'')+'</td>'+
         '<td data-label="Constat / point à vérifier"><span class="review-nature">'+escapeHtml(anomaly?item.nature:'Contrôle visuel aléatoire')+'</span>'+
         detail+(item.documents?.length>1?'<div class="review-meta">Comparer les '+item.documents.length+' documents. Une réfection concerne uniquement le document identifié sur la ligne (D1 pour ce constat).</div>':'')+(sample?'<div class="review-meta">Tomaison échantillonnée : '+escapeHtml(sample.tomaison||'—')+'</div>':'')+'</td>'+
         '<td data-label="Validation">'+reviewSelect(status,anomaly?'review-status':'sample-review-status',anomaly?number:item.sampleNumber)+
@@ -3059,7 +3065,7 @@
     inferPeriodicity,analyzeRegularity,parseTomaison,analyzeTomaisonEntries,simpleRecoIssue,simpleGallicaIssue,uniqueStartPairs,
     explainCoverage,paginationText,explainUncontestedAbsences,declaredAbsenceText,summaryNoteHtml,dateRangeProblem,
     verifyComparableCollections,
-    REVIEW_STATES,anomalyIdentity,sampleIdentity,unifiedReviewRows,verificationDocumentLinks,diagnoseVerificationGroup,multipleDateText,diagnosticHtml,groupReviewRows,sourcePreview,followupScope,makeFollowupData,restoreFollowup,groupAutomaticControls,
+    REVIEW_STATES,anomalyIdentity,sampleIdentity,unifiedReviewRows,verificationDocumentLinks,diagnoseVerificationGroup,multipleDateText,possibleMatchText,diagnosticHtml,groupReviewRows,sourcePreview,followupScope,makeFollowupData,restoreFollowup,groupAutomaticControls,
      suggestOLLCode,buildOLLRepairRows,selectedManualRepairs,manualRepairCode,OLL_HEADERS,OLL_CODES
   };
 
