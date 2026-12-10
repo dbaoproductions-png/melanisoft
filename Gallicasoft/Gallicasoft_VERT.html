@@ -1282,7 +1282,8 @@
     const baseNumber=numberMatch?numberMatch[1].replace(/\s+/g,'-'):'';
     const tail=numberMatch?normalized.slice(numberMatch.index+numberMatch[0].length):'';
     const suffixMatch=tail.match(/^\s*([a-z]+)\b/);
-    const issueSuffix=suffixMatch&&!['annee','edition','numero'].includes(suffixMatch[1])?suffixMatch[1].toUpperCase():'';
+    const issueSuffix=suffixMatch&&!['annee','edition','numero','serie','section','tome','volume','partie','fascicule'].includes(suffixMatch[1])?suffixMatch[1].toUpperCase():'';
+    const extraSeries=Array.from(normalized.matchAll(/\b(serie|section|tome|volume|partie)\s+([^\s]+)/g),m=>m[1]+':'+m[2]).sort().join('|');
     const number=baseNumber+(issueSuffix?' '+issueSuffix:'');
     const yearNumber=/^\d+$/.test(year)?Number(year):null;
     const issueNumber=/^\d+$/.test(number)?Number(number):null;
@@ -1302,7 +1303,7 @@
     if(labelCount('numero')>1)issues.push('Libellé « Numéro » répété.');
     if(yearNumber!==null&&yearNumber>500)issues.push('Année de tomaison improbable ('+yearNumber+').');
     if(issueSuffix)information.push('Numéro qualifié (« '+number+' ») : suffixe conservé. Pas de comparaison numérique simple.');
-    return {raw,normalized,year,edition,number,yearNumber,issueNumber,issueSuffix,
+    return {raw,normalized,year,edition,number,yearNumber,issueNumber,issueSuffix,extraSeries,
       hasEdition:Boolean(edition),issues,information};
   }
   function simpleRecoIssue(item){
@@ -1379,7 +1380,7 @@
     const comparable=dated.filter(check=>check.issueNumber!==null&&!check.structureIssue);
     const groups=groupBy(comparable,check=>
       (check.yearNumber===null?'sans-annee':String(check.yearNumber))+'|'+
-      (normalizeText(check.edition)||'sans-edition')
+      (normalizeText(check.edition)||'sans-edition')+'|'+check.extraSeries
     );
     for(const rows of groups.values()){
       rows.sort((a,b)=>dateKeyTimestamp(a.item.dateKey)-dateKeyTimestamp(b.item.dateKey)||(a.item.line||0)-(b.item.line||0));
@@ -1613,7 +1614,7 @@
       if(left.length!==1||right.length!==1||left[0].dateKey!==before.dateKey||right[0].dateKey!==after.dateKey||left[0].pages!==before.validPages||right[0].pages!==after.validPages)continue;
       const n=simpleGallicaIssue(before),m=simpleGallicaIssue(after);
       const p1=parseTomaison(before.tomaison),p2=parseTomaison(after.tomaison);
-      if(n===null||m!==n+2||p1.issues.length||p2.issues.length||p1.year!==p2.year||p1.edition!==p2.edition||
+      if(n===null||m!==n+2||p1.issues.length||p2.issues.length||p1.year!==p2.year||p1.edition!==p2.edition||p1.extraSeries!==p2.extraSeries||
          simpleRecoIssue(left[0])!==n||simpleRecoIssue(right[0])!==m)continue;
       const gap=(dateKeyTimestamp(after.dateKey)-dateKeyTimestamp(before.dateKey))/DAY_MS;
       if(gap<2||gap>14)continue;
