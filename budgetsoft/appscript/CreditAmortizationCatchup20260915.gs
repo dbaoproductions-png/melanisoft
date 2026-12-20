@@ -1,4 +1,4 @@
-const CREDIT_AMORTIZATION_CATCHUP_20260915_VERSION='2026-09-16.3';
+const CREDIT_AMORTIZATION_CATCHUP_20260915_VERSION='2026-12-20.1';
 
 function dateFrRattrapageCredit20260915_(s){
   const m=String(s||'').match(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/);if(!m)return null;
@@ -10,13 +10,34 @@ function dateIsoRattrapageCredit20260915_(s){
   const d=new Date(Number(m[1]),Number(m[2])-1,Number(m[3]),12);return isNaN(d)?null:d;
 }
 
+// Le remboursement de l'encours ne vaut pas résiliation d'une réserve.
+function encoursRegroupeSolde20261220_(credit){
+  if(!credit||credit.statut_documentaire!=='solde_regroupement_confirme')return false;
+  return ['capital_restant','mensualite','echeances_restantes'].every(k=>{
+    const v=credit[k];
+    return v===0||(typeof v==='string'&&/^0+(?:[.,]0+)?$/.test(v.trim()));
+  });
+}
+
 function referenceContractuelleCreditRattrapage20260915_(credit){
   // Une référence plus récente, importée et contrôlée, prime sur les anciens
   // relevés 2026-08/09. Le journal ne doit soustraire que les opérations
   // effectivement appliquées APRES cette nouvelle date.
-  const dateDoc=String(credit&&credit.date_reference_documentaire||'').slice(0,10);
+  // Les cellules de date à minuit sont sérialisées en UTC la veille à Paris.
+  const brute=credit&&credit.date_reference_documentaire;
+  const instant=brute instanceof Date?brute:/^\d{4}-\d{2}-\d{2}T/.test(String(brute))?new Date(brute):null;
+  const dateDoc=instant&&!isNaN(instant)?Utilities.formatDate(instant,Session.getScriptTimeZone(),'yyyy-MM-dd'):String(brute||'').slice(0,10);
   const sourceDoc=String(credit&&credit.source_reference_documentaire||'');
   const capitalDoc=Number(credit&&credit.capital_reference_documentaire);
+  // Le capital constaté prime sur les commentaires historiques. Les
+  // ventilations ultérieures restent simulées sans échéancier officiel.
+  if(credit&&credit.statut_documentaire==='solde_confirme_echeancier_simule'&&
+     /^espace_client_capital_confirme_\d{8}$/.test(sourceDoc)&&
+     sourceDoc.endsWith(dateDoc.replace(/-/g,''))&&Number.isFinite(capitalDoc)&&capitalDoc>0){
+    const jour=dateIsoRattrapageCredit20260915_(dateDoc);
+    if(jour&&Utilities.formatDate(jour,Session.getScriptTimeZone(),'yyyy-MM-dd')===dateDoc)
+      return {date:jour,capital:capitalDoc,source:sourceDoc};
+  }
   if(sourceDoc==='import_doc_20261104'&&/^20\d{2}-\d{2}-\d{2}$/.test(dateDoc)&&Number.isFinite(capitalDoc)&&capitalDoc>=0){
     return {date:dateIsoRattrapageCredit20260915_(dateDoc),capital:capitalDoc,source:sourceDoc};
   }
@@ -119,6 +140,17 @@ function simulerRattrapageAmortissementsCredits20260915(){
   const credits=typeof lireCreditsEtendusV2_==='function'?lireCreditsEtendusV2_():[],rappros=rapprochementsCreditsValidesRattrapage20260915_(),lignes=[];
   const dateReferenceExecution=Utilities.formatDate(new Date(),Session.getScriptTimeZone(),'yyyy-MM-dd');
   credits.forEach(credit=>{
+    if(encoursRegroupeSolde20261220_(credit)){
+      lignes.push({credit_id:String(credit.id||''),credit:String(credit.nom||''),capital_actuel:0,
+        date_reference:'',capital_reference:0,capital_reference_apres_journal:0,
+        operations_journalisees_depuis_reference:0,source_reference:credit.statut_documentaire,
+        confiance:'haute',raison:'encours_rembourse_par_regroupement',resynchronisation_source:false,
+        ajustement_direct_source:0,operations_a_rattraper:0,operations_documentees:0,
+        operations_estimees:0,operations_exclues:0,capital_a_deduire:0,capital_documente_a_deduire:0,
+        capital_simule_apres:0,variation_nette_capital:0,application_automatique_autorisable:false,
+        operations:[],exclues:[]});
+      return;
+    }
     const refDate=dateReferenceCreditRattrapage20260915_(credit),refCapital=capitalReferenceCreditRattrapage20260915_(credit),sourceReference=sourceReferenceCreditRattrapage20260915_(credit),capitalActuel=Math.round(Math.max(0,Number(credit.capital_restant||0))*100)/100,refApresJournal=capitalReferenceApresJournalCredit20260916_(credit.id,refDate,refCapital),capitalReferenceEffectif=refApresJournal.capital;
     let confiance='insuffisante',raison='date_reference_absente',resynchronisationSource=false,ajustementDirectSource=0;
     if(refDate){
@@ -144,6 +176,10 @@ function simulerRattrapageAmortissementsCredits20260915(){
       operations.push({montant_bancaire_brut:brut,majoration_hors_capital:Math.round(majoration*100)/100,operation_reportee_mais_prelevee:dateReportee,operation_id:String(r.operation.id||''),charge_fixe_id:String(r.charge.id||''),date:r.date.toISOString(),montant:calc.montant,capital_avant:avant,part_capital:calc.partCapital,part_interets:calc.partInterets,part_assurance:calc.partAssurance,part_frais:Number(calc.partFrais||0),capital_apres:calc.capitalApres,methode:calc.methode,ventilation_documentee:documentee,source_rapprochement:r.source});
     });
     const operationsDocumentees=operations.filter(x=>x.ventilation_documentee),operationsEstimees=operations.filter(x=>!x.ventilation_documentee),capitalDocumente=Math.round(operationsDocumentees.reduce((s,x)=>s+Number(x.part_capital||0),0)*100)/100;
+    if(credit.statut_documentaire==='solde_confirme_echeancier_simule'&&operationsEstimees.length&&confiance==='haute'){
+      confiance='moyenne';
+      raison='capital_confirme_ventilation_estimee';
+    }
     const applicationAutorisee=confiance==='haute'&&exclues.length===0&&operationsEstimees.length===0;
     const capitalOperations=Math.round(operations.reduce((s,x)=>s+Number(x.part_capital||0),0)*100)/100,capitalSimule=Math.round(Number(virtuel.capital_restant||0)*100)/100,variationNette=Math.round((capitalSimule-capitalActuel)*100)/100;
     lignes.push({credit_id:String(credit.id||''),credit:String(credit.nom||''),capital_actuel:capitalActuel,date_reference:refDate?Utilities.formatDate(refDate,Session.getScriptTimeZone(),'yyyy-MM-dd'):'',capital_reference:refCapital,capital_reference_apres_journal:capitalReferenceEffectif,operations_journalisees_depuis_reference:refApresJournal.operations.length,source_reference:sourceReference,confiance,raison,resynchronisation_source:resynchronisationSource,ajustement_direct_source:ajustementDirectSource,operations_a_rattraper:operations.length,operations_documentees:operationsDocumentees.length,operations_estimees:operationsEstimees.length,operations_exclues:exclues.length,capital_a_deduire:capitalOperations,capital_documente_a_deduire:capitalDocumente,capital_simule_apres:capitalSimule,variation_nette_capital:variationNette,application_automatique_autorisable:applicationAutorisee,operations,exclues});

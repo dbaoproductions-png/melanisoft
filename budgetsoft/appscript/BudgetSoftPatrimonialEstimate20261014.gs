@@ -9,6 +9,9 @@ function construireSituationPatrimonialeEstimeeBudgetSoft20261014_(credits,patri
   const parId=new Map((sim.credits||[]).map(x=>[String(x.credit_id||''),x]));
   const lignes=(source.amortissables||[]).concat(source.renouvelables||[]).map(c=>{
     const estime=parId.get(String(c.id||''));
+    if(encoursRegroupeSolde20261220_(c))return {id:String(c.id||''),nom:String(c.nom||''),type:String(c.type_credit||''),
+      capitalReference:0,capitalEstime:0,estimationDisponible:true,operationsPrisesEnCompte:0,
+      methode:'encours_rembourse_par_regroupement',confiance:'haute'};
     const enregistre=arr(Math.max(0,Number(c.capital_restant||0)));
     const utilisable=!!(estime&&estime.capital_simule_apres!=null&&estime.confiance!=='conflit');
     return {id:String(c.id||''),nom:String(c.nom||''),type:String(c.type_credit||''),
