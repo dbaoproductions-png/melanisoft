@@ -149,6 +149,100 @@ function hbParserJourPur20260929_(texte,compte){
   return out;
 }
 
+/**
+ * Copier-coller Hello bank! : tableau de paiements CB avec une date
+ * comptable commune et catégories répétées. Parsing pur, sans accès au classeur.
+ * Retour null si ce format n'est pas reconnu ; sinon aucun résultat partiel.
+ */
+function hbParserTableauCb20261220_(texte,compte,reference){
+  const lignes=String(texte||'').replace(/\u00a0|\u202f/g,' ').replace(/\t+/g,'\n').replace(/\r\n?/g,'\n').split('\n').map(s=>s.trim()).filter(Boolean);
+  const normaliser=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+  const jours=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+  const mois=['janvier','fevrier','mars','avril','mai','juin','juillet','aout','septembre','octobre','novembre','decembre'];
+  const reJour=/^(dimanche|lundi|mardi|mercredi|jeudi|vendredi|samedi) (\d{1,2}) ([a-z]+)(?: (\d{4}))?$/;
+  const reMontant=/^\*{0,2}([+−-])\s*(\d[\d ]*,\d{2})\s*(?:€|EUR)\*{0,2}$/i;
+  const reCb=/^(?:CB\s+|(?:REMBOURST|REMBOURSEMENT|PAIEMENT)\s+CB\s+)/i;
+  const reDebitCredit=/^(?:debitee?|creditee?) le \d{2}\/\d{2}\/\d{4}$/;
+  function sautEntete(i){
+    const l=normaliser(lignes[i]);
+    if(/^categorielibellemontant(?:pointage)?$/.test(l.replace(/ /g,'')))return i+1;
+    if(l==='categorie'&&normaliser(lignes[i+1])==='libelle'&&normaliser(lignes[i+2])==='montant'){
+      return normaliser(lignes[i+3])==='pointage'?i+4:i+3;
+    }
+    return i;
+  }
+  if(!lignes.length||!reJour.test(normaliser(lignes[0]))||sautEntete(1)===1||!lignes.some(l=>reCb.test(l))||lignes.some(l=>reDebitCredit.test(normaliser(l))))return null;
+  const dateRef=reference||new Date(),out=[];
+  const iso=d=>Utilities.formatDate(d,Session.getScriptTimeZone(),'yyyy-MM-dd');
+  const erreur=s=>({lignes:[],erreur:s});
+  function dateValide(a,m,j){
+    const d=new Date(a,m,j,12);
+    return d.getFullYear()===a&&d.getMonth()===m&&d.getDate()===j?d:null;
+  }
+  function dateGroupe(m){
+    const idx=mois.indexOf(m[3]),j=Number(m[2]),jour=jours.indexOf(m[1]);
+    if(idx<0)return null;
+    const annee=dateRef.getFullYear(),candidats=m[4]?[Number(m[4])]:[annee-1,annee,annee+1];
+    const dates=candidats.map(a=>dateValide(a,idx,j)).filter(d=>d&&d.getDay()===jour&&(m[4]||Math.abs(d-dateRef)<=184*86400000));
+    return dates.length===1?dates[0]:null;
+  }
+  function dateAchat(lib,dc){
+    let m=lib.match(/\bdu\s+(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\s*$/i);
+    if(m){
+      let d=dateValide(m[3]?Number(m[3]):dc.getFullYear(),Number(m[2])-1,Number(m[1]));
+      if(d&&d>dc&&!m[3])d=dateValide(dc.getFullYear()-1,Number(m[2])-1,Number(m[1]));
+      if(!d||d>dc||(!m[3]&&dc-d>62*86400000))return null;
+      return d;
+    }
+    m=lib.match(/\bdu\s+(\d{2})(\d{2})(\d{2})\b/i);
+    if(m){
+      const d=dateValide(2000+Number(m[3]),Number(m[2])-1,Number(m[1]));
+      return d&&d<=dc?d:null;
+    }
+    return null;
+  }
+  let dc=null,bloc=[];
+  for(let i=0;i<lignes.length;){
+    const l=lignes[i],mJour=normaliser(l).match(reJour);
+    if(mJour){
+      if(bloc.length)return erreur('Bloc CB incomplet avant changement de date.');
+      dc=dateGroupe(mJour);
+      if(!dc)return erreur('Date comptable CB ambiguë ou invalide : '+l);
+      i++;
+      const suivant=sautEntete(i);
+      if(suivant===i)return erreur('En-tête de tableau CB manquant.');
+      i=suivant;
+      continue;
+    }
+    const suivant=sautEntete(i);
+    if(suivant!==i){
+      if(bloc.length)return erreur('En-tête rencontré au milieu d’une opération CB.');
+      i=suivant;continue;
+    }
+    const am=l.match(reMontant);
+    if(!am){
+      bloc.push(l);
+      if(bloc.length>3)return erreur('Structure de ligne CB non reconnue.');
+      i++;continue;
+    }
+    const labels=bloc.filter(x=>reCb.test(x));
+    if(!dc||labels.length!==1||bloc.length>3)return erreur('Libellé CB manquant ou ambigu avant le montant.');
+    const lib=labels[0],labelIndex=bloc.indexOf(lib);
+    if(labelIndex>1||bloc.length-labelIndex-1>1)return erreur('Catégories CB ambiguës.');
+    const da=dateAchat(lib,dc);
+    if(!da)return erreur('Date d’achat CB manquante ou ambiguë : '+lib);
+    const signed=Number(am[2].replace(/ /g,'').replace(',','.'))*(am[1]==='+'?1:-1);
+    if(!Number.isFinite(signed)||signed===0)return erreur('Montant CB invalide.');
+    const cp=hb3Contrepartie_(lib),carte=hb3CarteFin_(lib);
+    out.push({compte:String(compte||''),date:iso(da),date_achat:iso(da),date_comptable:iso(dc),
+      libelle_bancaire:lib,libelle:hb3LibelleLisible_(lib,cp),marchand_normalise:cp,carte_fin:carte,
+      montant:signed,type:signed<0?'depense':'revenu',source_bancaire:'flux',statut_bancaire:'provisoire'});
+    bloc=[];i++;
+  }
+  if(bloc.length||!out.length)return erreur('Dernière opération CB incomplète.');
+  return {lignes:out,erreur:''};
+}
+
 function analyserCollerHelloBankRobuste20260929(texte,compte){
   const normalise=String(texte||'')
     .replace(/\u00a0/g,' ')
@@ -161,6 +255,13 @@ function analyserCollerHelloBankRobuste20260929(texte,compte){
     contientDebitCredit:/D[ée]bit[ée]e?|Cr[ée]dit[ée]e?/i.test(normalise),
     contientMontant:/[+\-−]?\s*\d[\d ]*,\d{2}\s*(?:€|EUR)/i.test(normalise)
   };
+  let tableauCb=null;
+  try{tableauCb=hbParserTableauCb20261220_(normalise,compte);}catch(e){tableauCb={lignes:[],erreur:String(e&&e.message||e)};}
+  if(tableauCb){
+    return {version:'2026-12-20.1',parseur:tableauCb.erreur?'aucun':'cb_differee_tableau',
+      lignes:tableauCb.lignes,total:tableauCb.lignes.length,
+      diagnostic:Object.assign({},diagnosticBase,{erreurTableauCb:tableauCb.erreur})};
+  }
   let lignesJour=[],erreurJour='';
   try{lignesJour=hbParserJourPur20260929_(normalise,compte)||[];}catch(e){erreurJour=String(e&&e.message||e);}
   if(lignesJour.length){
