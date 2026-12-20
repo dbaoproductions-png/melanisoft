@@ -44,7 +44,7 @@ function propositionCategorieFluxV27_(o,ctx){
 // Le normaliseur commun peut recalculer les champs dérivés. Pour le flux HelloBank,
 // on réapplique après normalisation les valeurs déjà extraites par le pont V3.4 :
 // N reste la source brute, O/P/C sont des enrichissements, M reste vide sans vraie date d'achat.
-function preparerFluxV23_(lignes,compte){return(lignes||[]).map(x=>{const avaitAchat=!!x.date_achat;const n=normaliserEntreeBancaire_(Object.assign({},x,{compte:x.compte||compte}),'flux');if(!avaitAchat){n.date_achat='';n.date=n.date_comptable;}if(x.libelle_bancaire)n.libelle_bancaire=x.libelle_bancaire;if(x.marchand_normalise)n.marchand_normalise=x.marchand_normalise;else if(typeof hb3Contrepartie_==='function'&&n.libelle_bancaire)n.marchand_normalise=hb3Contrepartie_(n.libelle_bancaire);if(x.carte_fin)n.carte_fin=x.carte_fin;else if(typeof hb3CarteFin_==='function'&&n.libelle_bancaire)n.carte_fin=hb3CarteFin_(n.libelle_bancaire);if(x.libelle)n.libelle=x.libelle;return n;}).filter(x=>x.compte&&Number.isFinite(x.montant)&&x.date_comptable);}
+function preparerFluxV23_(lignes,compte){return(lignes||[]).map(x=>{const avaitAchat=!!x.date_achat;const n=normaliserEntreeBancaire_(Object.assign({},x,{compte:x.compte||compte}),'flux');if(!avaitAchat){n.date_achat='';n.date=n.date_comptable;}if(x.libelle_bancaire)n.libelle_bancaire=x.libelle_bancaire;if(x.marchand_normalise)n.marchand_normalise=x.marchand_normalise;else if(typeof hb3Contrepartie_==='function'&&n.libelle_bancaire)n.marchand_normalise=hb3Contrepartie_(n.libelle_bancaire);if(x.carte_fin)n.carte_fin=x.carte_fin;else if(typeof hb3CarteFin_==='function'&&n.libelle_bancaire)n.carte_fin=hb3CarteFin_(n.libelle_bancaire);if(x.libelle)n.libelle=x.libelle;if(/^\[HB_DATE_PROVISOIRE\]/.test(x.commentaire||''))n.commentaire=x.commentaire;return n;}).filter(x=>x.compte&&Number.isFinite(x.montant)&&x.date_comptable);}
 
 function identiteGroupeV31_(o){
   let marchand=String(o&&o.marchand_normalise||'').trim();
@@ -175,13 +175,23 @@ function importerFluxBancaireControleV2(lignes,compte,decisionsAmbiguites){
       if(choix.length<p.ambigues.length)return{bloque:true,message:'Import bloqué : '+p.ambigues.length+' ambiguïté(s) doivent être tranchées dans la simulation.'};
     }
     const resolu=appliquerDecisionsAmbiguitesV30_(p,decisionsAmbiguites);
+    if(new Set(resolu.matches.map(m=>String(m.o.id))).size!==resolu.matches.length)
+      throw new Error('Une opération existante ne peut être liée deux fois.');
+    if(lignes.length===incoming.length&&lignes.every(x=>x.releve_enregistre===true)&&
+       !p.ambigues.length&&!p.absorbees.length&&p.matches.length===incoming.length&&
+       p.matches.every(m=>m.o.source_bancaire==='flux'&&dateJourV23_(m.n.date_comptable)===dateJourV23_(m.o.date_comptable)&&
+         Math.round(m.n.montant*100)===Math.round(m.o.montant*100))){
+      return {bloque:false,recues:incoming.length,remplacees:0,existantes:p.matches.length,protegeesPdf:0,
+        creees:0,categorisees:0,ambiguesIgnorees:0,ambiguesResolues:0,groupesRapproches:p.groupesRapproches.length,
+        placeholdersSupprimes:0,orphelinesSupprimees:0,controle:ctl,sauvegarde:'Aucune écriture',totalApres:ops.length};
+    }
     backup=creerSauvegardeOperationsSecurite_('import flux');
     if(p.orphelines&&p.orphelines.length)throw new Error('Invariant import partiel violé : aucune opération bancaire réelle ne peut être supprimée comme orpheline.');
     const supprimer=new Set(p.absorbees.map(x=>String(x.placeholder.id)));
     const matchById=new Map(resolu.matches.map(m=>[String(m.o.id),m]));
     const nouveaux=[];let protegeesPdf=0,modifieesExistantes=0,categorisees=0;
     const out=ops.filter(o=>!supprimer.has(String(o.id))).map(o=>{
-      const m=matchById.get(String(o.id));if(!m)return o;
+      const m=matchById.get(String(o.id));if(!m||m.conserver)return o;
       if(estPdfDefinitifV27_(o)){protegeesPdf++;return o;}
       const n=m.n,comment=[String(o.commentaire||''),String(n.commentaire||'')].filter(Boolean).join(' ');
       let maj=Object.assign({},o,{date:n.date,date_comptable:n.date_comptable,date_achat:n.date_achat,libelle:n.libelle||o.libelle,libelle_bancaire:n.libelle_bancaire,marchand_normalise:n.marchand_normalise,carte_fin:n.carte_fin,source_bancaire:'flux',statut_bancaire:'provisoire',commentaire:comment,modifie_le:new Date()});

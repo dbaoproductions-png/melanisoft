@@ -63,7 +63,70 @@ function rapprocherParCleStructureeFluxV34_(incoming,existants,used,indexesDejaP
   return{matches,indexes,groupes};
 }
 
+// Une seule utilisation de chaque identifiant. Ne jamais confondre débit et crédit.
+function hbIdentiteReleve20261220_(o){
+  const brut=String(o.libelle_bancaire||o.libelle||'').trim();
+  const sepa=brut.match(/\bECH\/\d{6}\s+ID EMETTEUR\/\S+\s+MDT\/\S+\s+REF\/(.+?)\s+LIB\//i);
+  if(sepa&&sepa[1].length>=6&&!/^(?:notprovided|non fourni)$/i.test(sepa[1]))
+    return 'SEPA '+sepa[0].toUpperCase().replace(/\s+/g,' ');
+  return normaliserTexteBanqueFiable_(brut)
+    .replace(/^(?:facture carte|paiement cb) du /,'cb du ')
+    .replace(/^vir sepa inst emis /,'virement instantane emis ')
+    .replace(/^vir sepa recu /,'virement recu ')
+    .replace(/^prlv sepa /,'prelevement ');
+}
+
 function planifierSnapshotV23_(incoming,ops,compte){
+  const cle=o=>JSON.stringify([dateJourV23_(o.date_comptable||o.date),Math.round(Number(o.montant)*100),hbIdentiteReleve20261220_(o)]);
+  const provisoire=o=>/\[HB_DATE_PROVISOIRE\]/.test(o.commentaire||'');
+  const index=new Map(),pris=new Set(),matches=[],reste=[],ambigues=[],refs=new Set();
+  const existants=ops.filter(o=>String(o.compte)===String(compte)&&o.source_bancaire==='flux');
+  existants.forEach(o=>{
+    const k=cle(o);
+    if(!index.has(k))index.set(k,[]);
+    index.get(k).push(o);
+  });
+  incoming.forEach(n=>{
+    if(String(n.compte||compte)!==String(compte))throw new Error('Compte bancaire incohérent.');
+    const k=cle(n),identite=hbIdentiteReleve20261220_(n);
+    if(identite.startsWith('SEPA ')){
+      if(refs.has(k))throw new Error('Référence de prélèvement répétée dans le collage. Vérifier le relevé.');
+      refs.add(k);
+    }
+    const liste=index.get(k);
+    if(!identite||!liste||!liste.length){reste.push(n);return;}
+    const o=liste.shift();
+    pris.add(o.id);
+    matches.push({n,o,conserver:true,raison:'Même opération bancaire, libellé normalisé'});
+  });
+  const aTraiter=reste.filter(n=>{
+    const candidats=existants.filter(o=>{
+      if(pris.has(o.id)||(!provisoire(n)&&!provisoire(o))||Math.round(o.montant*100)!==Math.round(n.montant*100))return false;
+      const ecart=Math.abs(Date.parse(dateJourV23_(o.date_comptable||o.date))-Date.parse(dateJourV23_(n.date_comptable||n.date)));
+      return ecart<=7*86400000;
+    });
+    if(!candidats.length)return true;
+    ambigues.push({n,candidates:candidats.map(o=>({o,score:0})),raison:'Date provisoire à vérifier'});
+    return false;
+  });
+  const proteges=new Set(ambigues.flatMap(a=>a.candidates.map(c=>c.o.id)));
+  const plan=hbPlanResiduel20261220_(aTraiter,ops.filter(o=>!pris.has(o.id)&&!proteges.has(o.id)),compte);
+  // Le moteur historique raisonne en valeur absolue. Refuser les conflits.
+  plan.matches.forEach(m=>{
+    const a=hbIdentiteReleve20261220_(m.n),b=hbIdentiteReleve20261220_(m.o);
+    if(Math.round(m.n.montant*100)!==Math.round(m.o.montant*100)||
+       (a.startsWith('SEPA ')&&b.startsWith('SEPA ')&&a!==b))
+      throw new Error('Conflit de sens ou de référence bancaire. Vérifier la simulation.');
+  });
+  plan.matches=matches.concat(plan.matches);
+  plan.ambigues=ambigues.concat(plan.ambigues);
+  plan.protegesAmbigus=Array.from(proteges).concat(plan.protegesAmbigus);
+  const dates=incoming.map(n=>dateJourV23_(n.date_comptable||n.date)).filter(Boolean).sort();
+  plan.minDate=dates[0]||'';plan.maxDate=dates[dates.length-1]||'';
+  return plan;
+}
+
+function hbPlanResiduel20261220_(incoming,ops,compte){
   const existants=ops.filter(o=>String(o.compte)===String(compte)),groupIn={},groupEx={};
   incoming.forEach((n,i)=>{const k=empreinteExacteV23_(n);(groupIn[k]||(groupIn[k]=[])).push({n,i});});
   existants.forEach(o=>{const k=empreinteExacteV23_(o);(groupEx[k]||(groupEx[k]=[])).push(o);});

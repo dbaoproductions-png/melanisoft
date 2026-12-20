@@ -243,6 +243,48 @@ function hbParserTableauCb20261220_(texte,compte,reference){
   return {lignes:out,erreur:''};
 }
 
+// Relevé du compte : ignorer entièrement les soldes et les opérations à venir.
+function hbEnregistrees20261220_(texte,compte,reference){
+  const lignes=texte.split('\n').map(s=>s.trim()).filter(Boolean);
+  const debut=lignes.findIndex(s=>/^enregistr[ée]es$/i.test(s));
+  if(debut<0)return null;
+  const rows=lignes.slice(debut+1);
+  if(!/^(?:\?)?catégorieLibelléMontant/i.test(rows.slice(0,5).join('').replace(/\s/g,'')))return null;
+  if(rows.some(s=>/^(?:débitée?|créditée?) le /i.test(s)))return null;
+  const mois='janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre'.split(' ');
+  const jours='dimanche lundi mardi mercredi jeudi vendredi samedi'.split(' ');
+  const iso=d=>Utilities.formatDate(d,'Europe/Paris','yyyy-MM-dd');
+  const today=iso(reference||new Date());
+  let limite=today,date='',bloc=[],provisoires=0;
+  const out=[];
+  const erreur=()=>({lignes:[],erreur:'Bloc Enregistrées incomplet ou date incohérente. Vérifier le collage.'});
+  for(const s of rows){
+    if(/^(?:\?|catégorie|libellé|montant|pointage|catégorie\s*libellé\s*montant(?:\s*pointage)?|afficher plus d.opérations)$/i.test(s))continue;
+    const j=s.match(/^(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+(\d{1,2})\s+([a-zéûôè]+)(?:\s+(\d{4}))?$/i);
+    if(j){
+      const m=mois.indexOf(normaliserTexteBanqueFiable_(j[3]));
+      if(bloc.length||m<0)return erreur();
+      const d=new Date(Number(j[4]||limite.slice(0,4)),m,Number(j[2]),12);
+      if(!j[4]&&iso(d)>limite)d.setFullYear(d.getFullYear()-1);
+      if(d.getMonth()!==m||jours[d.getDay()]!==j[1].toLowerCase()||iso(d)>limite)return erreur();
+      date=limite=iso(d);continue;
+    }
+    const a=s.match(/^([+−-]?)\s*(\d+(?: \d{3})*,\d{2})\s*(?:€|EUR)$/i);
+    if(!a){bloc.push(s);continue;}
+    if(bloc.length===3&&bloc[0].toLowerCase()===bloc[2].toLowerCase())bloc.shift();
+    if(bloc.length!==2||(!date&&!a[1])||bloc.some(x=>/^(solde|total|opérations à venir|carte débit différé)\b/i.test(x)))return erreur();
+    const lib=bloc[0],cp=hb3Contrepartie_(lib),achat=hb3Achat_(lib);
+    const v=Number(a[2].replace(/ /g,'').replace(',','.'))*(/[-−]/.test(a[1])?-1:1);
+    if(!date)provisoires++;
+    out.push({compte:String(compte||''),date:achat?iso(achat):date||today,date_comptable:date||today,
+      date_achat:achat?iso(achat):'',libelle_bancaire:lib,libelle:hb3LibelleLisible_(lib,cp),
+      marchand_normalise:cp,carte_fin:hb3CarteFin_(lib),montant:v,type:v<0?'depense':'revenu',
+      source_bancaire:'flux',statut_bancaire:'provisoire',commentaire:date?'':'[HB_DATE_PROVISOIRE] Enregistrée sans date le '+today});
+    bloc=[];
+  }
+  return bloc.length||!out.length?erreur():{lignes:out,provisoires};
+}
+
 function analyserCollerHelloBankRobuste20260929(texte,compte){
   const normalise=String(texte||'')
     .replace(/\u00a0/g,' ')
@@ -255,6 +297,10 @@ function analyserCollerHelloBankRobuste20260929(texte,compte){
     contientDebitCredit:/D[ée]bit[ée]e?|Cr[ée]dit[ée]e?/i.test(normalise),
     contientMontant:/[+\-−]?\s*\d[\d ]*,\d{2}\s*(?:€|EUR)/i.test(normalise)
   };
+  const compteCourant=hbEnregistrees20261220_(normalise,compte);
+  if(compteCourant)return {version:'2026-12-20.2',parseur:compteCourant.erreur?'aucun':'enregistrees',
+    lignes:compteCourant.lignes,total:compteCourant.lignes.length,
+    diagnostic:Object.assign({},diagnosticBase,{erreurJour:compteCourant.erreur||'',datesProvisoires:compteCourant.provisoires||0})};
   let tableauCb=null;
   try{tableauCb=hbParserTableauCb20261220_(normalise,compte);}catch(e){tableauCb={lignes:[],erreur:String(e&&e.message||e)};}
   if(tableauCb){
@@ -358,4 +404,19 @@ function importerCollerHelloBankV3(texte,compte){
   const nouvelles=lignes.filter(n=>!existing.has(hb3Identity_(n)));if(!nouvelles.length)return{ok:true,creees:0,existantes:lignes.length,message:'Import idempotent : aucune nouvelle opération.'};
   const res=upsertOperationsBancairesTransactionnel(nouvelles,compte,'flux',null),enrichies=hb3ReparerEnrichissementFlux_(nouvelles,compte),cf=hb3PersisterChargesFixesCommunes_(nouvelles,compte);
   return Object.assign({ok:true,existantes:sim.existantes,enrichies:enrichies,chargesFixes:cf},res);
+}
+
+/** Filtrage réservé au relevé complet dans les deux écrans de simulation. */
+function analyserReleveHelloBankPourImport(texte,compte){
+  const r=analyserCollerHelloBankCanonique(texte,compte);
+  if(r.parseur!=='enregistrees')return r;
+  const param=lireTable_('Parametres').find(p=>p.cle==='date_solde_releve_'+compte);
+  const ancre=param&&param.valeur?isoJourBanque_(param.valeur):'';
+  if(ancre)r.lignes=r.lignes.filter(n=>n.date_comptable>ancre);
+  const exclues=r.total-r.lignes.length;
+  r.lignes.forEach(n=>{n.releve_enregistre=true;});
+  r.total=r.lignes.length;
+  r.infoReleve=(exclues?' '+exclues+' opération(s) exclue(s) jusqu’au '+ancre+' inclus.':'')+
+    (r.diagnostic.datesProvisoires?' '+r.diagnostic.datesProvisoires+' date(s) provisoire(s) à vérifier.':'');
+  return r;
 }
