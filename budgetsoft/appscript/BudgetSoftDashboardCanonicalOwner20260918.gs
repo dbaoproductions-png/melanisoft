@@ -27,6 +27,7 @@ function composerDashboardSyntheseBudgetSoft20260907_(ctx){
   // Recettes attendues : Rt1 Cerbère est l'unique propriétaire.
   const p0=ps[0]||null,v0=p0&&p0.v37||{},rt1=Number(v0.rt1);
   if(r.courtTerme&&Number.isFinite(rt1)){
+    if(v0.recettesBudgetCycle)r.courtTerme.recettesBudgetCycle=v0.recettesBudgetCycle;
     r.courtTerme.revenusAttendus=arrDashboardCanonicalOwner20260918_(rt1);
     r.courtTerme.revenusReevaluees=arrDashboardCanonicalOwner20260918_(rt1);
     r.courtTerme.revenusPrevisionnelsRestants=arrDashboardCanonicalOwner20260918_(rt1-Number(r.courtTerme.revenusConstates||0));

@@ -34,8 +34,10 @@ function dateEvenementCerbereRevenueDueOwner20260919_(ev,reference){
 function revenusConstatesCycleCerbereRevenueDueOwner20260922_(debut,fin){
   let ops=[],cats=[];try{ops=lireTable_('Operations')||[];}catch(e){ops=[];}try{cats=lireTable_('Categories')||[];}catch(e){cats=[];}
   const types={};cats.forEach(function(x){types[String(x&&x.nom||'').trim()]=String(x&&x.type||'').trim().toLowerCase();});
+  const rattachement=salaireAvantCycleBudgetSoft20261221_(ops,debut);
   let total=0;const detail={};
   ops.forEach(function(o){
+    if(rattachement&&String(o.compte)!==String(rattachement.compte))return;
     const m=Number(o&&o.montant||0);if(!Number.isFinite(m)||m<=0)return;
     const d=dateCerbereRevenueDueOwner20260919_(o&&(o.date_comptable||o.date||o.date_operation));if(!d||d<debut||d>fin)return;
     const cat=String(o&&o.categorie||'').trim(),type=types[cat]||String(o&&o.type||'').trim().toLowerCase();

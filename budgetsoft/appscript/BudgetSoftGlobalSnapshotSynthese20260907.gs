@@ -303,6 +303,7 @@ function reconstruireSnapshotGlobalSyntheseBudgetSoft20260907(origine){
           enrichirEnvelopePilotableBudgetSoft20260913_(brut);
         }
 
+        integrerSalaireAvantCycleBudgetSoft20261221_(brut,sources,tresorerieComptable,projectionEtendue);
         const normalise=typeof normaliserCerbereCfPourSnapshot20260914_==='function'
           ?normaliserCerbereCfPourSnapshot20260914_(brut,sources)
           :brut;
@@ -407,3 +408,49 @@ function reconstruireSnapshotGlobalSyntheseBudgetSoft20260907(origine){
 }
 function actualiserBudgetSoftSyntheseMaintenant20260907(){return reconstruireSnapshotGlobalSyntheseBudgetSoft20260907('manuel_force_synthese');}
 function auditerSnapshotDashboardSynthesePublie20260907(){const s=chargerSnapshotGlobalBudgetSoft20260906(),e=s&&s.disponible&&s.etat,m=e&&e.modules||{},d=m.dashboard||{},p=m.projectionEtendue||{},contrat=p.decompositionCanonique||null,g=m.gardeRecettesCanoniques||null,gcb=m.gardeCbMultiCycle||null;const r={ok:!!(e&&e.ok&&e.uniteTresorerie&&e.uniteTresorerie.ok&&contrat&&contrat.ok&&g&&g.ok&&gcb&&gcb.ok&&d.version===BUDGETSOFT_DASHBOARD_SYNTHESE_VERSION&&!m.sources),revisionBudgetSoft:e&&e.revisionBudgetSoft||'',dashboardVersion:d.version||'',versionCorrection:d.versionCorrection||'',projectionVersion:p.version||'',projectionOwner:p.proprietaireBudgetSoft||'',contratVersion:p.versionContratCanonique||'',versionDoctrineTresorerie:e&&e.versionDoctrineTresorerie||'',gardeRecettesCanoniques:g,gardeCbMultiCycle:gcb,optimisationProjectionUnique:m.optimisationProjectionUnique||null,optimisationExpressDepuisCerbere:m.optimisationExpressDepuisCerbere||null,optimisationCerberePartage:m.optimisationCerberePartage||null,optimisationCerbereDonneesPartagees:m.optimisationCerbereDonneesPartagees||null,uniteTresorerie:e&&e.uniteTresorerie||null,contratTresorerie:contrat,solde:d.courtTerme&&d.courtTerme.soldeBancaire,pilotable:d.courtTerme&&d.courtTerme.pilotableDisponible,progression:d.courtTerme&&d.courtTerme.progression,sourceBruteStockee:!!m.sources,performance:e&&e.performance||null};console.log(JSON.stringify(r));return r;}
+// Un salaire explicitement affecté au cycle suivant finance son budget.
+// Le solde d'ouverture du compte l'inclut déjà. Seules les entrées du cycle
+// et les recettes projetées par la trésorerie peuvent augmenter P1.
+function salaireAvantCycleBudgetSoft20261221_(ops,debut){
+  if(!debut)return null;
+  const cle='[SALAIRE_CYCLE:'+isoDashboardSynthese20260907_(debut)+']';
+  const salaires=(ops||[]).filter(o=>String(o.commentaire||'').includes(cle)&&
+    o.categorie==='Salaires'&&o.compte&&Number(o.montant)>0&&o.source_bancaire!=='manuel'&&
+    (o.date_comptable||o.date)&&dateDashboardSynthese20260907_(o.date_comptable||o.date)<debut);
+  if(salaires.length>1)throw new Error('Plusieurs salaires affectés au même cycle. Vérifier les rattachements.');
+  return salaires[0]||null;
+}
+
+function integrerSalaireAvantCycleBudgetSoft20261221_(base,sources,tres,projection){
+  const p=base.periodes[0],v=p&&p.v37,d=base.diagnostic&&base.diagnostic.p1Doctrine20260912;
+  if(!v||!d||!p.periode)return;
+  const debut=dateDashboardSynthese20260907_(p.periode.debut),fin=dateDashboardSynthese20260907_(p.periode.fin);
+  const ops=sources.Operations||[],salaire=salaireAvantCycleBudgetSoft20261221_(ops,debut);
+  if(!salaire)return;
+  if(!projection||projection.ok===false||!Array.isArray(projection.lignes))throw new Error('Projection des recettes indisponible.');
+  const ref=dateDashboardSynthese20260907_(tres.dateReference||new Date());
+  const comptes=new Set();
+  (tres.comptes||[]).forEach(c=>{if(c.id)comptes.add(String(c.id));if(c.nom)comptes.add(String(c.nom));});
+  if(comptes.size&&!comptes.has(String(salaire.compte)))return;
+  const reel=typeof dedoublonnerOperationsCartesBudgetSoft_==='function'?dedoublonnerOperationsCartesBudgetSoft_(ops):ops;
+  let encaisse=0,attendu=0;
+  reel.forEach(o=>{
+    if(comptes.size?!comptes.has(String(o.compte)):o.compte!==salaire.compte)return;
+    const jour=dateDashboardSynthese20260907_(o.date_comptable||o.date);
+    if(!jour||jour<debut||jour>ref||jour>fin)return;
+    if(typeof operationReelleCanoniqueBudgetSoft20260906_==='function'&&!operationReelleCanoniqueBudgetSoft20260906_(o))return;
+    const montant=signeDashboardSynthese20260907_(o);
+    if(montant>0)encaisse+=Math.round(montant*100);
+  });
+  projection.lignes.forEach(l=>{
+    const jour=dateDashboardSynthese20260907_(l.date);
+    if(jour&&jour>ref&&jour>=debut&&jour<=fin&&Number(l.montantSigne)>0)
+      attendu+=Math.round(Number(l.montantSigne)*100);
+  });
+  const montant=Math.round(Number(salaire.montant)*100);
+  v.recettesBudgetCycle={salaire:montant/100,date:isoDashboardSynthese20260907_(dateDashboardSynthese20260907_(salaire.date_comptable||salaire.date)),
+    encaisse:encaisse/100,attendu:attendu/100,acquis:(encaisse+montant)/100,total:(encaisse+attendu+montant)/100};
+  v.rt1=d.rt1=(encaisse+attendu)/100;
+  const cockpit=v.cockpit20260902||{};
+  if(cockpit.detailActualise)cockpit.detailActualise.recettesReevaluees=v.rt1;
+}

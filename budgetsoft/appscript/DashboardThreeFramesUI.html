@@ -79,12 +79,16 @@
       carte('Solde bancaire réel',fmt(c.soldeBancaire),'Valeur comptable canonique')+
       carte('Solde prévisionnel à mi-cycle',fmt(c.soldeMiCycle),'Projection au milieu du cycle')+
       carte('Solde prévisionnel au dernier jour',fmt(c.soldeFinCycle),'Projection au '+dfr(c.fin))+
-      carteDetail('Recettes au jour J / attendues',ratio(c.revenusConstates,c.revenusAttendus),'Constaté / projection du cycle',false,'recettes')+
+      carteDetail(c.recettesBudgetCycle?'Encaissements du compte / prévus':'Recettes au jour J / attendues',ratio(c.revenusConstates,c.revenusAttendus),'Constaté / projection du cycle',false,'recettes')+
       carteDetail('Dépenses au jour J / attendues',ratio(c.depensesConstatees,c.depensesAttendues),'Constaté / projection du cycle',false,'depenses'),5)+
     grille(
       carte('CB différées engagées',fmt(c.cbDifferees),c.nombreCb==null?'Source Cerbère':(c.nombreCb||0)+' opération(s)')+
       carteDetail('Prélèvements bancaires à venir',fmt(c.prelevements),(c.nombrePrelevements||0)+' opération(s)',false,'prelevements')+
       carteDetail('Charges fixes restantes',fmt(c.chargesFixes),(c.nombreCharges||0)+' charge(s)',false,'chargesFixes'),3)+
+    (c.recettesBudgetCycle?grille(
+      carte('Salaire affecté au cycle',fmt(c.recettesBudgetCycle.salaire),'Reçu le '+dfr(c.recettesBudgetCycle.date)+' et inclus dans le solde d’ouverture')+
+      carte('Recettes du budget à ce jour',fmt(c.recettesBudgetCycle.acquis),'Salaire déjà reçu + encaissements du cycle',true)+
+      carte('Recettes restant à encaisser',fmt(c.recettesBudgetCycle.attendu),'Total prévu du budget '+fmt(c.recettesBudgetCycle.total)),3):'')+
     grille(carte('Résultat constaté du cycle',fmt(c.resultat),'Recettes - dépenses bancaires réelles'),1);
     const noteProjection=s.sourceProjection==='tresorerie_unifiee_snapshot'?'Projection canonique intermodule':'Projection de trésorerie';
     if(b)b.innerHTML=`<div class="panel-heading"><div><span class="panel-kicker">Anticipation</span><h2>Cycle suivant · ${ech(s.libelle||'')}</h2></div><span class="badge">Prévision</span></div><div class="helper-text">${dfr(s.debut)} → ${dfr(s.fin)} · la décision EP1 est déjà répercutée dans la trajectoire bancaire et P2</div>`+
@@ -111,7 +115,7 @@
       carte('Solde à J1',fmt(p.soldeJ1),'Solde d’ouverture, avant les mouvements du premier jour')+
       carte('Solde à mi-cycle',fmt(p.soldeMiCycle),'Milieu du cycle')+
       carte('Solde au dernier jour',fmt(p.soldeFinCycle),'Fin du cycle')+
-      carte('Recettes budgétaires',fmt(p.revenus),'Opérations de type revenu')+
+      carte('Encaissements bancaires',fmt(p.revenus),'Selon la date de crédit du compte')+
       carte('Dépenses budgétaires',fmt(p.depenses),'Opérations de type dépense')+
       carte('CB différées engagées',fmt(p.cbDifferees),p.cbDifferees==null?'Historique non encore publié':'Constaté')+
       carte('Pilotable initial du cycle',fmt(p.pilotableInitial),p.pilotableInitial==null?'Historique non encore publié':'Repère historique'),4)}`;
