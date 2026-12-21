@@ -64,6 +64,7 @@ function composerDashboardSyntheseBudgetSoft20260907_(ctx){
     cible.ep=Number(ep.total||0);
     cible.epDisponible=Number(ep.reste||0);
     cible.epConsomme=Number(ep.consomme||0);
+    if(v.diversSansCategorie)cible.diversSansCategorie=v.diversSansCategorie;
     cible.epSource=String(ep.source||'');
     cible.pSoutenable=soutenable;
     cible.pDisponible=pDisponible;

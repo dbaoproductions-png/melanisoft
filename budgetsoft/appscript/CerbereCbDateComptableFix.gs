@@ -198,11 +198,12 @@ function corrigerReelPilotableDateAchat20260902_(base){
   const ops0=lireDirect('Operations')||[],operations=typeof dedoublonnerOperationsCartesBudgetSoft_==='function'?dedoublonnerOperationsCartesBudgetSoft_(ops0):ops0;
   const charges=lireDirect('Charges_fixes')||[],rapprochements=typeof lireRapprochementsCfDirectBudgetSoft20260905_==='function'?lireRapprochementsCfDirectBudgetSoft20260905_():(typeof lireRapprochementsChargesFixes==='function'?lireRapprochementsChargesFixes():[]);
   const liensCf=typeof construireLiensCfCertainsV377_==='function'?construireLiensCfCertainsV377_(operations,charges,rapprochements):{};
-  const maintenantDate=new Date(),maintenant=maintenantDate.getTime(),finJourMaintenant=new Date(maintenantDate.getFullYear(),maintenantDate.getMonth(),maintenantDate.getDate(),23,59,59,999).getTime(),cfg=periodes.map(p=>{const env=Array.isArray(p&&p.enveloppes)?p.enveloppes:[],debut=dateCockpit20260902_(p&&p.periode&&p.periode.debut),fin=dateCockpit20260902_(p&&p.periode&&p.periode.fin);return{p,env,cats:new Set(env.map(x=>String(x&&x.categorie||'').trim()).filter(Boolean)),a:debut?debut.getTime():NaN,z:fin?fin.getTime():NaN,reel:{}};});
+  const maintenantDate=new Date(),maintenant=maintenantDate.getTime(),finJourMaintenant=new Date(maintenantDate.getFullYear(),maintenantDate.getMonth(),maintenantDate.getDate(),23,59,59,999).getTime(),cfg=periodes.map(p=>{const env=Array.isArray(p&&p.enveloppes)?p.enveloppes:[],debut=dateCockpit20260902_(p&&p.periode&&p.periode.debut),fin=dateCockpit20260902_(p&&p.periode&&p.periode.fin);return{p,env,cats:new Set(env.map(x=>String(x&&x.categorie||'').trim()).filter(Boolean)),a:debut?debut.setHours(0,0,0,0):NaN,z:fin?fin.setHours(23,59,59,999):NaN,reel:{},sansCategorie:0,nombreSansCategorie:0};});
+  const categorieEp=categorieEnveloppeBudgetSoft20261221_(operations);
   const toutesCats=new Set();cfg.forEach(c=>c.cats.forEach(x=>toutesCats.add(x)));
   operations.forEach(o=>{
     const montant=Number(o&&o.montant||0);if(!Number.isFinite(montant)||montant>=0)return;
-    const cat=String(o&&o.categorie||'').trim();if(!toutesCats.has(cat))return;
+    const cat=categorieEp(o);if(!toutesCats.has(cat))return;
     const id=String(o&&o.id||'').trim();if((id&&liensCf[id])||String(o&&o.charge_fixe_id||'').trim())return;
     if(typeof estReglementCbTechniqueV377_==='function'&&estReglementCbTechniqueV377_(o))return;
     // CB pilotable : imputation à la date d'achat. Hors CB (chèque, virement,
@@ -229,7 +230,11 @@ function corrigerReelPilotableDateAchat20260902_(base){
     // lui donne 12:00 et qu'il est encore le matin.
     if(t>finJourMaintenant&&dateAchat)return;
     if(t>finJourMaintenant&&!dateAchat&&!banqueConnue)return;
-    for(let i=0;i<cfg.length;i++){const c=cfg[i];if(t>=c.a&&t<=c.z&&c.cats.has(cat)){c.reel[cat]=Number(c.reel[cat]||0)+Math.abs(montant);break;}}
+    for(let i=0;i<cfg.length;i++){const c=cfg[i];if(t>=c.a&&t<=c.z&&c.cats.has(cat)){c.reel[cat]=Number(c.reel[cat]||0)+Math.abs(montant);
+      if(cat==='Divers'&&!String(o.categorie||'').trim()){
+        c.sansCategorie+=Math.round(Math.abs(montant)*100);c.nombreSansCategorie++;
+      }
+      break;}}
   });
   cfg.forEach(c=>{
     let engagePilotable=0,restePilotable=0,dpt1=0;
@@ -241,6 +246,7 @@ function corrigerReelPilotableDateAchat20260902_(base){
       const engage=arrCockpit20260902_(reel+plan);
       const reste=arrCockpit20260902_(allocation-engage);
       const dpt=arrCockpit20260902_(Math.max(allocation,engage));
+      if(cat==='Divers')x.reelImpute=reel;
       x.reelNetPrevisionnel=reel;
       x.reelPilotableDepuisDebutCycle=reel;
       x.engageV37=engage;
@@ -254,6 +260,7 @@ function corrigerReelPilotableDateAchat20260902_(base){
     restePilotable=arrCockpit20260902_(restePilotable);
     dpt1=arrCockpit20260902_(dpt1);
     const v=c.p.v37||(c.p.v37={});
+    v.diversSansCategorie={nombre:c.nombreSansCategorie,montant:c.sansCategorie/100};
     v.engagePilotable=engagePilotable;
     v.disponibleEnveloppes=restePilotable;
     v.disponibleJusquau27=restePilotable;
@@ -288,6 +295,7 @@ function auditerImputationReelleCbPilotableBudgetSoft20260921(){
   const debut=dateCockpit20260902_(p.periode.debut),fin=dateCockpit20260902_(p.periode.fin),maintenant=new Date();
   if(!debut||!fin)return{ok:false,erreur:'Bornes du cycle courant invalides.'};
 
+  debut.setHours(0,0,0,0);fin.setHours(23,59,59,999);maintenant.setHours(23,59,59,999);
   const ops0=lireTable_('Operations')||[];
   const operations=typeof dedoublonnerOperationsCartesBudgetSoft_==='function'
     ?dedoublonnerOperationsCartesBudgetSoft_(ops0):ops0;
@@ -296,6 +304,7 @@ function auditerImputationReelleCbPilotableBudgetSoft20260921(){
   const liensCf=typeof construireLiensCfCertainsV377_==='function'
     ?construireLiensCfCertainsV377_(operations,charges,rapprochements):{};
 
+  const categorieEp=categorieEnveloppeBudgetSoft20261221_(operations);
   const attenduParCategorie={};
   const candidatesCb=[];
   const toutesPilotables=[];
@@ -304,7 +313,7 @@ function auditerImputationReelleCbPilotableBudgetSoft20260921(){
     const montant=Number(o&&o.montant||0);
     if(!Number.isFinite(montant)||montant>=0)return;
     const id=String(o&&o.id||'').trim();
-    const cat=String(o&&o.categorie||'').trim();
+    const cat=categorieEp(o);
     const estPilotable=pilotables.has(cat);
     const lienCf=String(o&&o.charge_fixe_id||'').trim()||(id&&liensCf[id]||'');
     const technique=typeof estReglementCbTechniqueV377_==='function'&&estReglementCbTechniqueV377_(o);
@@ -318,7 +327,9 @@ function auditerImputationReelleCbPilotableBudgetSoft20260921(){
       ?dateOperationBanqueV377_(o)
       :dateOperationCouranteBudgetSoft_(o);
     const dansCycleAchat=!!(da&&da>=debut&&da<=fin&&da<=maintenant);
-    const retenue=estPilotable&&!lienCf&&!technique&&!!da&&dansCycleAchat;
+    const dateEp=estCb&&da?da:db;
+    const retenue=estPilotable&&!lienCf&&!technique&&dateEp&&dateEp>=debut&&dateEp<=fin&&
+      (dateEp<=maintenant||(!estCb&&!!o.source_bancaire));
 
     if(retenue){
       attenduParCategorie[cat]=Number(attenduParCategorie[cat]||0)+Math.abs(montant);

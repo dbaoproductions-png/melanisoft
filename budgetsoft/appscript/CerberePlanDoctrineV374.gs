@@ -106,7 +106,8 @@ function appliquerAuditCerbereV377_(base){
   const r0Postes=tableauCerbereV379_(base.recettesCanon&&base.recettesCanon.postes),r0Cats=new Set(r0Postes.map(x=>String(x&&x.categorie||'').trim()).filter(Boolean));
   const cfMatchByOp=construireLiensCfCertainsV377Optimise_(operations,charges,rapprochements);
   const banqueParCycle=periodes.map(()=>[]),imputationParCycle=periodes.map(()=>[]);
-  const meta=operations.map(o=>({o,id:String(o&&o.id||'').trim(),m:Number(o&&o.montant||0),cat:String(o&&o.categorie||'').trim(),db:dateOperationBanqueV377_(o),di:dateImputationCerbereV377_(o)}));
+  const categorieEp=categorieEnveloppeBudgetSoft20261221_(operations);
+  const meta=operations.map(o=>({o,id:String(o&&o.id||'').trim(),m:Number(o&&o.montant||0),cat:categorieEp(o),db:dateOperationBanqueV377_(o),di:dateImputationCerbereV377_(o)}));
   meta.forEach(x=>periodes.forEach((p,i)=>{const per=p&&p.periode||p;if(x.db&&dateDansCycleV377_(x.db,per))banqueParCycle[i].push(x);if(x.di&&dateDansCycleV377_(x.di,per))imputationParCycle[i].push(x);}));
   let report=null;
   periodes.forEach((p,i)=>{

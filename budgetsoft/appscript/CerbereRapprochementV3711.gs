@@ -8,6 +8,7 @@ const CERBERE_RAPPROCHEMENT_V3711_VERSION='3.7.15';
 function appliquerRapprochementCerbereV3711_(base){
   if(!base||base.ok===false)return base;
   const operations=tableauCerbereV379_(lireTable_('Operations')),charges=tableauCerbereV379_(lireTable_('Charges_fixes'));
+  const categorieEp=categorieEnveloppeBudgetSoft20261221_(operations);
   const rapprochements=typeof lireRapprochementsChargesFixes==='function'?tableauCerbereV379_(lireRapprochementsChargesFixes()):lireFeuilleDynamiqueCerbereV379_('Rapprochements_charges_fixes');
   const actions=typeof lireFeuilleDynamiquePlan_==='function'?tableauCerbereV379_(lireFeuilleDynamiquePlan_('Plan_Actions')):lireFeuilleDynamiqueCerbereV379_('Plan_Actions');
   const p0Cats=new Set(tableauCerbereV379_(base.p0&&base.p0.postes).map(x=>String(x&&x.categorie||'').trim()).filter(Boolean));p0Cats.add('Divers');
@@ -54,7 +55,7 @@ function appliquerRapprochementCerbereV3711_(base){
 
     let het1=0,nonCb=0,cb=0;const heDetail={},nonCbParCategorie={},cbParCategorie={};
     operations.forEach(o=>{
-      const d=dateImputationCerbereV377_(o),m=Number(o&&o.montant||0),cat=String(o&&o.categorie||'').trim();
+      const d=dateImputationCerbereV377_(o),m=Number(o&&o.montant||0),cat=categorieEp(o);
       if(!d||!dateDansCycleV377_(d,periode)||m>=0||p0Cats.has(cat))return;
       const opId=String(o&&o.id||'').trim();if(liens[opId]||estReglementCbTechniqueV377_(o))return;
       const a=Math.abs(m),estCb=!!String(o&&o.carte_fin||'').trim();het1+=a;heDetail[cat]=Number(heDetail[cat]||0)+a;

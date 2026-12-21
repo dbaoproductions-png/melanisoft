@@ -69,7 +69,7 @@
     if(a)a.innerHTML=(d&&d.snapshotPerime?'<div role="status" style="padding:12px;margin-bottom:14px;border:1px solid #d4a34d;border-radius:10px;background:#fff7e5;color:#684810"><strong>Attention : données périmées</strong> · dernière révision '+ech(dfr(d.snapshotPerimeDepuis||d.genereLeBudgetSoft||''))+' · une actualisation complète n’a pas encore abouti. Ne pas considérer les soldes et prévisions comme actuels.</div>':'')+`<div class="panel-heading"><div><span class="panel-kicker">Priorité</span><h2>Chiffres clés de ${ech((c.libelle||'').replace(/\s+\d{4}$/,''))}</h2></div><span class="badge" style="font-size:20px;font-weight:800;padding:8px 13px">${ech(c.joursRestants==null?'—':c.joursRestants+' jours restants')}</span></div><div class="helper-text">${ech(c.libelle||'Cycle')} · ${dfr(c.debut)} → ${dfr(c.fin)} · données au ${dfr(c.dateReference)}</div>`+
     `<div class="helper-text" style="margin-top:12px;font-weight:700">DÉCISION DE PILOTAGE</div>${grille(
       carte('EP · enveloppe pilotable décidée',fmt(c.ep),'Somme des molettes · initialement P0',true)+
-      carte('EP encore disponible',fmt(c.epDisponible),`EP − ${fmt(c.epConsomme)} déjà consommés`,true)+
+      carte('EP encore disponible',fmt(c.epDisponible),`EP − ${fmt(c.epConsomme)} déjà consommés`+(c.diversSansCategorie&&c.diversSansCategorie.nombre?' · dont '+fmt(c.diversSansCategorie.montant)+' sans catégorie dans Divers':''),true)+
       carte('EP disponible par jour',fmt(c.pilotableParJour),c.joursRestants?'Sur '+c.joursRestants+' jour(s)':'Fin du cycle'),3)}`+
     `<div class="helper-text" style="margin-top:14px;font-weight:700">INDICATEURS POUR DÉCIDER</div>${grille(
       carte('P1 soutenable',fmt(c.pSoutenable),'Capacité calculée par Cerbère · lecture seule',true)+

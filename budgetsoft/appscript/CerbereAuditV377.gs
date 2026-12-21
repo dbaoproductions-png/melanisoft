@@ -10,6 +10,7 @@ function appliquerAuditCerbereLegacyV377_(base){
   if(!base||base.ok===false)return base;
   const operations=tableauCerbereV379_(lireTable_('Operations'));
   const charges=tableauCerbereV379_(lireTable_('Charges_fixes'));
+  const categorieEp=categorieEnveloppeBudgetSoft20261221_(operations);
   const rapprochements=typeof lireRapprochementsChargesFixes==='function'
     ? tableauCerbereV379_(lireRapprochementsChargesFixes())
     : lireFeuilleDynamiqueCerbereV379_('Rapprochements_charges_fixes');
@@ -102,7 +103,7 @@ function appliquerAuditCerbereLegacyV377_(base){
     // 5) Toutes les sorties réelles hors P0/CF pèsent immédiatement sur SCt1.
     let het1=0;const heDetail={};
     operations.forEach(o=>{
-      const d=dateImputationCerbereV377_(o,p0Cats),m=Number(o&&o.montant||0),cat=String(o&&o.categorie||'').trim();
+      const d=dateImputationCerbereV377_(o,p0Cats),m=Number(o&&o.montant||0),cat=categorieEp(o);
       if(!d||!dateDansCycleV377_(d,periode)||m>=0||p0Cats.has(cat))return;
       const opId=String(o&&o.id||'').trim();if(cfMatchByOp[opId])return;
       if(estReglementCbTechniqueV377_(o))return;

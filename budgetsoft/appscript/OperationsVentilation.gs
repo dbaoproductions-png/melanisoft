@@ -1,4 +1,4 @@
-const OPERATIONS_VENTILATION_VERSION = '2026-09-21.1';
+const OPERATIONS_VENTILATION_VERSION = '2026-12-21.1';
 
 /**
  * Socle commun de lecture des opérations BudgetSoft.
@@ -9,10 +9,52 @@ const OPERATIONS_VENTILATION_VERSION = '2026-09-21.1';
  * - réel CF0 = charge_fixe_id renseigné ;
  * - trésorerie livrée avec son signe.
  */
+// Catégorie de calcul uniquement : conserver la saisie pour les corrections
+// ultérieures. Un virement vers l'épargne exige une contrepartie bancaire.
+function categorieEnveloppeBudgetSoft20261221_(operations){
+  const credits=new Map(),internes=new Set();
+  const texte=o=>normaliserTexteVentilationBudgetSoft_(o.libelle_bancaire||o.libelle);
+  const cle=o=>{
+    const d=dateOperationCouranteBudgetSoft_(o);
+    return d?[d.getFullYear(),d.getMonth(),d.getDate(),Math.round(Math.abs(Number(o.montant))*100)].join('|'):'';
+  };
+  (operations||[]).forEach(o=>{
+    if(!(Number(o.montant)>0)||!o.compte||!/^vir(?:ement)?\b/.test(texte(o)))return;
+    const k=cle(o);if(!k)return;
+    if(!credits.has(k))credits.set(k,[]);
+    credits.get(k).push(o);
+  });
+  (operations||[]).forEach(o=>{
+    if(!(Number(o.montant)<0)||!o.compte||String(o.categorie||'').trim())return;
+    const t=texte(o);
+    if(!/^vir(?:ement)?\b/.test(t))return;
+    const livret=t.match(/\bvers (?:le )?(livret [a-z0-9 ]+?)(?: ben | ref|$)/);
+    const ce=/\bsur le ce \d{8,}/.test(t);
+    if(!livret&&!ce)return;
+    const candidats=(credits.get(cle(o))||[]).filter(c=>c.compte!==o.compte&&
+      (livret?texte(c).includes(livret[1]):/\bdu compte \d{8,}/.test(texte(c))));
+    if(candidats.length===1){
+      internes.add(o);
+      const groupe=credits.get(cle(o));groupe.splice(groupe.indexOf(candidats[0]),1);
+    }
+  });
+  return o=>{
+    const c=String(o.categorie||'').trim();
+    if(!(Number(o.montant)<0))return c;
+    if(c==='Dépenses diverses')return 'Divers';
+    if(c&&!/^(?:non class[ée]e?|sans cat[ée]gorie|(?:autres d[ée]penses )?[àa] cat[ée]goriser)$/i.test(c))return c;
+    if(internes.has(o)||/^tresorerie/.test(normaliserTexteVentilationBudgetSoft_(o.type)))return 'Virements internes';
+    if(String(o.charge_fixe_id||'').trim()||/\[RECURRENCE:/i.test(o.commentaire||'')||
+       (typeof estReglementCbTechniqueV377_==='function'&&estReglementCbTechniqueV377_(o)))return c;
+    return 'Divers';
+  };
+}
+
 function construireVentilationOperationsBudgetSoft_(operations, categories, periodes, categoriesPilotables) {
   const pilotables = categoriesPilotables instanceof Set ? categoriesPilotables : new Set(Array.isArray(categoriesPilotables)?categoriesPilotables:[]);
   const ref = construireReferentielCategoriesBudgetSoft_(categories || []);
   const ops = dedoublonnerOperationsCartesBudgetSoft_(operations || []);
+  const categorieEp=categorieEnveloppeBudgetSoft20261221_(ops);
   const buckets = (periodes || []).map(() => creerBucketVentilationBudgetSoft_());
   const stats = {source:(operations||[]).length,apresDedoublonnage:ops.length,doublonsCbRetires:(operations||[]).length-ops.length,orphelines:0,cbStructurees:0,chargesFixesReelles:0};
 
@@ -21,15 +63,17 @@ function construireVentilationOperationsBudgetSoft_(operations, categories, peri
     if (!Number.isFinite(montant) || Math.abs(montant) < .0001) return;
     const catBrute = String(o.categorie || '').trim();
     const catValide = catBrute && Object.prototype.hasOwnProperty.call(ref, catBrute);
-    const categorie = catValide ? catBrute : 'Divers';
-    const typeCategorie = catValide ? ref[catBrute].type : 'orpheline';
+    const cibleEp=categorieEp(o);
+    if(montant<0&&cibleEp!=='Divers'&&!catValide&&cibleEp!=='Virements internes'&&!o.charge_fixe_id&&(!cibleEp||/\[RECURRENCE:/i.test(o.commentaire||'')))return;
+    const categorie = cibleEp==='Divers'||cibleEp==='Virements internes'?cibleEp:(catValide?catBrute:'Divers');
+    const typeCategorie = cibleEp==='Virements internes'?'tresorerie':(catValide?ref[catBrute].type:'orpheline');
     if (!catValide) stats.orphelines++;
 
     const chargeFixe = !!String(o.charge_fixe_id || '').trim();
     if (chargeFixe) stats.chargesFixesReelles++;
-    const cb = estCarteStructureeBudgetSoft_(o, montant);
+    const cb = estCarteStructureeBudgetSoft_(o, montant)||(cibleEp==='Divers'&&montant<0&&!!o.date_achat);
     if (cb) stats.cbStructurees++;
-    const pilotableCb = cb && !chargeFixe && catValide && pilotables.has(catBrute);
+    const pilotableCb = cb && !chargeFixe && (cibleEp==='Divers'||(catValide&&pilotables.has(catBrute)));
     const dateImputation = cb
       ? dateImputationCarteCerbereBudgetSoft_(o,pilotableCb)
       : dateOperationCouranteBudgetSoft_(o);
@@ -155,8 +199,8 @@ function auditerDoctrineImputationCbPilotableBudgetSoft20260921(){
   const cfC1=Number(b0.nombreChargesFixesReelles||0),cfC2=Number(b1.nombreChargesFixesReelles||0);
   const controles=[
     {code:'CB_PILOTABLE_DATE_ACHAT_C1',ok:Math.abs(pilotableC1-10)<.001&&Math.abs(pilotableC2)<.001,detail:{c1:pilotableC1,c2:pilotableC2}},
-    {code:'CB_HORS_PILOTABLE_DATE_BANQUE_C2',ok:Math.abs(orphelineC1)<.001&&Math.abs(orphelineC2-10)<.001,detail:{c1:orphelineC1,c2:orphelineC2}},
+    {code:'CB_SANS_CATEGORIE_DIVERS_DATE_ACHAT_C1',ok:Math.abs(orphelineC1-10)<.001&&Math.abs(orphelineC2)<.001,detail:{c1:orphelineC1,c2:orphelineC2}},
     {code:'CF_CB_DATE_BANQUE_C2',ok:cfC1===0&&cfC2===1,detail:{c1:cfC1,c2:cfC2}}
   ];
-  return{ok:controles.every(x=>x.ok),version:'2026-09-21.1',lectureSeule:true,fixtures:true,controles};
+  return{ok:controles.every(x=>x.ok),version:'2026-12-21.1',lectureSeule:true,fixtures:true,controles};
 }
