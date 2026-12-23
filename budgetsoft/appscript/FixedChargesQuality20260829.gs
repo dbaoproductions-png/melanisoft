@@ -145,7 +145,21 @@ function chargerChargesFixesReview20260829(){
   const courant=dc&&fc?{debut:dc,fin:fc}:null,precedent=dp&&fp?{debut:dp,fin:fp}:null;
   r.Charges_fixes=(r.Charges_fixes||[]).map(c=>Object.assign({},c,{applicable_cycle_courant:chargeApplicableCycle20260829_(c,courant),applicable_cycle_precedent:chargeApplicableCycle20260829_(c,precedent)}));
   const actives=r.Charges_fixes.filter(c=>convertirBooleen_(c.actif)),applicables=r.Charges_fixes.filter(c=>c.applicable_cycle_courant);
-  r.synthese=Object.assign({},r.synthese||{},{chargesActives:actives.length,chargesApplicables:applicables.length,montantMensuel:Math.round(applicables.reduce((s,c)=>s+equivalentMensuelChargeFixe20260828_(c),0)*100)/100});
+  r.synthese=Object.assign({},r.synthese||{},{chargesActives:actives.length,chargesApplicables:applicables.length,montantMensuel:Math.round(actives.reduce((s,c)=>s+equivalentMensuelChargeFixe20260828_(c),0)*100)/100});
+  // Réutiliser la prévision du tableau de bord sans déduire le payé du coût moyen.
+  const synth=r.synthese;
+  synth.resteCycle=null;
+  synth.noteReste='Prévision indisponible';
+  try {
+    const d=chargerDashboardSyntheseV3BudgetSoft20260907(), c=d&&d.courtTerme;
+    const jour=v=>Utilities.formatDate(new Date(v),Session.getScriptTimeZone(),'yyyy-MM-dd');
+    if(d&&d.snapshotPerime)synth.noteReste='Prévision à actualiser';
+    else if(c&&d.ok!==false&&courant&&jour(c.debut)===jour(dc)&&jour(c.fin)===jour(fc)&&
+      c.chargesFixes!=null&&String(c.chargesFixes).trim()!==''&&Number.isFinite(Number(c.chargesFixes))){
+      synth.resteCycle=Math.abs(Number(c.chargesFixes));
+      synth.noteReste='Échéances prévues au plus tard le '+Utilities.formatDate(fc,Session.getScriptTimeZone(),'dd/MM/yyyy');
+    }
+  } catch(e){console.warn('Prévision des charges fixes indisponible',String(e));}
   r.versionQualite=FIXED_CHARGES_QUALITY_20260829_VERSION;
   return r;
 }

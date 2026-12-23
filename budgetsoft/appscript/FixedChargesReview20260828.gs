@@ -41,7 +41,7 @@ function empreinteChargesFixes20260828_(){
     const h=TABLES.Operations,row=fOps.getLastRow(),valeurs=fOps.getRange(row,1,1,h.length).getValues()[0];
     derniereOp=['id','date','date_comptable','charge_fixe_id'].map(k=>{const i=h.indexOf(k);return i>=0?serialiserValeur_(valeurs[i]):'';}).join('|');
   }
-  return [opRows,cfRows,derniereOp].join('§');
+  return ['cycle-reel-v1',Utilities.formatDate(new Date(),Session.getScriptTimeZone(),'yyyy-MM-dd'),opRows,cfRows,derniereOp].join('§');
 }
 
 function supprimerSnapshotChargesFixes20260828_(){
@@ -70,8 +70,11 @@ function construireChargesFixesReview20260828_(){
   const t0=Date.now();verifierInitialisation_();
   const charges=lireTable_('Charges_fixes'),comptes=lireTable_('Comptes'),categories=lireTable_('Categories'),operations=lireTable_('Operations').filter(operationReelleChargeFixe20260828_);
   const dates=operations.map(dateComptableOperation20260828_).filter(Boolean),derniereDate=dates.length?new Date(Math.max.apply(null,dates.map(d=>d.getTime()))):new Date();
-  const cycleCourant=cycle28DepuisDate20260828_(derniereDate),cyclePrecedent=cyclePrecedent20260828_(cycleCourant),reelParCharge={};let reelCourant=0,reelPrecedent=0;
-  operations.forEach(o=>{const id=chargeFixeLieeOperation20260828_(o);if(!id)return;const d=dateComptableOperation20260828_(o);if(!d)return;const m=Math.abs(Number(o.montant||0));if(!Number.isFinite(m))return;if(!reelParCharge[id])reelParCharge[id]={courant:0,precedent:0};if(d>=cycleCourant.debut&&d<=cycleCourant.fin){reelParCharge[id].courant+=m;reelCourant+=m;}else if(d>=cyclePrecedent.debut&&d<=cyclePrecedent.fin){reelParCharge[id].precedent+=m;reelPrecedent+=m;}});
+  const maintenant=new Date(),finJour=new Date(maintenant.getTime()),cycleCourant=cycle28DepuisDate20260828_(maintenant),cyclePrecedent=cyclePrecedent20260828_(cycleCourant),reelParCharge={};let reelCourant=0,reelPrecedent=0;
+  finJour.setHours(23,59,59,999);
+  cycleCourant.debut.setHours(0,0,0,0);
+  cyclePrecedent.debut.setHours(0,0,0,0);
+  operations.forEach(o=>{const id=chargeFixeLieeOperation20260828_(o);if(!id)return;const d=dateComptableOperation20260828_(o);if(!d||d>finJour||Number(o.montant)>=0)return;const m=Math.abs(Number(o.montant||0));if(!Number.isFinite(m))return;if(!reelParCharge[id])reelParCharge[id]={courant:0,precedent:0};if(d>=cycleCourant.debut&&d<=cycleCourant.fin){reelParCharge[id].courant+=m;reelCourant+=m;}else if(d>=cyclePrecedent.debut&&d<=cyclePrecedent.fin){reelParCharge[id].precedent+=m;reelPrecedent+=m;}});
   const actives=charges.filter(c=>convertirBooleen_(c.actif));
   const lignes=charges.map(c=>{const r=reelParCharge[String(c.id)]||{},precedent=Number(r.precedent||0),courant=Number(r.courant||0),reference=Math.abs(Number(c.montant||0)),tolerance=Math.max(Number(c.tolerance||.5),Math.max(1,reference*.05));return Object.assign({},c,{reel_cycle_precedent:precedent?Math.round(precedent*100)/100:null,reel_cycle_courant:courant?Math.round(courant*100)/100:null,ecart_precedent:precedent?Math.round((precedent-reference)*100)/100:null,alerte_precedent:!!precedent&&Math.abs(precedent-reference)>tolerance});});
   return {ok:true,version:FIXED_CHARGES_REVIEW_20260828_VERSION,Charges_fixes:lignes,Comptes:comptes,Categories:categories,synthese:{chargesActives:actives.length,montantMensuel:Math.round(actives.reduce((s,c)=>s+equivalentMensuelChargeFixe20260828_(c),0)*100)/100,reelCyclePrecedent:Math.round(reelPrecedent*100)/100,reelCycleCourant:Math.round(reelCourant*100)/100},cycles:{courant:{debut:formatDateLocaleBudgetSoft_(cycleCourant.debut),fin:formatDateLocaleBudgetSoft_(cycleCourant.fin)},precedent:{debut:formatDateLocaleBudgetSoft_(cyclePrecedent.debut),fin:formatDateLocaleBudgetSoft_(cyclePrecedent.fin)},derniereDateBanque:formatDateLocaleBudgetSoft_(derniereDate)},_performance:{serveurMs:Date.now()-t0,source:'complet',charges:charges.length,operations:operations.length}};
