@@ -16,7 +16,8 @@ function typeCreditV2_(c) {
 }
 
 function enrichirCreditV2_(c) {
-  const x=enrichirCredit_(c);x.type_credit=typeCreditV2_(c);
+  const x=enrichirCredit_(c);
+  if(String(c.disponible_credit??'').trim()==='')x.disponible_credit=null;x.type_credit=typeCreditV2_(c);
   const coutBrut=c.cout_restant,coutSaisi=coutBrut!==''&&coutBrut!==null&&coutBrut!==undefined&&Number(coutBrut)>=0;
   if(!coutSaisi&&x.echeances_restantes>0&&x.mensualite>0&&x.capital_restant>0)x.cout_restant=Math.max(0,Math.round((x.echeances_restantes*x.mensualite-x.capital_restant)*100)/100);
   return x;
@@ -52,7 +53,7 @@ function analyserCoherenceCreditsV2_(credits,dettes){
 function construireCreditsEtDettesV2_() {
   verifierInitialisation_();
   const credits=lireCreditsEtendusV2_().map(enrichirCreditV2_),dettes=typeof lireDettesV2_==='function'?lireDettesV2_():lireTable_('Dettes');
-  const dettesActives=dettes.filter(d=>String(d.actif).toLowerCase()!=='false'&&Number(d.capital_restant||0)>0);
+  const dettesActives=dettes.filter(d=>!statutDetteSoldeeV2_(d.statut)&&String(d.actif).toLowerCase()!=='false'&&Number(d.capital_restant||0)>0);
   const tous=[...credits.map(c=>Object.assign({table:'Credits',nature:c.type_credit==='revolving'?'Crédit renouvelable':'Crédit'},c)),...dettes.map(d=>Object.assign({table:'Dettes',nature:'Dette hors crédit'},d))].sort((a,b)=>String(a.nom||'').localeCompare(String(b.nom||''),'fr'));
   const capitalCredits=credits.reduce((s,c)=>s+Math.abs(Number(c.capital_restant||0)),0),dettesHorsCredit=dettesActives.reduce((s,d)=>s+Math.abs(Number(d.capital_restant||0)),0),capitalRestant=capitalCredits+dettesHorsCredit;
   const mensualitesCredits=credits.reduce((s,c)=>s+Math.abs(Number(c.mensualite||0)),0),mensualitesDettes=dettesActives.reduce((s,d)=>s+Math.abs(Number(d.mensualite||0)),0),mensualites=mensualitesCredits+mensualitesDettes;
@@ -61,12 +62,24 @@ function construireCreditsEtDettesV2_() {
   const amortissables=credits.filter(c=>c.type_credit==='amortissable'),renouvelables=credits.filter(c=>c.type_credit==='revolving');
   const somme=(xs,champ)=>Math.round((xs||[]).reduce((s,x)=>s+Math.max(0,Number(x&&x[champ]||0)),0)*100)/100;
   const capitalAmortissable=somme(amortissables,'capital_restant'),mensualitesAmortissables=somme(amortissables,'mensualite'),coutAmortissable=somme(amortissables,'cout_restant'),echeancesAmortissables=Math.round(amortissables.reduce((s,c)=>s+Math.max(0,Number(c.echeances_restantes||0)),0));
-  const capitalRenouvelable=somme(renouvelables,'capital_restant'),mensualitesRenouvelables=somme(renouvelables,'mensualite'),coutRenouvelable=somme(renouvelables,'cout_restant'),plafondRenouvelable=somme(renouvelables,'plafond_credit'),disponibleRenouvelable=somme(renouvelables,'disponible_credit'),assuranceRenouvelable=somme(renouvelables,'assurance_mensuelle'),echeancesRenouvelables=Math.round(renouvelables.reduce((s,c)=>s+Math.max(0,Number(c.echeances_restantes||0)),0)),tauxRenouvelablePondere=capitalRenouvelable?renouvelables.reduce((s,c)=>s+Number(c.capital_restant||0)*Number(c.taux||0),0)/capitalRenouvelable:0;
+  const capitalRenouvelable=somme(renouvelables,'capital_restant'),mensualitesRenouvelables=somme(renouvelables,'mensualite'),coutRenouvelable=somme(renouvelables,'cout_restant'),plafondRenouvelable=somme(renouvelables,'plafond_credit'),disponibleRenouvelable=renouvelables.some(c=>c.disponible_credit==null)?null:somme(renouvelables,'disponible_credit'),assuranceRenouvelable=somme(renouvelables,'assurance_mensuelle'),echeancesRenouvelables=Math.round(renouvelables.reduce((s,c)=>s+Math.max(0,Number(c.echeances_restantes||0)),0)),tauxRenouvelablePondere=capitalRenouvelable?renouvelables.reduce((s,c)=>s+Number(c.capital_restant||0)*Number(c.taux||0),0)/capitalRenouvelable:0;
   const alertes=analyserCoherenceCreditsV2_(credits,dettes);
   return {version:CREDITS_DATA_V2_VERSION,lignes:tous,capitalRestant,capitalCredits,dettesHorsCredit,endettementTotal:capitalRestant,mensualites,mensualitesCredits,mensualitesDettes,tauxPondere,echeancesRestantes,coutRestant,amortissables,renouvelables,dettes,dettesActives,capitalAmortissable,mensualitesAmortissables,coutAmortissable,echeancesAmortissables,capitalRenouvelable,mensualitesRenouvelables,coutRenouvelable,plafondRenouvelable,disponibleRenouvelable,assuranceRenouvelable,echeancesRenouvelables,tauxRenouvelablePondere,alertes,sourceBudgetSoft:'constructeur_snapshot'};
 }
 
-function chargerCreditsEtDettesV2() {
+function chargerCreditsEtDettesV2(force) {
+  if(force!==true){
+    const precedent=lireModuleSnapshotGlobalBudgetSoft20260906_('credits');
+    const empreinte=ds=>JSON.stringify(ds.map(d=>[String(d.id),String(d.statut),Number(d.capital_restant),String(d.actif).toLowerCase()]).sort());
+    if(precedent&&Array.isArray(precedent.situationPatrimonialeEstimee?.credits)&&
+       empreinte(precedent.dettes||[])===empreinte(lireDettesV2_()))return precedent;
+    force=true;
+  }
+  if(force===true){
+    const revision=reconstruireSnapshotGlobalSyntheseBudgetSoft20260907('manuel_force_credits');
+    if(!revision||!revision.publie)throw new Error(revision&&revision.message||'La nouvelle révision des crédits reste indisponible.');
+    invaliderCacheLectureSnapshotGlobalBudgetSoft20260925_();
+  }
   const global=typeof lireModuleSnapshotGlobalBudgetSoft20260906_==='function'?lireModuleSnapshotGlobalBudgetSoft20260906_('credits'):null;
   if(global)return global;
   return{ok:false,version:CREDITS_DATA_V2_VERSION,sourceBudgetSoft:'snapshot_global_indisponible',erreur:'Crédits/Dettes absents du snapshot global.'};
@@ -81,7 +94,7 @@ function enregistrerCreditV2(d){
     capital_restant:Math.max(0,convertirNombre_(d.capital_restant||0)),mensualite:Math.max(0,convertirNombre_(d.mensualite||0)),taux:Math.max(0,convertirNombre_(d.taux||0)),
     date_debut:d.date_debut?new Date(d.date_debut):'',prochaine_echeance:d.prochaine_echeance?new Date(d.prochaine_echeance):'',date_fin:d.date_fin?new Date(d.date_fin):'',
     echeances_restantes:Math.max(0,parseInt(d.echeances_restantes,10)||0),cout_restant:Math.max(0,convertirNombre_(d.cout_restant||0)),cout_restant_precision:String(d.cout_restant_precision||'').trim(),
-    plafond_credit:Math.max(0,convertirNombre_(d.plafond_credit||0)),disponible_credit:Math.max(0,convertirNombre_(d.disponible_credit||0)),assurance_mensuelle:Math.max(0,convertirNombre_(d.assurance_mensuelle||0)),commentaire:String(d.commentaire||'').trim()
+    plafond_credit:Math.max(0,convertirNombre_(d.plafond_credit||0)),disponible_credit:String(d.disponible_credit??'').trim()===''?'':Math.max(0,convertirNombre_(d.disponible_credit)),assurance_mensuelle:Math.max(0,convertirNombre_(d.assurance_mensuelle||0)),commentaire:String(d.commentaire||'').trim()
   };
   if(typeof enregistrerCreditEtendu_==='function')enregistrerCreditEtendu_(c);else enregistrerLigne('Credits',c);
   return {ok:true,credit:enrichirCreditV2_(c)};

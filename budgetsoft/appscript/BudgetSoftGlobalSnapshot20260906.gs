@@ -159,12 +159,19 @@ function archiverEtatBudgetSoftSiNecessaire20260906_(etat,origine){
 
   const m=etat.modules||{},t=etat.transversales||{},tc=t.credits||{},tt=t.tresorerie||{},tcer=t.cerbere||{},pat=m.patrimoine||{},dash=m.dashboard||{},comptes=m.comptes||{};
   const pluxee=Number.isFinite(Number(comptes.synthese&&comptes.synthese.pluxee))?Number(comptes.synthese.pluxee):'';
-  const compact={transversales:t,cycle:m.cerbereExpress&&m.cerbereExpress.cycle||null,patrimoine:{net:pat.patrimoineNet},dashboard:{courtTerme:dash.courtTerme||null}};
+  const estimation=m.situationPatrimonialeEstimee;
+  const totaux=estimation&&estimation.ok?Object.assign({},tc,{
+    capitalAmortissable:estimation.credits.filter(c=>c.type!=='revolving').reduce((s,c)=>s+Math.round(c.capitalEstime*100),0)/100,
+    encoursRevolving:estimation.credits.filter(c=>c.type==='revolving').reduce((s,c)=>s+Math.round(c.capitalEstime*100),0)/100,
+    dettesHorsCredit:estimation.dettesHorsCredit
+  }):tc;
+  const net=estimation&&estimation.ok?estimation.patrimoineNetEstime:pat.patrimoineNet;
+  const compact={transversales:t,estimation:estimation&&estimation.ok?{...totaux,patrimoineNet:net}:null,cycle:m.cerbereExpress&&m.cerbereExpress.cycle||null,patrimoine:{net:pat.patrimoineNet},dashboard:{courtTerme:dash.courtTerme||null}};
   sh.appendRow([
     aujourd,etat.revisionBudgetSoft,String(origine||''),etat.versionDoctrine||'',Number.isFinite(Number(tt.soldeReel))?Number(tt.soldeReel):'',Number.isFinite(Number(tt.soldePrevisionnel))?Number(tt.soldePrevisionnel):'',
     Number.isFinite(Number(tcer.cbDejaEngagee))?Number(tcer.cbDejaEngagee):'',Number.isFinite(Number(tcer.p1))?Number(tcer.p1):'',Number.isFinite(Number(tcer.restePilotable))?Number(tcer.restePilotable):'',
-    Number.isFinite(Number(tc.capitalAmortissable))?Number(tc.capitalAmortissable):'',Number.isFinite(Number(tc.encoursRevolving))?Number(tc.encoursRevolving):'',Number.isFinite(Number(tc.dettesHorsCredit))?Number(tc.dettesHorsCredit):'',
-    Number.isFinite(Number(pat.patrimoineNet))?Number(pat.patrimoineNet):'',Number.isFinite(Number(dash.courtTerme&&dash.courtTerme.revenusConstates))?Number(dash.courtTerme.revenusConstates):'',Number.isFinite(Number(dash.courtTerme&&dash.courtTerme.depensesConstatees))?Number(dash.courtTerme.depensesConstatees):'',
+    Number.isFinite(Number(totaux.capitalAmortissable))?Number(totaux.capitalAmortissable):'',Number.isFinite(Number(totaux.encoursRevolving))?Number(totaux.encoursRevolving):'',Number.isFinite(Number(totaux.dettesHorsCredit))?Number(totaux.dettesHorsCredit):'',
+    Number.isFinite(Number(net))?Number(net):'',Number.isFinite(Number(dash.courtTerme&&dash.courtTerme.revenusConstates))?Number(dash.courtTerme.revenusConstates):'',Number.isFinite(Number(dash.courtTerme&&dash.courtTerme.depensesConstatees))?Number(dash.courtTerme.depensesConstatees):'',
     pluxee,(etat.erreurs||[]).length,JSON.stringify(compact)
   ]);
 }

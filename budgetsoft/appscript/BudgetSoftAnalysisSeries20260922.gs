@@ -53,9 +53,10 @@ function lireHistoriqueStructurelAnalyses20260922_(){
 function lignesDettesCourantesAnalyseSeries20260922_(credits){
   credits=credits||{};
   const out=[];
-  (credits.amortissables||[]).forEach(function(x){const m=Math.max(0,Number(x&&x.capital_restant||0));if(m>0)out.push({nom:'Crédit · '+String(x&&x.nom||'Amortissable'),montant:arrAnalyseSeries20260922_(m),source:'Crédits · amortissable'});});
-  (credits.renouvelables||[]).forEach(function(x){const m=Math.max(0,Number(x&&x.capital_restant||0));if(m>0)out.push({nom:'Revolving · '+String(x&&x.nom||'Renouvelable'),montant:arrAnalyseSeries20260922_(m),source:'Crédits · revolving'});});
-  (credits.dettesActives||[]).forEach(function(x){const m=Math.max(0,Number(x&&x.capital_restant||0));if(m>0)out.push({nom:'Dette · '+String(x&&x.nom||'Hors crédit'),montant:arrAnalyseSeries20260922_(m),source:'Dettes'});});
+  const soldes=new Map(((credits.situationPatrimonialeEstimee||{}).credits||[]).map(c=>[String(c.id),c.capitalEstime]));
+  (credits.amortissables||[]).forEach(function(x){const m=Math.max(0,Number(soldes.get(String(x.id))??x.capital_restant??0));if(m>0)out.push({nom:'Crédit · '+String(x&&x.nom||'Amortissable'),montant:arrAnalyseSeries20260922_(m),source:'Crédits · amortissable'});});
+  (credits.renouvelables||[]).forEach(function(x){const m=Math.max(0,Number(soldes.get(String(x.id))??x.capital_restant??0));if(m>0)out.push({nom:'Revolving · '+String(x&&x.nom||'Renouvelable'),montant:arrAnalyseSeries20260922_(m),source:'Crédits · revolving'});});
+  (credits.dettesActives||[]).forEach(function(x){const m=Math.max(0,Number(x.capital_restant||0));if(m>0)out.push({nom:'Dette · '+String(x&&x.nom||'Hors crédit'),montant:arrAnalyseSeries20260922_(m),source:'Dettes'});});
   return out;
 }
 
@@ -427,7 +428,7 @@ function construireSeriesStructurellesAnalysesBudgetSoft20260922_(periodes,credi
   }
 
   return{
-    dettes:construire('dettes',lignesDettesCourantesAnalyseSeries20260922_(credits),'Dette totale','Dette totale','Crédits / Dettes canoniques','Historique prouvé : relevés/échéanciers exacts et journal d’amortissement ; le total reste vide si une composante n’est pas démontrable.',Number(credits&&credits.endettementTotal)),
+    dettes:construire('dettes',lignesDettesCourantesAnalyseSeries20260922_(credits),'Dette totale','Dette totale','Crédits / Dettes canoniques','Historique prouvé : relevés/échéanciers exacts et journal d’amortissement ; le total reste vide si une composante n’est pas démontrable.',Number(credits.situationPatrimonialeEstimee?.endettementTotalEstime??credits.endettementTotal)),
     capital:construire('capital',lignesCapitalCourantAnalyseSeries20260922_(patrimoine),'Capital total','Capital','Patrimoine · actifs bruts','Historique prouvé : valeurs d’actifs datées et mouvements des comptes financiers ; aucune valeur n’est inventée avant sa première preuve.',Number(patrimoine&&patrimoine.totalActifs))
   };
 }

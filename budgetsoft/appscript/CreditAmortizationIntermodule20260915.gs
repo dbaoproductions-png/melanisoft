@@ -34,6 +34,7 @@ function scoreCreditCharge20260915_(charge,credit){
 }
 
 function trouverCreditPourChargeFixe20260915_(charge,credits){
+  if(assuranceFinancement20261223_(charge||{}))return {ok:false,raison:'assurance_sans_amortissement',candidats:[]};
   const candidats=(credits||[]).map(c=>({credit:c,score:scoreCreditCharge20260915_(charge,c)})).filter(x=>x.score>=35).sort((a,b)=>b.score-a.score);
   if(!candidats.length)return{ok:false,raison:'aucun_credit_correspondant',candidats:[]};
   if(candidats.length>1&&candidats[0].score===candidats[1].score)return{ok:false,raison:'credit_ambigu',candidats:candidats.slice(0,3).map(x=>({id:x.credit.id,nom:x.credit.nom,score:x.score}))};

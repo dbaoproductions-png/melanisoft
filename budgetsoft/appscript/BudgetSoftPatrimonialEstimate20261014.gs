@@ -21,7 +21,7 @@ function construireSituationPatrimonialeEstimeeBudgetSoft20261014_(credits,patri
   });
   const dettes=(source.dettes||[]).map(d=>{
     const restant=arr(Math.max(0,Number(d.capital_restant||0)));
-    const soldee=restant<=0||String(d.actif).toLowerCase()==='false';
+    const soldee=statutDetteSoldeeV2_(d.statut)||restant<=0||String(d.actif).toLowerCase()==='false';
     return {id:String(d.id||''),nom:String(d.nom||''),capitalInitial:arr(Math.max(0,Number(d.montant_initial||0))),
       resteAPayer:soldee?0:restant,soldee,statut:String(d.statut||'')};
   });

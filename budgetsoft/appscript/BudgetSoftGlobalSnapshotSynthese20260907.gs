@@ -96,7 +96,7 @@ function chargerCerbereBaseDepuisSourcesSnapshotBudgetSoft20260911_(sources){
 
 function reconstruireSnapshotGlobalSyntheseBudgetSoft20260907(origine){
   verifierInitialisation_();
-  const lock=LockService.getDocumentLock();
+  const lock=LockService.getDocumentLock()||LockService.getScriptLock();
   if(!lock.tryLock(3000))return{ok:false,version:BUDGETSOFT_GLOBAL_SYNTHESE_20260907_VERSION,enCours:true,message:'Une reconstruction BudgetSoft est déjà en cours.'};
   const t0=Date.now(),perf={};
   try{
@@ -338,21 +338,22 @@ function reconstruireSnapshotGlobalSyntheseBudgetSoft20260907(origine){
         return composerCerbereExpressDepuisCockpit20260910_(cerbere);
       });
       const dashboard=prendre('dashboard',()=>composerDashboardSyntheseBudgetSoft20260907_({sources:sources,comptes:comptes,credits:credits,tresorerieComptable:tresorerieComptable,projectionEtendue:projectionEtendue,cerbere:cerbere,cerbereExpress:cerbereExpress}));
-      const analyses=prendre('analyses',()=>typeof construireModuleAnalysesSnapshotBudgetSoft20260912_==='function'?construireModuleAnalysesSnapshotBudgetSoft20260912_():null);
-      if(analyses&&typeof analyses==='object')analyses.revisionBudgetSoft='';
-      // Vue patrimoniale estimee unique, reutilisee par les trois onglets.
-      // Les champs canoniques historiques demeurent inchanges jusqu'a validation.
       const situationPatrimonialeEstimee=prendre('situationPatrimonialeEstimee',()=>{
         const simulation=simulerRattrapageAmortissementsCredits20260915();
         return construireSituationPatrimonialeEstimeeBudgetSoft20261014_(credits,patrimoine,simulation);
       });
+      const analyses=prendre('analyses',()=>typeof construireModuleAnalysesSnapshotBudgetSoft20260912_==='function'?construireModuleAnalysesSnapshotBudgetSoft20260912_(situationPatrimonialeEstimee):null);
+      if(analyses&&typeof analyses==='object')analyses.revisionBudgetSoft='';
+      // Vue patrimoniale estimee unique, reutilisee par les trois onglets.
+      // Les champs canoniques historiques demeurent inchanges jusqu'a validation.
       if(situationPatrimonialeEstimee&&situationPatrimonialeEstimee.ok===true){
-        const vue={version:situationPatrimonialeEstimee.version,
+        const vue={version:situationPatrimonialeEstimee.version,dateReference:situationPatrimonialeEstimee.dateReference,
           endettementTotalEstime:situationPatrimonialeEstimee.endettementTotalEstime,
           capitalCreditsEstime:situationPatrimonialeEstimee.capitalCreditsEstime,
           dettesHorsCredit:situationPatrimonialeEstimee.dettesHorsCredit,
           patrimoineNetEstime:situationPatrimonialeEstimee.patrimoineNetEstime};
         [credits,patrimoine,analyses].forEach(m=>{if(m&&typeof m==='object')m.situationPatrimonialeEstimee=vue;});
+        credits.situationPatrimonialeEstimee=Object.assign({},vue,{credits:situationPatrimonialeEstimee.credits});
       }
 
       const conseiller=prendre('conseiller',()=>{

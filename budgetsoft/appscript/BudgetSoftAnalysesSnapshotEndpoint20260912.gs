@@ -5,7 +5,7 @@ function normaliserNombrePeriodesAnalysesSnapshot20260912_(nombrePeriodes){
   return [3,6,12].includes(n)?n:6;
 }
 
-function construireModuleAnalysesSnapshotBudgetSoft20260912_(){
+function construireModuleAnalysesSnapshotBudgetSoft20260912_(estimation){
   const t0=Date.now(),variantes={},performances={};
   const contexteSeries={
     operations:lireTable_('Operations')||[],
@@ -16,6 +16,7 @@ function construireModuleAnalysesSnapshotBudgetSoft20260912_(){
   };
   try{contexteSeries.credits=typeof construireCreditsEtDettesV2_==='function'?construireCreditsEtDettesV2_():{};}catch(e){contexteSeries.credits={};}
   try{contexteSeries.patrimoine=typeof construirePatrimoineLegacySource20260921_==='function'?construirePatrimoineLegacySource20260921_():{};}catch(e){contexteSeries.patrimoine={};}
+  if(estimation&&estimation.ok&&contexteSeries.credits)contexteSeries.credits.situationPatrimonialeEstimee=estimation;
   [3,6,12].forEach(function(nb){
     const t=Date.now();
     const r=chargerAnalysesBudgetairesV23Source20260912_(nb);
