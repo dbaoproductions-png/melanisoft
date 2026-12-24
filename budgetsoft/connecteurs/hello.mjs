@@ -3,8 +3,11 @@ BudgetSoft • essai local en lecture seule • Node.js 22 ou 24
 node hello.mjs test             hors ligne, données fictives
 node hello.mjs sandbox          application de test Enable Banking
 node hello.mjs hello            application personnelle restreinte Hello Bank FR
-Dans https://enablebanking.com/cp enregistrer le retour exact
-http://127.0.0.1:49172/retour et sélectionner uniquement Account information.
+Dans https://enablebanking.com/cp sélectionner uniquement Account Information.
+Production : https://dbaoproductions-png.github.io/melanisoft/retour.html
+Sandbox : http://127.0.0.1:49172/retour
+En production GitHub Pages reçoit le code temporaire et le state dans la requête.
+La page les transmet au connecteur local. Ne jamais partager le lien.
 Garder le PEM et l'identifiant d'application sur l'ordinateur, hors du dépôt.
 Pour le mode hello, lier ses propres comptes dans le portail avant de lancer.
 Ouvrir le lien affiché dans un navigateur sur le même ordinateur.
@@ -21,6 +24,7 @@ import {createInterface} from 'node:readline/promises';
 import {once} from 'node:events';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
+const productionCallback='https://dbaoproductions-png.github.io/melanisoft/retour.html';
 const callback='http://127.0.0.1:49172/retour';
 const clean=x=>String(x??'').replace(/[\p{Cc}\p{Cf}\s]+/gu,' ').trim();
 function check(ok,msg){if(!ok) throw new Error(msg)}
@@ -74,7 +78,7 @@ function client(kid,pem){
     return r.json();
   };
 }
-async function authorize(api,bank,offline=false){
+async function authorize(api,bank,offline=false,production=false){
   const state=randomBytes(32).toString('hex');
   const server=createServer();
   server.listen(49172,'127.0.0.1');
@@ -82,7 +86,7 @@ async function authorize(api,bank,offline=false){
     await once(server,'listening');
     const seconds=Math.min(Number(bank.maximum_consent_validity)||3600,3600);
     const result=await api('/auth',{access:{valid_until:new Date(Date.now()+seconds*1000).toISOString()},
-      aspsp:{name:bank.name,country:bank.country},state,redirect_url:callback,psu_type:'personal'});
+      aspsp:{name:bank.name,country:bank.country},state,redirect_url:production?productionCallback:callback,psu_type:'personal'});
     const url=new URL(result.url);
     check(url.protocol==='https:','Adresse invalide.');
     if(!offline)console.log('Ouvrir sur ce poste uniquement',url.href);
@@ -91,7 +95,7 @@ async function authorize(api,bank,offline=false){
       server.on('request',(req,res)=>{
         const u=new URL(callback),q=new URLSearchParams(req.url.split('?')[1]);
         res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');
-        if(req.method!=='GET'||req.headers.host!==u.host||req.url.split('?')[0]!==u.pathname||q.get('state')!==state){
+        if(req.method!=='GET'||req.headers.host!==u.host||req.url.split('?')[0]!==u.pathname||q.getAll('state').length!==1||q.get('state')!==state||q.getAll('code').length>1){
           res.writeHead(403);res.end();return;
         }
         clearTimeout(timer);res.end('Retour recu. Consultez le terminal.');
@@ -108,6 +112,7 @@ async function main(mode){
     let denied;
     const fake=await authorize(async (path,data)=>{
       if(path==='/auth'){
+        assert.equal(data.redirect_url,productionCallback);
         setTimeout(async()=>{
           denied=(await fetch(callback+'?code=x&state=invalid')).status;
           await fetch(callback+'?code=fictif&state='+data.state);
@@ -117,7 +122,7 @@ async function main(mode){
       assert.equal(path,'/sessions');
       assert.equal(data.code,'fictif');
       return {accounts:[{uid:'fake'}]};
-    },{name:'Test',country:'FR'},true);
+    },{name:'Test',country:'FR'},true,true);
     assert.equal(denied,403);
     assert.equal(fake.accounts[0].uid,'fake');
     const block=await collect(async p=>p.includes('continuation_key=')?{transactions:[sample,income]}:{transactions:[sample,{status:'PDNG'}],continuation_key:'next'},'fake','2026-12-01');
@@ -141,7 +146,7 @@ async function main(mode){
       const v=list[Number(await rl.question('Numéro > '))-1];check(v,'Choix incorrect.');return v;
     }
     const bank=await choose(banks,b=>b.name);
-    const session=await authorize(api,bank);
+    const session=await authorize(api,bank,false,mode==='hello');
     const account=await choose(session.accounts,a=>(a.name||'Compte')+' …'+String(a.account_id?.iban||a.uid).slice(-4));
     check(account.uid,'Compte indisponible.');
     const from=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(Date.now()-6*86400000);
