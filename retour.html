@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Retour bancaire · BudgetSoft Personnel</title>
+<style>
+body{background:#f4f6f5;color:#182f39;margin:0;font:17px/1.6 system-ui}
+main{max-width:31rem;margin:10vh auto;padding:clamp(22px,6vw,48px);background:white;border-top:5px solid #126859;border-radius:12px}
+strong{color:#126859}h1{font-size:1.55rem;line-height:1.25}small{color:#445a63}
+</style></head><body>
+<main><strong>BudgetSoft Personnel</strong>
+<h1>Retour bancaire</h1>
+<p id="info">Pour commencer, lance le connecteur sur ton ordinateur et ouvre le lien indiqué dans le terminal sur ce même ordinateur.</p>
+<small>Ne partage jamais le lien de retour. Aucun mot de passe ni fichier de clé ne sera demandé ici.</small>
+<noscript>Active JavaScript et relance le connecteur.</noscript></main>
+<script>
+const q = new URLSearchParams(location.search);
+history.replaceState(null, '', location.pathname);
+if (q.size) {
+  const state = q.get('state'), code = q.get('code');
+  const info = document.getElementById('info');
+  if (window.top !== window || q.getAll('state').length !== 1 || !/^[a-f0-9]{64}$/.test(state)
+      || (q.has('error') ? q.has('code') : (!code || code.length > 4096 || q.getAll('code').length !== 1))) {
+    info.textContent = 'Retour incomplet ou invalide. Relance le connecteur sur ton ordinateur.';
+  } else {
+    info.textContent = 'Transmission au connecteur local en cours…';
+    const out = new URLSearchParams({state});
+    if (q.has('error')) out.set('error','denied');
+    else out.set('code',code);
+    location.replace('http://127.0.0.1:49172/retour?' + out);
+  }
+}
+</script></body></html>
