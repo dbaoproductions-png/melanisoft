@@ -449,7 +449,7 @@ function integrerSalaireAvantCycleBudgetSoft20261221_(base,sources,tres,projecti
       attendu+=Math.round(Number(l.montantSigne)*100);
   });
   const montant=Math.round(Number(salaire.montant)*100);
-  v.recettesBudgetCycle={salaire:montant/100,date:isoDashboardSynthese20260907_(dateDashboardSynthese20260907_(salaire.date_comptable||salaire.date)),
+  v.recettesBudgetCycle={libelle:String(salaire.libelle||salaire.libelle_bancaire||'Salaire'),salaire:montant/100,date:isoDashboardSynthese20260907_(dateDashboardSynthese20260907_(salaire.date_comptable||salaire.date)),
     encaisse:encaisse/100,attendu:attendu/100,acquis:(encaisse+montant)/100,total:(encaisse+attendu+montant)/100};
   v.rt1=d.rt1=(encaisse+attendu)/100;
   const cockpit=v.cockpit20260902||{};

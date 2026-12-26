@@ -198,7 +198,7 @@ function corrigerReelPilotableDateAchat20260902_(base){
   const ops0=lireDirect('Operations')||[],operations=typeof dedoublonnerOperationsCartesBudgetSoft_==='function'?dedoublonnerOperationsCartesBudgetSoft_(ops0):ops0;
   const charges=lireDirect('Charges_fixes')||[],rapprochements=typeof lireRapprochementsCfDirectBudgetSoft20260905_==='function'?lireRapprochementsCfDirectBudgetSoft20260905_():(typeof lireRapprochementsChargesFixes==='function'?lireRapprochementsChargesFixes():[]);
   const liensCf=typeof construireLiensCfCertainsV377_==='function'?construireLiensCfCertainsV377_(operations,charges,rapprochements):{};
-  const maintenantDate=new Date(),maintenant=maintenantDate.getTime(),finJourMaintenant=new Date(maintenantDate.getFullYear(),maintenantDate.getMonth(),maintenantDate.getDate(),23,59,59,999).getTime(),cfg=periodes.map(p=>{const env=Array.isArray(p&&p.enveloppes)?p.enveloppes:[],debut=dateCockpit20260902_(p&&p.periode&&p.periode.debut),fin=dateCockpit20260902_(p&&p.periode&&p.periode.fin);return{p,env,cats:new Set(env.map(x=>String(x&&x.categorie||'').trim()).filter(Boolean)),a:debut?debut.setHours(0,0,0,0):NaN,z:fin?fin.setHours(23,59,59,999):NaN,reel:{},sansCategorie:0,nombreSansCategorie:0};});
+  const maintenantDate=new Date(),maintenant=maintenantDate.getTime(),finJourMaintenant=new Date(maintenantDate.getFullYear(),maintenantDate.getMonth(),maintenantDate.getDate(),23,59,59,999).getTime(),cfg=periodes.map(p=>{const env=Array.isArray(p&&p.enveloppes)?p.enveloppes:[],debut=dateCockpit20260902_(p&&p.periode&&p.periode.debut),fin=dateCockpit20260902_(p&&p.periode&&p.periode.fin);return{p,env,cats:new Set(env.map(x=>String(x&&x.categorie||'').trim()).filter(Boolean)),a:debut?debut.setHours(0,0,0,0):NaN,z:fin?fin.setHours(23,59,59,999):NaN,reel:{},detailEp:[],sansCategorie:0,nombreSansCategorie:0};});
   const categorieEp=categorieEnveloppeBudgetSoft20261221_(operations);
   const toutesCats=new Set();cfg.forEach(c=>c.cats.forEach(x=>toutesCats.add(x)));
   operations.forEach(o=>{
@@ -231,6 +231,8 @@ function corrigerReelPilotableDateAchat20260902_(base){
     if(t>finJourMaintenant&&dateAchat)return;
     if(t>finJourMaintenant&&!dateAchat&&!banqueConnue)return;
     for(let i=0;i<cfg.length;i++){const c=cfg[i];if(t>=c.a&&t<=c.z&&c.cats.has(cat)){c.reel[cat]=Number(c.reel[cat]||0)+Math.abs(montant);
+      c.detailEp.push({date:isoEpBudgetSoft20260913_(d),libelle:String(o.libelle||o.libelle_bancaire||'Opération'),
+        categorie:cat,origine:String(o.categorie||'').trim()?'':'Sans catégorie',montant:arrCockpit20260902_(montant)});
       if(cat==='Divers'&&!String(o.categorie||'').trim()){
         c.sansCategorie+=Math.round(Math.abs(montant)*100);c.nombreSansCategorie++;
       }
@@ -260,6 +262,7 @@ function corrigerReelPilotableDateAchat20260902_(base){
     restePilotable=arrCockpit20260902_(restePilotable);
     dpt1=arrCockpit20260902_(dpt1);
     const v=c.p.v37||(c.p.v37={});
+    v.detailEp=c.detailEp;
     v.diversSansCategorie={nombre:c.nombreSansCategorie,montant:c.sansCategorie/100};
     v.engagePilotable=engagePilotable;
     v.disponibleEnveloppes=restePilotable;

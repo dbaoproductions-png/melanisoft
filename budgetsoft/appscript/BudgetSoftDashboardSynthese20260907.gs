@@ -73,6 +73,9 @@ function composerDashboardSyntheseSourceBudgetSoft20260907_(ctx){
   const reellesCycle=opValides.filter(o=>{const d=dateOp(o);return d>=cc.debut&&d<=cc.fin&&d<=reference;});
   const futuresCycle=futurCourant.lignes.map(ligneProjeteeDetail);
   courant.detailsCartes={
+    cb:cbEngagees.map(ligneReelleDetail),
+    ouverture:soldeHistoriqueOuverture(cc.debut),
+    milieu:isoDashboardSynthese20260907_(milieuCourant),
     recettes:{constatees:reellesCycle.filter(o=>signeDashboardSynthese20260907_(o)>0).map(ligneReelleDetail),
       attendues:futuresCycle.filter(o=>o.montant>0)},
     depenses:{constatees:reellesCycle.filter(o=>signeDashboardSynthese20260907_(o)<0).map(ligneReelleDetail),
@@ -158,6 +161,9 @@ function composerDashboardSyntheseSourceBudgetSoft20260907_(ctx){
 
   const soldeOuverturePrec=soldeHistoriqueOuverture(cp.debut),soldeFinPrec=soldeHistorique(cp.fin);
   const precedent={libelle:libelleCycleDashboardSynthese20260907_(cp.fin),debut:isoDashboardSynthese20260907_(cp.debut),fin:isoDashboardSynthese20260907_(cp.fin),operations:stPrec.operations,soldeJ1:soldeOuverturePrec,soldeMiCycle:soldeHistorique(milieuPrec),soldeFinCycle:soldeFinPrec,revenus:stPrec.revenus,depenses:stPrec.depenses,netOperations:stPrec.net,ecartReconciliation:arrDashboardSynthese20260907_(soldeFinPrec-soldeOuverturePrec-stPrec.net),cbDifferees:null,pilotableInitial:null};
+  precedent.detailsCartes={milieu:isoDashboardSynthese20260907_(milieuPrec),
+    reel:opValides.filter(o=>dateOp(o)>=cp.debut&&dateOp(o)<=cp.fin).map(ligneReelleDetail)};
+  suivant.detailsCartes={projection:projEntre(cs.debut,cs.fin).lignes.map(ligneProjeteeDetail)};
   return{ok:true,version:BUDGETSOFT_DASHBOARD_SYNTHESE_VERSION,versionCorrection:'3.3',sourceBudgetSoft:'composition_snapshot',doctrine:'Dashboard de synthèse : aucune vérité métier recalculée quand un propriétaire BudgetSoft/Cerbère existe ; une projection indisponible est affichée comme telle plutôt qu’inventée. Historique : solde J1 = solde d’ouverture avant les opérations du premier jour.',courtTerme:courant,cycleSuivant:suivant,cyclePrecedent:precedent,provenance:{solde:'tresorerieComptable',previsionsCourant:'projectionEtendue',previsionsCycleSuivant:'Cerbère/Cerbère Express uniquement ; soldes masqués tant que la trésorerie future complète n’a pas de propriétaire fiable',pilotable:'cerbereExpress',cbDifferees:'Operations canoniques · CB différées déjà engagées dont le débit comptable tombe après la fin du cycle et avant la fin du mois',historique:'Operations canoniques + solde canonique ; frontière J1 en ouverture'}};
 }
 

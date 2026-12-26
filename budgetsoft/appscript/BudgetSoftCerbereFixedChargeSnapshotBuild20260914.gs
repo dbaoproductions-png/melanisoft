@@ -35,7 +35,9 @@ function construireCfCanoniquePourSnapshot20260914_(p,v,sources,ajustementsCfPre
     const d=typeof dateOperationBanqueV377_==='function'?dateOperationBanqueV377_(o):dateCfSnapshotBuild20260914_(o&&(o.date_comptable||o.date));
     if(!d||jourCfSnapshotBuild20260914_(d)<jourCfSnapshotBuild20260914_(debut)||jourCfSnapshotBuild20260914_(d)>jourCfSnapshotBuild20260914_(fin))return;
     const opId=String(o&&o.id||'').trim(),cfId=String(o&&o.charge_fixe_id||'').trim()||(opId&&liens[opId]||'');if(!cfId)return;
-    if(!reels[cfId])reels[cfId]={total:0,nombre:0};reels[cfId].total+=Math.abs(m);reels[cfId].nombre++;
+    if(!reels[cfId])reels[cfId]={total:0,nombre:0,detail:[]};
+    reels[cfId].detail.push({date:isoEpBudgetSoft20260913_(d),libelle:String(o.libelle||o.libelle_bancaire||'Débit'),montant:m,origine:'Débité'});
+    reels[cfId].total+=Math.abs(m);reels[cfId].nombre++;
   });
 
   let brut=0;const lignes=[],erreurs=[];
@@ -50,7 +52,10 @@ function construireCfCanoniquePourSnapshot20260914_(p,v,sources,ajustementsCfPre
     let retenu=prevu,source='prévision canonique';
     if(reel){const couvert=Math.min(Math.max(0,Number(reel.nombre||0)),occs.length),prevuCouvert=occs.slice(0,couvert).reduce((s,e)=>s+Math.abs(Number(e&&e.montant||0)),0);retenu=Math.max(0,Number(reel.total||0)+Math.max(0,prevu-prevuCouvert));source='réel explicite + occurrences restantes';}
     brut+=retenu;
-    lignes.push({id:id,libelle:String(c&&c.libelle||''),frequence:String(c&&c.frequence||'Mensuelle'),occurrences:occs.length,prevu:Math.round(prevu*100)/100,reel:reel?Math.round(reel.total*100)/100:null,retenu:Math.round(retenu*100)/100,source:source});
+    const detail=(reel?reel.detail:[]).concat(occs.slice(reel?reel.nombre:0).map(e=>({
+      date:isoEpBudgetSoft20260913_(dateCfSnapshotBuild20260914_(e.date)),libelle:String(c.libelle||'Échéance'),
+      montant:-Math.abs(Number(e.montant||0)),origine:'Prévu'})));
+    lignes.push({detail:detail,id:id,libelle:String(c&&c.libelle||''),frequence:String(c&&c.frequence||'Mensuelle'),occurrences:occs.length,prevu:Math.round(prevu*100)/100,reel:reel?Math.round(reel.total*100)/100:null,retenu:Math.round(retenu*100)/100,source:source});
   });
   if(erreurs.length)return{ok:false,erreur:'échec générateur canonique',erreurs:erreurs,total:Number(v&&v.cft1||0),ownerVersion:BUDGETSOFT_CERBERE_CF_SNAPSHOT_BUILD_20260914_VERSION};
   const arr=n=>Math.round((Number(n)||0)*100)/100;

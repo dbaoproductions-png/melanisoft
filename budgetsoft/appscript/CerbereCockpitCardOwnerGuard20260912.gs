@@ -73,7 +73,7 @@ function appliquerDoctrineP1ComptableGuideVieCerbere20260912_(base,ajustementsCf
   p.resteBudgetPilotable=resteP1;p.budgetReparti=allocation;
 
   base.diagnostic=base.diagnostic||{};
-  base.diagnostic.p1Doctrine20260912={version:CERBERE_CB_DOUBLE_ROLE_FINAL_VERSION,periode:p&&p.periode||null,ss1:ss1,rt1:rt1,cft1:cft1,cft1Audit:cfReconstruite,het1:het1,cbHeritees:arr(herite.montant),cbHeriteesNombre:herite.nombre,cbHeriteesExcluesCf:arr(herite.excluesCf),capacite:p1,ajustement:0,p1:p1,p0:p0,consommePilotable:consomme,restePilotable:resteP1,allocations:allocation,surplusDeficitVsP0:arr(p1-p0),surplusDeficitAVentiler:arr(p1-allocation),ecartEpP1:ecartEpP1,doctrine:'P1 est un indicateur comptable dynamique indépendant des molettes. Les molettes appartiennent exclusivement à EP.'};
+  base.diagnostic.p1Doctrine20260912={version:CERBERE_CB_DOUBLE_ROLE_FINAL_VERSION,periode:p&&p.periode||null,ss1:ss1,rt1:rt1,cft1:cft1,cft1Audit:cfReconstruite,het1:het1,detailHerite:herite.lignes,cbHeritees:arr(herite.montant),cbHeriteesNombre:herite.nombre,cbHeriteesExcluesCf:arr(herite.excluesCf),capacite:p1,ajustement:0,p1:p1,p0:p0,consommePilotable:consomme,restePilotable:resteP1,allocations:allocation,surplusDeficitVsP0:arr(p1-p0),surplusDeficitAVentiler:arr(p1-allocation),ecartEpP1:ecartEpP1,doctrine:'P1 est un indicateur comptable dynamique indépendant des molettes. Les molettes appartiennent exclusivement à EP.'};
   if(typeof enrichirEnvelopePilotableBudgetSoft20260913_==='function')enrichirEnvelopePilotableBudgetSoft20260913_(base);
   return base;
 }

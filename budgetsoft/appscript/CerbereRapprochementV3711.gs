@@ -53,16 +53,17 @@ function appliquerRapprochementCerbereV3711_(base){
     });
     v.dpt1=arrV3711_(dpt1);v.ret1=arrV3711_(ret1);v.fuiteCfCorrigeeParCategorie=fuiteCfParCat;
 
-    let het1=0,nonCb=0,cb=0;const heDetail={},nonCbParCategorie={},cbParCategorie={};
+    const detailHors=[];let het1=0,nonCb=0,cb=0;const heDetail={},nonCbParCategorie={},cbParCategorie={};
     operations.forEach(o=>{
       const d=dateImputationCerbereV377_(o),m=Number(o&&o.montant||0),cat=categorieEp(o);
       if(!d||!dateDansCycleV377_(d,periode)||m>=0||p0Cats.has(cat))return;
       const opId=String(o&&o.id||'').trim();if(liens[opId]||estReglementCbTechniqueV377_(o))return;
+      detailHors.push({date:isoEpBudgetSoft20260913_(d),libelle:String(o.libelle||o.libelle_bancaire||'Opération'),categorie:cat,montant:m});
       const a=Math.abs(m),estCb=!!String(o&&o.carte_fin||'').trim();het1+=a;heDetail[cat]=Number(heDetail[cat]||0)+a;
       if(estCb){cb+=a;cbParCategorie[cat]=Number(cbParCategorie[cat]||0)+a;}else{nonCb+=a;nonCbParCategorie[cat]=Number(nonCbParCategorie[cat]||0)+a;}
     });
     [heDetail,nonCbParCategorie,cbParCategorie].forEach(obj=>Object.keys(obj).forEach(k=>obj[k]=arrV3711_(obj[k])));
-    v.het1=arrV3711_(het1);v.horsPilotableAControler=v.het1;v.het1Detail=heDetail;
+    v.het1=arrV3711_(het1);v.horsPilotableAControler=v.het1;v.het1Detail=heDetail;v.detailHors=detailHors;
     p.roulant=p.roulant&&typeof p.roulant==='object'?p.roulant:{};
     p.roulant.horsPilotable={total:arrV3711_(het1),nonCb:arrV3711_(nonCb),cb:arrV3711_(cb),nonCbParCategorie,cbParCategorie,netApresRapprochementCf:true,candidatsCfRejetes:candidatsRejetes};
 

@@ -61,6 +61,29 @@ function composerDashboardSyntheseBudgetSoft20260907_(ctx){
     if(!ep)return;
     const soutenable=Number(c.pSoutenable!=null?c.pSoutenable:(c.p1Total||0));
     const pDisponible=Number(c.pDisponible!=null?c.pDisponible:(soutenable-Number(ep.consomme||0)));
+    // Traces de la même révision, sans relire le classeur ni recalculer les montants.
+    const diag=cer.diagnostic||{},cb=diag.cbDoubleRole||{};
+    const trace=(index?diag.p2Doctrine20260913:diag.p1Doctrine20260912)||{};
+    const cf=(index?trace.cft2Audit:trace.cft1Audit)||v.cft1Audit20260912||{};
+    const cartes=cible.detailsCartes||(cible.detailsCartes={});
+    cartes.allocations=ep.lignes;
+    cartes.ep=v.detailEp;
+    const sante=p.roulant&&p.roulant.sante;
+    if(Array.isArray(cartes.ep)&&sante&&Array.isArray(sante.detail)&&ep.lignes.some(a=>estCategorieSante20260915_(a.categorie))){
+      const soins=sante.detail.map(a=>Object.assign({},a,{date:jourDashboardCanonicalOwner20260918_(a.date)}));
+      const excedent=arrDashboardCanonicalOwner20260918_(soins.reduce((t,a)=>t+Number(a.montant),0));
+      if(excedent>0)soins.push({libelle:'Plafonnement à zéro de la consommation Santé',categorie:'Ajustement de calcul',montant:-excedent});
+      cartes.ep=cartes.ep.filter(a=>!estCategorieSante20260915_(a.categorie)).concat(soins);
+    }
+    cartes.jours=joursRestantsDashboardCanonicalOwner20260918_(p.periode&&p.periode.fin);
+    cartes.capacite={
+      initial:index?trace.ss2:trace.ss1,recettes:index?trace.rt2:trace.rt1,
+      fixes:index?trace.cft2:trace.cft1,hors:index?trace.het2:trace.het1,
+      cartes:index?trace.reportCb:trace.cbHeritees,detailHors:v.detailHors,
+      frais:cf.ok?cf.lignes:undefined,
+      debits:(index?cb.lignes:trace.detailHerite)||undefined,
+      base:cb.epResteAEngager,taux:cb.tauxDifferePct
+    };
     cible.ep=Number(ep.total||0);
     cible.epDisponible=Number(ep.reste||0);
     cible.epConsomme=Number(ep.consomme||0);
@@ -92,6 +115,7 @@ function composerDashboardSyntheseBudgetSoft20260907_(ctx){
     const a=new Date(String(cible.debut)+'T12:00:00'),b=new Date(String(cible.fin)+'T12:00:00');
     if(isNaN(a.getTime())||isNaN(b.getTime()))return;
     const mi=Utilities.formatDate(new Date(a.getTime()+Math.floor((b.getTime()-a.getTime())/2)),Session.getScriptTimeZone(),'yyyy-MM-dd');
+    cible.detailsCartes.milieu=mi;
     cible.soldeMiCycle=Number(pointProjectionTresorerieUnifiee20260907_(proj,mi));
     cible.soldeFinCycle=Number(pointProjectionTresorerieUnifiee20260907_(proj,cible.fin));
     if(cible!==r.courtTerme)cible.soldeJ1=Number(pointProjectionTresorerieUnifiee20260907_(proj,cible.debut));

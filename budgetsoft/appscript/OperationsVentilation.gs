@@ -85,6 +85,10 @@ function construireVentilationOperationsBudgetSoft_(operations, categories, peri
     if (!catValide) b.orphelines[categorie] = (b.orphelines[categorie] || 0) + 1;
     if (chargeFixe) { b.chargesFixesReelles += Math.abs(Math.min(0, montant)); b.nombreChargesFixesReelles++; return; }
 
+    if((categorie==='Santé'&&montant<0)||(catBrute==='Remboursements santé'&&montant>0)){
+      if(!b.detailSante)b.detailSante=[];
+      b.detailSante.push({date:dateImputation,libelle:String(o.libelle||o.libelle_bancaire||catBrute),categorie:catBrute,montant:montant});
+    }
     // Santé nette : un remboursement diminue le coût Santé et n'est pas recompté comme renfort.
     if (categorie === 'Santé' && montant < 0) { if (cb) b.santeCb += Math.abs(montant); else b.santeNonCb += Math.abs(montant); return; }
     if (catBrute === 'Remboursements santé' && montant > 0) { b.santeRemboursements += montant; return; }
