@@ -71,8 +71,6 @@ function composerDashboardSyntheseBudgetSoft20260907_(ctx){
     const sante=p.roulant&&p.roulant.sante;
     if(Array.isArray(cartes.ep)&&sante&&Array.isArray(sante.detail)&&ep.lignes.some(a=>estCategorieSante20260915_(a.categorie))){
       const soins=sante.detail.map(a=>Object.assign({},a,{date:jourDashboardCanonicalOwner20260918_(a.date)}));
-      const excedent=arrDashboardCanonicalOwner20260918_(soins.reduce((t,a)=>t+Number(a.montant),0));
-      if(excedent>0)soins.push({libelle:'Plafonnement à zéro de la consommation Santé',categorie:'Ajustement de calcul',montant:-excedent});
       cartes.ep=cartes.ep.filter(a=>!estCategorieSante20260915_(a.categorie)).concat(soins);
     }
     cartes.jours=joursRestantsDashboardCanonicalOwner20260918_(p.periode&&p.periode.fin);
@@ -86,6 +84,7 @@ function composerDashboardSyntheseBudgetSoft20260907_(ctx){
     };
     cible.ep=Number(ep.total||0);
     cible.epDisponible=Number(ep.reste||0);
+    cible.excedentSante=Number(ep.excedentSante||0);
     cible.epConsomme=Number(ep.consomme||0);
     if(v.diversSansCategorie)cible.diversSansCategorie=v.diversSansCategorie;
     cible.epSource=String(ep.source||'');

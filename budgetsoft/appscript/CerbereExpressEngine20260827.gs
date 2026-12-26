@@ -25,13 +25,13 @@ function composerCerbereExpressDepuisCockpit20260910_(cerbere) {
   const progression=progressionCycleExpress_(debut,fin,maintenant),c=p.v37&&p.v37.cockpit20260902||{},c2=p2&&p2.v37&&p2.v37.cockpit20260902||{};
 
   const lignes=(p.enveloppes||[]).map(x=>{
-    const allocation=arrExpress_(Math.max(0,Number(x&&x.prevu||0))),consomme=arrExpress_(Math.max(0,Number(x&&x.reelNetPrevisionnel!=null?x.reelNetPrevisionnel:(x&&x.reelImpute||0)))),reste=arrExpress_(allocation-consomme),part=allocation>0?consomme/allocation:(consomme>0?1:0);
-    return{categorie:String(x&&x.categorie||'').trim(),allocation,canon:arrExpress_(Math.max(0,Number(x&&x.canon||0))),consomme,reste,partConsommee:arrExpress_(part*100),partTempsPct:arrExpress_(progression.ratio*100),vigilance:vigilanceExpress_(part,progression.ratio,reste,allocation,progression.jour)};
+    const allocation=arrExpress_(Math.max(0,Number(x&&x.prevu||0))),consomme=arrExpress_(Math.max(0,Number(x&&x.reelNetPrevisionnel!=null?x.reelNetPrevisionnel:(x&&x.reelImpute||0)))),reste=arrExpress_(allocation-consomme+Number(x.excedentSante||0)),part=allocation>0?consomme/allocation:(consomme>0?1:0);
+    return{categorie:String(x&&x.categorie||'').trim(),allocation,canon:arrExpress_(Math.max(0,Number(x&&x.canon||0))),consomme,reste,excedentSante:Number(x.excedentSante||0),partConsommee:arrExpress_(part*100),partTempsPct:arrExpress_(progression.ratio*100),vigilance:vigilanceExpress_(part,progression.ratio,reste,allocation,progression.jour)};
   }).filter(x=>x.categorie);
 
   const totalAllocation=arrExpress_(Number(c.epTotal!=null?c.epTotal:(p.budgetReparti||lignes.reduce((s,x)=>s+x.allocation,0))));
   const totalConsomme=arrExpress_(Number(c.epConsomme!=null?c.epConsomme:lignes.reduce((s,x)=>s+x.consomme,0)));
-  const totalReste=arrExpress_(Number(c.epDisponible!=null?c.epDisponible:totalAllocation-totalConsomme));
+  const totalReste=arrExpress_(Number(c.epDisponible!=null?c.epDisponible:totalAllocation-totalConsomme+Number(c.excedentSante||0)));
   const globalVigilance=vigilanceExpress_(totalAllocation>0?totalConsomme/totalAllocation:(totalConsomme>0?1:0),progression.ratio,totalReste,totalAllocation,progression.jour);
   const meteo={niveau:globalVigilance.niveau,emoji:globalVigilance.niveau==='rouge'?'🌧️':globalVigilance.niveau==='orange'?'🌥️':'🌤️',libelle:globalVigilance.libelle,resume:globalVigilance.message,raisons:[globalVigilance.message]};
   const consigne={niveau:meteo.niveau,texte:totalReste<0?'EP dépassée de '+formatEuroExpress_(Math.abs(totalReste)):('Il reste '+formatEuroExpress_(Math.max(0,totalReste))+' sur l’EP décidée.'),raison:'EP décidée et rythme de consommation'};

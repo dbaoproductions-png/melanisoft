@@ -22,18 +22,25 @@ function isoEpBudgetSoft20260913_(d){return d?Utilities.formatDate(d,Session.get
 
 function calculerEnvelopePilotableBudgetSoft20260913_(p){
   const env=Array.isArray(p&&p.enveloppes)?p.enveloppes:[];
-  let p0=0,ep=0,consomme=0,plan=0,modifie=false;
+  let p0=0,ep=0,consomme=0,plan=0,modifie=false,excedentSante=0;
+  // Le crédit Santé est propre à l’EP. Les recettes bancaires figurent déjà dans P.
+  const sante=env.find(x=>x&&estCategorieSante20260915_(x.categorie));
+  const faits=sante&&faitsSantePeriode20260915_(p);
+  const aDesFaits=faits&&faits.source!=='aucun fait Santé';
   const lignes=env.map(x=>{
     const canon=Math.max(0,Number(x&&x.canon||0));
     const allocation=Math.max(0,Number(x&&x.prevu||0));
-    const reel=Math.max(0,Number(x&&x.reelNetPrevisionnel!=null?x.reelNetPrevisionnel:(x&&x.reelImpute||0)));
+    const soins=x===sante&&aDesFaits;
+    const credit=soins?arrEpBudgetSoft20260913_(Math.max(0,faits.remboursements-faits.depenses)):0;
+    if(soins)excedentSante=credit;
+    const reel=soins?arrEpBudgetSoft20260913_(Math.max(0,faits.depenses-faits.remboursements)):Math.max(0,Number(x&&x.reelNetPrevisionnel!=null?x.reelNetPrevisionnel:(x&&x.reelImpute||0)));
     const reserve=Math.max(0,Number(x&&x.planifie||0));
     p0+=canon;ep+=allocation;consomme+=reel;plan+=reserve;
     if(Math.abs(allocation-canon)>.009)modifie=true;
-    return{categorie:String(x&&x.categorie||''),p0:arrEpBudgetSoft20260913_(canon),allocation:arrEpBudgetSoft20260913_(allocation),reel:arrEpBudgetSoft20260913_(reel),reste:arrEpBudgetSoft20260913_(allocation-reel)};
+    return{categorie:String(x&&x.categorie||''),p0:arrEpBudgetSoft20260913_(canon),allocation:arrEpBudgetSoft20260913_(allocation),reel:arrEpBudgetSoft20260913_(reel),excedentSante:credit,reste:arrEpBudgetSoft20260913_(allocation-reel+credit)};
   });
   p0=arrEpBudgetSoft20260913_(p0);ep=arrEpBudgetSoft20260913_(ep);consomme=arrEpBudgetSoft20260913_(consomme);plan=arrEpBudgetSoft20260913_(plan);
-  return{ok:true,version:BUDGETSOFT_EP_20260913_VERSION,proprietaire:BUDGETSOFT_EP_OWNER_20260913,cle:String(p&&p.clePilotage||''),source:modifie?'molettes':'P0',p0:p0,total:ep,consomme:consomme,reste:arrEpBudgetSoft20260913_(ep-consomme),reservePlan:plan,lignes:lignes,doctrine:'EP = somme des allocations décidées ; sans modification des molettes, allocations=P0. EP ne modifie jamais P.'};
+  return{ok:true,version:BUDGETSOFT_EP_20260913_VERSION,proprietaire:BUDGETSOFT_EP_OWNER_20260913,cle:String(p&&p.clePilotage||''),source:modifie?'molettes':'P0',p0:p0,total:ep,consomme:consomme,excedentSante:excedentSante,reste:arrEpBudgetSoft20260913_(ep-consomme+excedentSante),reservePlan:plan,lignes:lignes,doctrine:'EP = somme des allocations décidées ; sans modification des molettes, allocations=P0. EP ne modifie jamais P.'};
 }
 
 function enrichirEnvelopePilotableBudgetSoft20260913_(base){
@@ -43,7 +50,7 @@ function enrichirEnvelopePilotableBudgetSoft20260913_(base){
     const ep=calculerEnvelopePilotableBudgetSoft20260913_(p),v=p.v37||(p.v37={}),c=v.cockpit20260902||(v.cockpit20260902={});
     const pSoutenable=Number(c.p1Total!=null?c.p1Total:(c.p1Cible!=null?c.p1Cible:0));
     const pDisponible=arrEpBudgetSoft20260913_(pSoutenable-ep.consomme);
-    c.epTotal=ep.total;c.epConsomme=ep.consomme;c.epDisponible=ep.reste;c.epSource=ep.source;c.epP0=ep.p0;
+    c.excedentSante=ep.excedentSante;c.epTotal=ep.total;c.epConsomme=ep.consomme;c.epDisponible=ep.reste;c.epSource=ep.source;c.epP0=ep.p0;
     c.pSoutenable=arrEpBudgetSoft20260913_(pSoutenable);c.pDisponible=pDisponible;c.ecartEpP=arrEpBudgetSoft20260913_(ep.total-pSoutenable);c.budgetRepartiMolettes=ep.total;
     v.epTotal=ep.total;v.epConsomme=ep.consomme;v.epDisponible=ep.reste;v.epSource=ep.source;
     p.enveloppePilotable=ep;p.resteBudgetAlloue=ep.reste;p.budgetReparti=ep.total;
@@ -95,7 +102,7 @@ function calculerImpactPrevisionnelEpBudgetSoft20260913_(p,operations,reference)
     dateImmediat:fin?isoEpBudgetSoft20260913_(fin):'',
     dateDiffere:debit?isoEpBudgetSoft20260913_(debit):'',
     reconciliation:arrEpBudgetSoft20260913_(immediat+differe-resteAEngager),
-    doctrine:'EP restant = EP décidé - Réel pilotable. 90 % du reliquat est projeté en CB différée hors charges fixes ; 10 % reste en paiement non différé. Le taux observé reste diagnostic, pas moteur.'
+    doctrine:'EP restant = EP décidé − consommation + excédent Santé. 90 % du reliquat est projeté en CB différée hors charges fixes ; 10 % reste en paiement non différé. Le taux observé reste diagnostic, pas moteur.'
   };
 }
 
@@ -103,7 +110,7 @@ function etatEnvelopePilotableDepuisCockpitBudgetSoft20260913_(cerbere){
   if(!cerbere||cerbere.ok===false)return cerbere||{ok:false};
   enrichirEnvelopePilotableBudgetSoft20260913_(cerbere);
   const ps=Array.isArray(cerbere.periodes)?cerbere.periodes:[];
-  const extraire=p=>{if(!p)return null;const v=p.v37||{},c=v.cockpit20260902||{},ep=p.enveloppePilotable||calculerEnvelopePilotableBudgetSoft20260913_(p),ss=Number(v.ss1);return{cle:String(p.clePilotage||''),ep:Number(ep.total||0),epDisponible:Number(ep.reste||0),epConsomme:Number(ep.consomme||0),epSource:String(ep.source||''),p:Number(c.pSoutenable!=null?c.pSoutenable:(c.p1Total||0)),pDisponible:Number(c.pDisponible!=null?c.pDisponible:(Number(c.p1Total||0)-Number(ep.consomme||0))),ecartEpP:Number(c.ecartEpP||0),soldeInitialReference:Number.isFinite(ss)?arrEpBudgetSoft20260913_(ss):null,soldeInitialSource:String(v.ss1Statut||'frontière Cerbère · avant salaire')};};
+  const extraire=p=>{if(!p)return null;const v=p.v37||{},c=v.cockpit20260902||{},ep=p.enveloppePilotable||calculerEnvelopePilotableBudgetSoft20260913_(p),ss=Number(v.ss1);return{cle:String(p.clePilotage||''),ep:Number(ep.total||0),epDisponible:Number(ep.reste||0),excedentSante:Number(ep.excedentSante||0),epConsomme:Number(ep.consomme||0),epSource:String(ep.source||''),p:Number(c.pSoutenable!=null?c.pSoutenable:(c.p1Total||0)),pDisponible:Number(c.pDisponible!=null?c.pDisponible:(Number(c.p1Total||0)-Number(ep.consomme||0))),ecartEpP:Number(c.ecartEpP||0),soldeInitialReference:Number.isFinite(ss)?arrEpBudgetSoft20260913_(ss):null,soldeInitialSource:String(v.ss1Statut||'frontière Cerbère · avant salaire')};};
   return{ok:true,version:BUDGETSOFT_EP_20260913_VERSION,proprietaire:BUDGETSOFT_EP_OWNER_20260913,courant:extraire(ps[0]),suivant:extraire(ps[1])};
 }
 

@@ -71,10 +71,15 @@ function construireVentilationOperationsBudgetSoft_(operations, categories, peri
 
     const chargeFixe = !!String(o.charge_fixe_id || '').trim();
     if (chargeFixe) stats.chargesFixesReelles++;
-    const cb = estCarteStructureeBudgetSoft_(o, montant)||(cibleEp==='Divers'&&montant<0&&!!o.date_achat);
+    // Les flux CB de pharmacie peuvent omettre les quatre derniers chiffres.
+    // Seule la date de consommation change, jamais la date du débit bancaire.
+    const achatSante=categorie==='Santé'&&montant<0&&!chargeFixe&&
+      !!dateValideVentilationBudgetSoft_(o.date_achat)&&
+      /\b(?:CB|CARTE)\b/i.test(String(o.libelle_bancaire||'')+' '+String(o.libelle||''));
+    const cb = achatSante||estCarteStructureeBudgetSoft_(o, montant)||(cibleEp==='Divers'&&montant<0&&!!o.date_achat);
     if (cb) stats.cbStructurees++;
     const pilotableCb = cb && !chargeFixe && (cibleEp==='Divers'||(catValide&&pilotables.has(catBrute)));
-    const dateImputation = cb
+    const dateImputation = achatSante&&pilotableCb?dateValideVentilationBudgetSoft_(o.date_achat):cb
       ? dateImputationCarteCerbereBudgetSoft_(o,pilotableCb)
       : dateOperationCouranteBudgetSoft_(o);
     if (!dateImputation) return;
@@ -85,6 +90,11 @@ function construireVentilationOperationsBudgetSoft_(operations, categories, peri
     if (!catValide) b.orphelines[categorie] = (b.orphelines[categorie] || 0) + 1;
     if (chargeFixe) { b.chargesFixesReelles += Math.abs(Math.min(0, montant)); b.nombreChargesFixesReelles++; return; }
 
+    // Les remboursements prévus ne constituent pas une ressource disponible.
+    if(catBrute==='Remboursements santé'&&montant>0){
+      const finJour=new Date();finJour.setHours(23,59,59,999);
+      if(dateImputation>finJour||/\[RECURRENCE:/i.test(o.commentaire||''))return;
+    }
     if((categorie==='Santé'&&montant<0)||(catBrute==='Remboursements santé'&&montant>0)){
       if(!b.detailSante)b.detailSante=[];
       b.detailSante.push({date:dateImputation,libelle:String(o.libelle||o.libelle_bancaire||catBrute),categorie:catBrute,montant:montant});

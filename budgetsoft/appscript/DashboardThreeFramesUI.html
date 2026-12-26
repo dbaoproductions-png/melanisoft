@@ -70,9 +70,11 @@
     function allocation(){
       return note('Les montants décidés par poste composent l’enveloppe. Les achats réduisent le disponible.')+
         lines('Allocations',d.allocations?.map(a=>({libelle:a.categorie,montant:a.allocation,
-          origine:'P0 '+fmt(a.p0)+' · Consommé '+fmt(a.reel)+' · Reste '+fmt(a.reste)})),x.ep);
+          origine:'P0 '+fmt(a.p0)+' · Consommé '+fmt(a.reel)+(a.excedentSante?' · Excédent Santé +'+fmt(a.excedentSante):'')+' · Reste '+fmt(a.reste)})),x.ep);
     }
-    const dep=()=>lines('Opérations imputées à l’EP',d.ep,-x.epConsomme);
+    const credit=Number(x.excedentSante||0);
+    const dep=()=>(credit?note('Les remboursements reçus dépassent les dépenses de santé de '+fmt(credit)+'. Cette somme augmente l’EP disponible. Elle est déjà comprise dans les encaissements bancaires.'):'')+
+      lines('Opérations imputées à l’EP',d.ep,credit-x.epConsomme);
     const cb=()=>lines('Achats à débit différé',p.debits?.map(a=>({libelle:a.libelle,date:a.dateAchat,
       categorie:a.categorie,montant:-Math.abs(a.montant)})),zone==='s'?-x.cbDejaEngagee:-p.cartes);
     const estimation=()=>note('Estimation sur le reste à engager de l’EP1. Base '+fmt(p.base)+' × '+(p.taux==null?'—':p.taux+' %')+' ≈ '+fmt(x.cbEpEstimee)+'. Aucun débit supplémentaire constaté.');
@@ -120,7 +122,7 @@
       switch(k){
         case 'ep':return allocation()+dep();
         case 'epDisponible':case 'pilotableParJour':
-          return note(fmt(x.ep)+' − '+fmt(x.epConsomme)+' = '+fmt(x.epDisponible))+
+          return note(fmt(x.ep)+' − '+fmt(x.epConsomme)+(credit?' + '+fmt(credit)+' d’excédent Santé':'')+' = '+fmt(x.epDisponible))+
             (k==='pilotableParJour'?(d.jours?note(fmt(x.epDisponible)+' ÷ '+d.jours+' jour(s) = '+valeur):manque()):'')+dep()+allocation();
         case 'pSoutenable':return capacite();
         case 'pDisponible':return note(fmt(x.pSoutenable)+' − '+fmt(x.epConsomme)+' = '+valeur)+dep()+capacite();
@@ -198,7 +200,7 @@
     if(a)a.innerHTML=(d&&d.snapshotPerime?'<div role="status" style="padding:12px;margin-bottom:14px;border:1px solid #d4a34d;border-radius:10px;background:#fff7e5;color:#684810"><strong>Attention : données périmées</strong> · dernière révision '+ech(dfr(d.snapshotPerimeDepuis||d.genereLeBudgetSoft||''))+' · une actualisation complète n’a pas encore abouti. Ne pas considérer les soldes et prévisions comme actuels.</div>':'')+`<div class="panel-heading"><div><span class="panel-kicker">Priorité</span><h2>Chiffres clés de ${ech((c.libelle||'').replace(/\s+\d{4}$/,''))}</h2></div><span class="badge" style="font-size:20px;font-weight:800;padding:8px 13px">${ech(c.joursRestants==null?'—':c.joursRestants+' jours restants')}</span></div><div class="helper-text">${ech(c.libelle||'Cycle')} · ${dfr(c.debut)} → ${dfr(c.fin)} · données au ${dfr(c.dateReference)}</div>`+
     `<div class="helper-text" style="margin-top:12px;font-weight:700">DÉCISION DE PILOTAGE</div>${grille(
       carteDetail('EP · enveloppe pilotable décidée',fmt(c.ep),'Somme des molettes · initialement P0',true,'c.ep')+
-      carteDetail('EP encore disponible',fmt(c.epDisponible),`EP − ${fmt(c.epConsomme)} déjà consommés`+(c.diversSansCategorie&&c.diversSansCategorie.nombre?' · dont '+fmt(c.diversSansCategorie.montant)+' sans catégorie dans Divers':''),true,'c.epDisponible')+
+      carteDetail('EP encore disponible',fmt(c.epDisponible),`EP − ${fmt(c.epConsomme)} déjà consommés`+(c.excedentSante?' + '+fmt(c.excedentSante)+' d’excédent Santé':'')+(c.diversSansCategorie&&c.diversSansCategorie.nombre?' · dont '+fmt(c.diversSansCategorie.montant)+' sans catégorie dans Divers':''),true,'c.epDisponible')+
       carteDetail('EP disponible par jour',fmt(c.pilotableParJour),(c.detailsCartes?.jours||c.joursRestants)?'Sur '+(c.detailsCartes?.jours||c.joursRestants)+' jour(s)':'Fin du cycle',false,'c.pilotableParJour'),3)}`+
     `<div class="helper-text" style="margin-top:14px;font-weight:700">INDICATEURS POUR DÉCIDER</div>${grille(
       carteDetail('P1 soutenable',fmt(c.pSoutenable),'Capacité calculée par Cerbère · lecture seule',true,'c.pSoutenable')+
