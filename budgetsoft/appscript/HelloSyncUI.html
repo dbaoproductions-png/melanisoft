@@ -1,0 +1,68 @@
+<style>
+#bs-hb{margin:12px 0 18px;padding:17px;border-radius:16px;background:#103e45;color:white;font:14px/1.45 system-ui}
+#bs-hb header,#bs-hb footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#bs-hb button{border:1px solid #78c9c0;border-radius:10px;background:transparent;color:white;padding:9px 14px;cursor:pointer}
+#bs-hb button:disabled{opacity:.55}
+#bs-hb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:12px 0}
+#bs-hb-grid div{background:#ffffff10;border-radius:9px;padding:12px}
+#bs-hb-grid strong{display:block;font-size:1.28rem;font-variant-numeric:tabular-nums}
+#bs-hb small{color:#b4e8dd}
+#bs-hb [hidden]{display:none}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded',()=>{
+  const dashboard=document.getElementById('dashboard');
+  const box=document.createElement('section');
+  box.id='bs-hb';
+  box.innerHTML='<header><b>Hello bank! · Compte courant</b><button type="button">Actualiser les soldes</button></header><div id="bs-hb-grid"></div><footer><span role="status"></span><button type="button" hidden>Vérifier les opérations</button></footer>';
+  dashboard.before(box);
+  const [refresh,review]=box.querySelectorAll('button'),status=box.querySelector('span'),grid=box.querySelector('#bs-hb-grid');
+  function visible(){box.hidden=!dashboard.classList.contains('active')}
+  new MutationObserver(visible).observe(dashboard,{attributes:true,attributeFilter:['class']});
+  visible();
+  let snapshot;
+  const money=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'});
+  function show(x){
+    snapshot=x;
+    refresh.disabled=false;
+    grid.replaceChildren();
+    if(!x.balances.length){status.textContent='Aucun solde disponible.';return}
+    const cents=x.balances.map(b=>Math.round(Number(b.balance_amount.amount)*100));
+    [...cents,cents[2]-cents[1]].forEach((value,i)=>{
+      const card=document.createElement('div'),num=document.createElement('strong'),date=document.createElement('small');
+      num.textContent=money.format(value/100);
+      if(value<0)num.style.color='#ffc6ad';
+      date.textContent=i===3?'Déjà inclus dans la prévision':x.balances[i].reference_date.split('-').reverse().join('/');
+      card.append(['Comptable','Instantané','Prévisionnel','À venir · net'][i],num,date);
+      grid.append(card);
+    });
+    const age=Date.now()-Date.parse(x.balances[1].reference_date+'T00:00:00Z');
+    status.textContent=(age>48*3600000?'Solde ancien · ':'')+(x.at?'Export du '+new Date(x.at).toLocaleString('fr-FR')+' · '+(x.operations?x.operations.split('\n').length/3:0)+' mouvements reçus':'Lecture du classeur · synchronisation Drive à configurer');
+    review.hidden=!x.operations;
+  }
+  function load(){
+    if(refresh.disabled)return;
+    refresh.disabled=true;
+    review.hidden=true;
+    status.textContent='Lecture en cours…';
+    google.script.run.withSuccessHandler(show).withFailureHandler(()=>{
+      refresh.disabled=false;
+      status.textContent='Actualisation impossible. Vérifier le fichier privé et la configuration. Les valeurs précédentes restent affichées.';
+    }).budgetSoftHelloRead();
+  }
+  review.onclick=()=>{
+    ouvrirVue('operations');
+    const launch=document.getElementById('import-hello-bank-button');
+    if(!launch||!state.data){status.textContent='Attendre la fin du chargement.';ouvrirVue('dashboard');return}
+    launch.click();
+    const account=document.getElementById('hello-bank-account');
+    account.value=snapshot.account;
+    if(account.value!==snapshot.account){document.getElementById('hello-bank-status').textContent='Compte introuvable.';return}
+    document.getElementById('hello-bank-text').value=snapshot.operations;
+    document.getElementById('hello-bank-analyze').click();
+  };
+  refresh.onclick=load;
+  document.getElementById('refresh-button')?.addEventListener('click',load);
+  load();
+});
+</script>
