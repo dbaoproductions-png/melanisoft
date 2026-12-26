@@ -66,7 +66,7 @@ export async function collect(api,uid,from){
     keys.add(k);q.set('continuation_key',k);
   }while(true);
 }
-function client(kid,pem){
+export function client(kid,pem){
   const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
   return async(path,body)=>{
     const iat=Math.floor(Date.now()/1000);
@@ -78,13 +78,13 @@ function client(kid,pem){
     return r.json();
   };
 }
-async function authorize(api,bank,offline=false,production=false){
+export async function authorize(api,bank,offline=false,production=false,duration=3600){
   const state=randomBytes(32).toString('hex');
   const server=createServer();
   server.listen(49172,'127.0.0.1');
   try{
     await once(server,'listening');
-    const seconds=Math.min(Number(bank.maximum_consent_validity)||3600,3600);
+    const seconds=Math.min(Number(bank.maximum_consent_validity)||3600,duration);
     const result=await api('/auth',{access:{valid_until:new Date(Date.now()+seconds*1000).toISOString()},
       aspsp:{name:bank.name,country:bank.country},state,redirect_url:production?productionCallback:callback,psu_type:'personal'});
     const url=new URL(result.url);
@@ -160,3 +160,4 @@ async function main(mode){
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)main(process.argv[2]).catch(e=>{
   console.error(/^(Enable Banking HTTP|Aucun choix|Environnement|Opération|Référence|Libellé|Choisir|Délai|Autorisation|Pagination)/.test(e.message)?e.message:'Échec. Vérifier la clé, le port local et la connexion.');process.exitCode=1;
 });
+
