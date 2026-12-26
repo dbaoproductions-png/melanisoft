@@ -54,3 +54,13 @@ function auditerPromotionSnapshotSyntheseBudgetSoft20260907(){
   console.log('[PROMOTION Snapshot Synthese] '+JSON.stringify(r));
   return r;
 }
+
+
+// Ne transmettre au navigateur ni les sources ni les autres modules du classeur.
+function actualiserTableauBudgetSoft20261226(){
+  const etat=actualiserBudgetSoftMaintenant20260906();
+  if(etat&&etat.enCours)return {statut:'occupe'};
+  if(!etat||etat.ok!==true||etat.publie!==true||!etat.revisionBudgetSoft)
+    return {statut:'non_publie'};
+  return {statut:'publie',revision:String(etat.revisionBudgetSoft)};
+}
