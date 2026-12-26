@@ -52,8 +52,16 @@ function composerDashboardSyntheseSourceBudgetSoft20260907_(ctx){
   const finMoisCourant=new Date(cc.fin.getFullYear(),cc.fin.getMonth()+1,0);
   const cbEngagees=opValides.filter(o=>{const d=dateOp(o),da=dateDashboardSynthese20260907_(o&&o.date_achat||o&&o.date),s=signeDashboardSynthese20260907_(o);return estCarteDashboardSynthese20260907_(o)&&s<0&&d>cc.fin&&d<=finMoisCourant&&(!da||da<=reference);});
   const cbCourant=sommeAbs(cbEngagees);
+  // Le cycle peut déjà avoir basculé au mois suivant.
+  const finMoisCivil=new Date(reference.getFullYear(),reference.getMonth()+1,0);
+  const cbFinMoisCivil=sommeAbs(opValides.filter(o=>{
+    const debit=dateOp(o),achat=o.date_achat||o.date;
+    const jourAchat=achat&&dateDashboardSynthese20260907_(achat);
+    return debit>reference && debit<=finMoisCivil && jourAchat && jourAchat<=reference &&
+      estCarteDashboardSynthese20260907_(o) && signeDashboardSynthese20260907_(o)<0;
+  }));
   const joursRestants=Math.max(0,ecartJoursDashboardSynthese20260907_(reference,cc.fin)),duree=Math.max(1,ecartJoursDashboardSynthese20260907_(cc.debut,cc.fin));
-  const courant={libelle:libelleCycleDashboardSynthese20260907_(cc.fin),debut:isoDashboardSynthese20260907_(cc.debut),fin:isoDashboardSynthese20260907_(cc.fin),dateReference:isoDashboardSynthese20260907_(reference),joursRestants,duree,progression:joursRestants+'/'+duree,soldeBancaire:Number(tres.soldeReel||0),soldeMiCycle:soldeProjection(milieuCourant),soldeFinCycle:soldeProjection(cc.fin),revenusConstates:stCourant.revenus,revenusAttendus:arrDashboardSynthese20260907_(stCourant.revenus+futurCourant.revenus),depensesConstatees:stCourant.depenses,depensesAttendues:arrDashboardSynthese20260907_(stCourant.depenses+futurCourant.depenses),cbDifferees:cbCourant,nombreCb:cbEngagees.length,prelevements:sommeAbs(prelevements),nombrePrelevements:prelevements.length,chargesFixes:sommeAbs(chargesRestantes),nombreCharges:chargesRestantes.length,pilotableDisponible:pilotableCourant,pilotableParJour:pilotableCourant==null?null:arrDashboardSynthese20260907_(joursRestants?pilotableCourant/joursRestants:pilotableCourant),resultat:stCourant.resultat};
+  const courant={libelle:libelleCycleDashboardSynthese20260907_(cc.fin),debut:isoDashboardSynthese20260907_(cc.debut),fin:isoDashboardSynthese20260907_(cc.fin),dateReference:isoDashboardSynthese20260907_(reference),joursRestants,duree,progression:joursRestants+'/'+duree,soldeBancaire:Number(tres.soldeReel||0),soldeMiCycle:soldeProjection(milieuCourant),soldeFinCycle:soldeProjection(cc.fin),revenusConstates:stCourant.revenus,revenusAttendus:arrDashboardSynthese20260907_(stCourant.revenus+futurCourant.revenus),depensesConstatees:stCourant.depenses,depensesAttendues:arrDashboardSynthese20260907_(stCourant.depenses+futurCourant.depenses),cbDifferees:cbCourant,cbFinMoisCivil,nombreCb:cbEngagees.length,prelevements:sommeAbs(prelevements),nombrePrelevements:prelevements.length,chargesFixes:sommeAbs(chargesRestantes),nombreCharges:chargesRestantes.length,pilotableDisponible:pilotableCourant,pilotableParJour:pilotableCourant==null?null:arrDashboardSynthese20260907_(joursRestants?pilotableCourant/joursRestants:pilotableCourant),resultat:stCourant.resultat};
 
   // Detail de traçabilite : construit avec EXACTEMENT les operations deja retenues
   // pour les constats et les lignes de la meme projection, sans nouvelle lecture.

@@ -25,3 +25,15 @@ function lirePilotableParJourDashboardSnapshotBudgetSoft20260909(){
     return{ok:Number.isFinite(n),disponible:Number.isFinite(n),pilotableParJour:Number.isFinite(n)?Math.round(n*100)/100:null,source:'dashboard_snapshot',revisionBudgetSoft:String(d&&d.revisionBudgetSoft||'')};
   }catch(e){return{ok:false,disponible:false,raison:String(e&&e.message||e)};}
 }
+
+function lireCartesCerbereExpress20261226(token){
+  const interne=!token && Session.getActiveUser().getEmail() &&
+    Session.getActiveUser().getEmail()===Session.getEffectiveUser().getEmail();
+  if(!interne && !verifierTokenCerbereExpress20260827_(token)) throw new Error('Lien expiré');
+  const d=lireModuleSnapshotGlobalBudgetSoft20260906_('dashboard');
+  const c=d && d.ok!==false && d.courtTerme;
+  if(!c) return {};
+  const euros=n=>Number.isFinite(n)?Math.round(n*100)/100:null;
+  return {solde:euros(c.soldeBancaire),cb:euros(c.cbFinMoisCivil),
+    jour:euros(c.pilotableParJour),date:String(c.dateReference||'')};
+}
