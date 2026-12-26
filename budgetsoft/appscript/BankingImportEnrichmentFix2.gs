@@ -55,9 +55,15 @@ function meilleureCorrespondanceCategorieImport_(libelle, compte, type) {
   return meilleur && meilleur.score >= 88 ? meilleur.correspondance : null;
 }
 
+let indexInternesImportBudgetSoft_;
 function categorieImportBudgetSoft_(libelle, compte, type, categorieExistante) {
   const deja = String(categorieExistante || '').trim();
   if (deja) return deja;
+  const op={libelle,compte,montant:type==='depense'?-1:type==='revenu'?1:0};
+  if(empreinteInterneBudgetSoft_(op)){
+    if(!indexInternesImportBudgetSoft_)indexInternesImportBudgetSoft_=indexInternesBudgetSoft_(lireTable_('Operations'));
+    if(indexInternesImportBudgetSoft_(op))return 'Virements internes';
+  }
   const texte = normaliserTexteBanqueFiable_(libelle);
 
   const regles = reglesCategoriesImportBudgetSoft_()
@@ -71,7 +77,7 @@ function categorieImportBudgetSoft_(libelle, compte, type, categorieExistante) {
   } catch (e) {}
 
   const apprise = meilleureCorrespondanceCategorieImport_(libelle, compte, type);
-  if (apprise) return String(apprise.categorie || '').trim();
+  if (apprise && apprise.categorie !== "Virements internes") return String(apprise.categorie || '').trim();
 
   try {
     if (typeof suggererCategorieHelloBank_ === 'function') return String(suggererCategorieHelloBank_(libelle, type) || '').trim();

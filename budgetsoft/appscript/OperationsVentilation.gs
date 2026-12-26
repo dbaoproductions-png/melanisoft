@@ -9,41 +9,92 @@ const OPERATIONS_VENTILATION_VERSION = '2026-12-21.1';
  * - réel CF0 = charge_fixe_id renseigné ;
  * - trésorerie livrée avec son signe.
  */
-// Catégorie de calcul uniquement : conserver la saisie pour les corrections
-// ultérieures. Un virement vers l'épargne exige une contrepartie bancaire.
-function categorieEnveloppeBudgetSoft20261221_(operations){
-  const credits=new Map(),internes=new Set();
-  const texte=o=>normaliserTexteVentilationBudgetSoft_(o.libelle_bancaire||o.libelle);
-  const cle=o=>{
+// Ne retenir que les formats bancaires précis. Le nom seul n'est pas une preuve.
+function empreinteInterneBudgetSoft_(o){
+  if(!o.compte||!Number.isFinite(+o.montant)||!+o.montant||o.charge_fixe_id||
+     /\[RECURRENCE:/i.test(o.commentaire||''))return null;
+  const t=normaliserTexteVentilationBudgetSoft_(o.libelle_bancaire||o.libelle);
+  if(!/^vir(?:t|ement)?\b/.test(t)||/\b(?:wero|annulation|rejet|frais)\b/.test(t))return null;
+  const debit=+o.montant<0;
+  let famille='';
+  if(debit&&/\bsur le ce \d{8,}$/.test(t)||!debit&&/\bdu compte \d{8,}$/.test(t))famille='ce';
+  else if(/\bvers (?:le )?livret hello(?: plus)?(?: ben | ref|$)/.test(t))famille='hello';
+  else if(/\bmotif virement vers compte de cheques(?: ben | ref|$)/.test(t))famille='retour';
+  if(!famille)return null;
+  const motif=famille==='ce'?t.match(/\d+$/)[0]:t.replace(/ ref(?:do|ben)?\b.*$/,'');
+  return {debit,famille,cle:[o.compte,debit,famille,motif].join('|')};
+}
+
+// Distinguer une signature déjà validée sur un compte d'un rapprochement
+// dans le lot. Exiger l'unicité dans les deux sens, au centime et au jour.
+function indexInternesBudgetSoft_(ops){
+  const connus=new Set(),groupes=new Map(),paires=new Set();
+  (ops||[]).forEach(o=>{
+    const f=empreinteInterneBudgetSoft_(o);
+    if(!f)return;
+    if(String(o.categorie||'').trim()==='Virements internes')connus.add(f.cle);
     const d=dateOperationCouranteBudgetSoft_(o);
-    return d?[d.getFullYear(),d.getMonth(),d.getDate(),Math.round(Math.abs(Number(o.montant))*100)].join('|'):'';
+    if(!d)return;
+    const k=[d.getFullYear(),d.getMonth(),d.getDate(),Math.round(Math.abs(+o.montant)*100),f.famille].join('|');
+    if(!groupes.has(k))groupes.set(k,[]);
+    groupes.get(k).push(o);
+  });
+  groupes.forEach(g=>{
+    if(g.length!==2||g[0].compte===g[1].compte||g[0].montant*g[1].montant>=0)return;
+    if(g.some(o=>String(o.categorie||'').trim()&&!['Virements internes','Épargne','Crédits de trésorerie'].includes(o.categorie)))return;
+    g.forEach(o=>paires.add(o));
+  });
+  // Pour les écritures décalées, exiger un trajet déjà établi par une
+  // paire Hello, le même titulaire complet et un motif explicite d'épargne.
+  const trajets=new Set(),liens=new Map();
+  groupes.forEach(g=>{
+    if(g.length!==2||!paires.has(g[0])||empreinteInterneBudgetSoft_(g[0]).famille!=='hello')return;
+    const [a,b]=g[0].montant<0?g:[g[1],g[0]];
+    trajets.add(a.compte+'|'+b.compte);
+  });
+  const lier=(a,b)=>{if(!liens.has(a))liens.set(a,[]);liens.get(a).push(b);};
+  if(trajets.size){
+    const sorties=[],entrees=[];
+    (ops||[]).forEach(o=>{
+      if(!o.compte||o.charge_fixe_id||!Number.isFinite(+o.montant)||!+o.montant||
+         /\[RECURRENCE:/i.test(o.commentaire||'')||o.categorie&&o.categorie!=='Virements internes')return;
+      const t=normaliserTexteVentilationBudgetSoft_(o.libelle_bancaire||o.libelle);
+      const m=o.montant<0?t.match(/^virement a ([a-z]+(?: [a-z]+)+) [a-z0-9]{8,}$/):
+        t.match(/^virement de ([a-z]+(?: [a-z]+)+) motif epargne(?: ref)?$/);
+      if(!m||/\bwero\b/.test(t))return;
+      const d=dateOperationCouranteBudgetSoft_(o);
+      if(d)(o.montant<0?sorties:entrees).push({o,nom:m[1],jour:Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000});
+    });
+    sorties.forEach(a=>entrees.forEach(b=>{
+      if(a.nom!==b.nom||b.jour<a.jour||b.jour-a.jour>2||!trajets.has(a.o.compte+'|'+b.o.compte)||
+         Math.round(-a.o.montant*100)!==Math.round(b.o.montant*100))return;
+      lier(a.o,b.o);lier(b.o,a.o);
+    }));
+    liens.forEach((v,o)=>{if(v.length===1&&liens.get(v[0]).length===1)paires.add(o);});
+  }
+  return o=>{
+    if(paires.has(o))return true;
+    const f=empreinteInterneBudgetSoft_(o);
+    return !!f&&connus.has(f.cle);
   };
-  (operations||[]).forEach(o=>{
-    if(!(Number(o.montant)>0)||!o.compte||!/^vir(?:ement)?\b/.test(texte(o)))return;
-    const k=cle(o);if(!k)return;
-    if(!credits.has(k))credits.set(k,[]);
-    credits.get(k).push(o);
+}
+
+function classerInternesImportBudgetSoft_(ops,ids){
+  const interne=indexInternesBudgetSoft_(ops);
+  ops.forEach(o=>{
+    if(ids.has(o.id)&&!String(o.categorie||'').trim()&&interne(o))o.categorie='Virements internes';
   });
-  (operations||[]).forEach(o=>{
-    if(!(Number(o.montant)<0)||!o.compte||String(o.categorie||'').trim())return;
-    const t=texte(o);
-    if(!/^vir(?:ement)?\b/.test(t))return;
-    const livret=t.match(/\bvers (?:le )?(livret [a-z0-9 ]+?)(?: ben | ref|$)/);
-    const ce=/\bsur le ce \d{8,}/.test(t);
-    if(!livret&&!ce)return;
-    const candidats=(credits.get(cle(o))||[]).filter(c=>c.compte!==o.compte&&
-      (livret?texte(c).includes(livret[1]):/\bdu compte \d{8,}/.test(texte(c))));
-    if(candidats.length===1){
-      internes.add(o);
-      const groupe=credits.get(cle(o));groupe.splice(groupe.indexOf(candidats[0]),1);
-    }
-  });
+}
+
+function categorieEnveloppeBudgetSoft20261221_(operations){
+  const interne=indexInternesBudgetSoft_(operations);
   return o=>{
     const c=String(o.categorie||'').trim();
+    if(!c&&interne(o))return 'Virements internes';
     if(!(Number(o.montant)<0))return c;
     if(c==='Dépenses diverses')return 'Divers';
     if(c&&!/^(?:non class[ée]e?|sans cat[ée]gorie|(?:autres d[ée]penses )?[àa] cat[ée]goriser)$/i.test(c))return c;
-    if(internes.has(o)||/^tresorerie/.test(normaliserTexteVentilationBudgetSoft_(o.type)))return 'Virements internes';
+    if(/^tresorerie/.test(normaliserTexteVentilationBudgetSoft_(o.type)))return 'Virements internes';
     if(String(o.charge_fixe_id||'').trim()||/\[RECURRENCE:/i.test(o.commentaire||'')||
        (typeof estReglementCbTechniqueV377_==='function'&&estReglementCbTechniqueV377_(o)))return c;
     return 'Divers';
