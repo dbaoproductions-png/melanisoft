@@ -248,6 +248,8 @@ function normaliserLibelleTresorerie20260831_(s){
 }
 function ressemblentTresorerie20260831_(a,b){
   if(!a||!b)return false;
+  // Le rapprochement CB utilise déjà le commerçant, le montant et la date d’achat.
+  if(a.debitCarteEstime||b.debitCarteEstime)return !!(a.debitCarteEstime&&b.debitCarteEstime&&a.id&&a.id===b.id);
   if(a.source===b.source&&a.sourceId&&b.sourceId&&String(a.sourceId)!==String(b.sourceId))return false;
   if(a.source==='debit_cb_estime'||b.source==='debit_cb_estime')return false;
   const ma=Number(a.montantSigne||0),mb=Number(b.montantSigne||0);if(ma*mb<0)return false;

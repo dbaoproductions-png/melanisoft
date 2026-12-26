@@ -97,10 +97,67 @@ function normaliserStatutActionTresorerie20260908_(v){return String(v||'').trim(
 function actionPlanEffectiveTresorerie20260908_(a){if(!a)return false;const confirme=a.impact_confirme===true||String(a.impact_confirme)==='true',statut=normaliserStatutActionTresorerie20260908_(a.statut);return confirme&&['effective','effectif'].includes(statut);}
 function filtrerActionsPlanEffectivesTresorerie20260908_(lignes,actions){const index=Object.fromEntries((actions||[]).map(a=>[String(a.id||''),a]));return(lignes||[]).filter(x=>String(x&&x.source||'')!=='action'||actionPlanEffectiveTresorerie20260908_(index[String(x.sourceId||'')]));}
 function paiementCartePlanTresorerie20260901_(o){return /^(cb|carte|carte bancaire)$/i.test(String(o&&o.mode_paiement||'').trim());}
+// Carte à débit différé du compte Hello. La date de facture reste indicative.
+// Un mouvement importé prévaut toujours sur cette estimation.
+function debitEstimeCartePlan20261226_(achat){
+  const mois=achat.getMonth()+(achat.getDate()>28?1:0);
+  const d=new Date(achat.getFullYear(),mois+1,0,12);
+  while(d.getDay()===0||d.getDay()===6)d.setDate(d.getDate()-1);
+  // Un achat en fin de week-end ne peut être débité avant sa date.
+  if(d<debutJourTresorerie20260831_(achat)){
+    d.setMonth(d.getMonth()+2,0);
+    while(d.getDay()===0||d.getDay()===6)d.setDate(d.getDate()-1);
+  }
+  return d;
+}
+
 function recalerFluxPlanCarteTresorerie20260901_(lignes,evenements,actions,hard,reference,cible){
-  const ev=Object.fromEntries((evenements||[]).map(x=>[String(x.id||''),x])),ac=Object.fromEntries((actions||[]).map(x=>[String(x.id||''),x])),out=[];
-  (lignes||[]).forEach(x=>{const src=x.source==='evenement'?ev[String(x.sourceId||'')]:x.source==='action'?ac[String(x.sourceId||'')]:null;if(!src||Number(x.montantSigne||0)>=0||!paiementCartePlanTresorerie20260901_(src)){out.push(x);return;}const d0=new Date(x.date);if(isNaN(d0)){out.push(x);return;}const d=dernierJourMoisTresorerie20260901_(d0.getFullYear(),d0.getMonth());if(d<=reference||d>cible)return;if(operationCouvrePrevisionTresorerie_(hard,d,Number(x.montantSigne||0),x.libelle||''))return;out.push(Object.assign({},x,{date:d.toISOString(),preuve:String(x.preuve||'Flux Plan')+' · paiement CB : débit bancaire différé fin de mois'}));});
-  (evenements||[]).forEach(e=>{if(!statutEffectifTresorerie20260831_(e.statut)||!paiementCartePlanTresorerie20260901_(e)||estSuspensionTemporaireTresorerie20260831_(e)||String(e.type||'').toLowerCase()!=='depense')return;const dr=datePlanTresorerie_(e,reference,false),base=dr.date;if(!base||isNaN(base))return;const n=(e.fractionne===true||String(e.fractionne)==='true')?Math.max(1,Number(e.nombre_fois||1)):1,per=String(e.periodicite_fractionnement||'mensuel').toLowerCase(),total=Math.abs(Number(e.montant||0));for(let i=0;i<n;i++){const achat=new Date(base);if(i){if(per==='annuel')achat.setFullYear(achat.getFullYear()+i);else achat.setMonth(achat.getMonth()+i);}const d=dernierJourMoisTresorerie20260901_(achat.getFullYear(),achat.getMonth());if(d<=reference||d>cible)continue;const m=-arrondiTresorerie_(total/n);if(out.some(x=>x.source==='evenement'&&String(x.sourceId||'')===String(e.id||'')&&Math.abs(new Date(x.date)-d)<43200000))continue;if(operationCouvrePrevisionTresorerie_(hard,d,m,e.libelle||''))continue;out.push({id:'eventcb:'+String(e.id||'')+':'+i,source:'evenement',sourceId:e.id||'',date:d.toISOString(),libelle:e.libelle||'Événement',categorie:e.categorie||'',compte:e.compte||'',montantSigne:m,certitude:'tres_probable',preuve:'Événement effectif · paiement CB : débit bancaire différé fin de mois',dateConventionnelle:false});}});return out;
+  const ev=Object.fromEntries((evenements||[]).map(x=>[String(x.id||''),x]));
+  const ac=Object.fromEntries((actions||[]).map(x=>[String(x.id||''),x]));
+  const out=[],utilises=new Set();
+  const carte=e=>e&&e.id&&e.date_effet&&paiementCartePlanTresorerie20260901_(e)&&
+    String(e.type||'').toLowerCase()==='depense'&&!isNaN(new Date(e.date_effet));
+  (lignes||[]).forEach(x=>{
+    const src=x.source==='evenement'?ev[String(x.sourceId||'')]:x.source==='action'?ac[String(x.sourceId||'')]:null;
+    // Reconstruire les échéances datées avant tout rapprochement par montant.
+    if(x.source==='evenement'&&carte(src))return;
+    if(!src||Number(x.montantSigne||0)>=0||!paiementCartePlanTresorerie20260901_(src)){out.push(x);return;}
+    const d0=new Date(x.date);if(isNaN(d0)){out.push(x);return;}
+    const d=dernierJourMoisTresorerie20260901_(d0.getFullYear(),d0.getMonth());
+    if(d<=reference||d>cible||operationCouvrePrevisionTresorerie_(hard,d,Number(x.montantSigne||0),x.libelle||''))return;
+    out.push(Object.assign({},x,{date:d.toISOString(),preuve:String(x.preuve||'Flux Plan')+' · paiement CB : débit bancaire différé fin de mois'}));
+  });
+  (evenements||[]).filter(carte).forEach(e=>{
+    if(evenementProuveClosPlanForecast20260912_(e)||estSuspensionTemporaireTresorerie20260831_(e))return;
+    const cert=statutNormaliseEvenementPlanForecast20260912_(e.certitude||'certaine');
+    if(['incertaine','incertain','hypothetique'].includes(cert))return;
+    const mots=normaliserLibelleTresorerie20260831_(e.libelle).split(' ').filter(m=>m.length>=4&&!['salle','bains','carte','paiement','echeance','echeances'].includes(m));
+    occurrencesEvenementEtatBudgetSoft20260922_(e).forEach(o=>{
+      if(o.rapprochee)return;
+      const achat=new Date(o.date),m=-Math.abs(Number(o.montant));
+      if(isNaN(achat)||!Number.isFinite(m)||!m)return;
+      const d=debitEstimeCartePlan20261226_(achat);
+      if(d<=reference||d>cible)return;
+      const origine=isoPlanForecast20260912_(achat);
+      const candidats=(hard||[]).filter(h=>{
+        if(utilises.has(h)||!h.date_achat||Math.round(h.montantSigne*100)!==Math.round(m*100))return false;
+        const jour=new Date(h.date_achat);
+        if(isNaN(jour)||Math.abs(debutJourTresorerie20260831_(jour)-debutJourTresorerie20260831_(achat))>3.1*86400000)return false;
+        const banque=normaliserLibelleTresorerie20260831_(h.libelle).split(' ');
+        return mots.some(mot=>banque.includes(mot));
+      });
+      if(candidats.length===1){utilises.add(candidats[0]);return;}
+      let libelle=String(e.libelle||'Événement');
+      const serie=libelle.match(/échéances\s+(\d+)\s+et\s+(\d+)$/i);
+      if(serie&&o.total===2)libelle=libelle.replace(serie[0],'échéance '+serie[o.index]);
+      else if(o.total>1)libelle+=' · échéance '+o.index+'/'+o.total;
+      out.push({id:'eventcb:'+e.id+':'+o.index,source:'evenement',sourceId:e.id,occurrence:o.index,occurrences:o.total,
+        date:d.toISOString(),datePrevueOrigine:origine,debitCarteEstime:true,libelle:libelle,
+        categorie:e.categorie||'',compte:e.compte||'',montantSigne:m,
+        certitude:cert==='certaine'?'tres_probable':'prevu',preuve:'CB prévue le '+origine+' · débit estimé après arrêté du 28',dateConventionnelle:false});
+    });
+  });
+  return out;
 }
 
 /**

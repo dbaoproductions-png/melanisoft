@@ -66,7 +66,8 @@ function composerDashboardSyntheseSourceBudgetSoft20260907_(ctx){
   }
   function ligneProjeteeDetail(l){
     return {id:String(l.id||l.sourceId||''),date:isoDashboardSynthese20260907_(dateDashboardSynthese20260907_(l.date)),
-      libelle:String(l.libelle||l.nom||l.source||'Operation attendue'),categorie:String(l.categorie||''),
+      libelle:String(l.libelle||l.nom||l.source||'Operation attendue')+
+        (l.debitCarteEstime?' · CB prévue le '+String(l.datePrevueOrigine).split('-').reverse().join('/')+' · débit estimé':''),categorie:String(l.categorie||''),
       montant:arrDashboardSynthese20260907_(l.montantSigne),statut:'attendu',source:String(l.source||'projection'),
       certitude:String(l.certitude||'')};
   }
