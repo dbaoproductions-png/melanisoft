@@ -1,6 +1,6 @@
 # BudgetSoft — Supradoctrine fonctionnelle
 
-**Version : 2026-09-06**
+**Version : 2026-12-27**
 
 Ce document est normatif. Il précise et, en cas de contradiction, prévaut sur les formulations historiques de `BUDGETSOFT_DOCTRINE.md`, `docs/DOCTRINE_BUDGETSOFT.md` et des doctrines de modules antérieures.
 
@@ -358,3 +358,32 @@ Une date d'échéance dépassée ne constitue pas une preuve de paiement. Les oc
 Chaque occurrence mensuelle nouvelle demeure distincte des occurrences antérieures impayées. La clôture se fonde sur le rapprochement prouvé avec un réel ou une décision explicite. Cerbère, le Dashboard et la Trésorerie ne sont jamais autorisés à générer des provisions concurrentes ; le Dashboard peut afficher les sommes dues encore non constatées mais ne les retranche pas de nouveau de CFT1 si elles sont déjà intégrées au canon. Les lignes de prévision n'ont pas valeur d'opérations réelles ; jamais de débit bancaire fictif.
 
 La charge de copropriété de 550 € sert de cas test : CFT1 inclut déjà 550 € pour le cycle courant tandis que la projection bancaire place la dépense au 15 novembre, non confirmé par le nouveau syndic. L'état attendu est « 550 € impayés, échéance bancaire à confirmer », sans disparition du prévisionnel ni double comptage. Activation conditionnée à des audits et tests de non-régression en TEST, puis approbation distincte avant production.
+
+## 23. Cerbère Express — coaching du budget commun (2026-12-27)
+
+### Finalité du billet
+
+Le billet aide le foyer à comprendre sa situation, à anticiper la prochaine difficulté et à choisir une action réaliste. Il commence par deux phrases au maximum et un seul conseil concret, chiffré si possible. Il reconnaît les progrès, distingue une dépense exceptionnelle d’une tendance et évite de culpabiliser. Une dépense mal classée appelle d’abord une vérification.
+
+### Huit repères
+
+1. **Hier.** Dépenses pilotables de la dernière journée terminée, selon la date d’achat pour les cartes.
+2. **Sept jours.** Total des sept journées terminées, deux principaux postes et part à classer si significative.
+3. **Rythme du cycle.** Comparer la part consommée de l’enveloppe pilotable (EP) à la part écoulée du cycle du 28 au 27, au même arrêté. Donner l’écart en euros. Un prorata indique un rythme. Seul un plafond explicitement défini permet de conclure à un dépassement hebdomadaire.
+4. **Marge jusqu’à dimanche.** Limiter l’horizon à la fin du cycle. Répartir le reste positif de l’EP selon les jours restants, aujourd’hui inclus. Préserver les engagements et l’épargne protégée encore à déduire, une seule fois. Limiter le résultat à la marge de trésorerie vérifiée sur l’horizon. Sans projection fiable, qualifier le chiffre de simple repère budgétaire. Si l’EP est épuisée, chiffrer le dépassement sans afficher de droit à dépenser négatif.
+5. **Liquidités.** Dater et séparer compte joint, cartes à débiter et épargne. Le billet commun ne cumule pas les soldes. Sur demande privée, un total de liquidités brutes exige des soldes synchronisés et des virements réconciliés. Le livret ne majore jamais l’EP.
+6. **Risque de découvert.** Indiquer la date et le montant du point bas de la trajectoire quotidienne du compte joint jusqu’à la prochaine recette fiable. Signaler un minimum négatif. Une différence arithmétique isolée ne constitue pas une prévision.
+7. **Prochaine recette.** Indiquer date, montant et degré de certitude. Distinguer encaissement et cycle financé. Une paie anticipée déjà encaissée ne peut plus être annoncée comme entrée future.
+8. **Épargne.** Comparer la cible du cycle aux versements nets identifiés pour cet objectif. Distinguer somme réservée, épargne effectivement constituée et solde du livret. Neutraliser les virements techniques.
+
+### Cadence et restitution
+
+- Chaque jour, retenir les repères utiles en quatre lignes au plus avant le tableau. Conserver le détail de tous les postes, y compris ceux sans enveloppe. Distinguer allocation, réalisé, reste et dépassement. Ne jamais diviser par zéro.
+- Le lundi, résumer la semaine close du lundi au dimanche avec recettes encaissées, débits réels, solde des flux et épargne identifiée séparément.
+- Le 28, comparer les trois derniers cycles clos et nommer le poste dont la hausse en euros est la plus forte par rapport au cycle précédent. En cours de cycle, comparer des durées égales et des périmètres identiques.
+
+### Fiabilité et confidentialité
+
+Cerbère Express reprend les indicateurs de Cerbère et la trajectoire de trésorerie de la même révision. Les comparaisons historiques utilisent les agrégats vérifiés des modules responsables. Ne jamais additionner des instantanés cumulés. Respecter les règles de santé nette, de charges fixes, de dépenses non classées et de Pluxee. Exclure les prévisions du réalisé et les virements internes des recettes et dépenses. Ne pas déduire deux fois les cartes engagées.
+
+Vérifier la fraîcheur des imports et la concordance des totaux au centime. Si les données principales divergent, suspendre le bilan et signaler le contrôle nécessaire. Une donnée complémentaire incertaine est omise ou indiquée comme telle, jamais remplacée par zéro. Le billet commun ne contient que des agrégats partageables. Les destinataires, autorisations d’envoi, durées et délais de surveillance relèvent des automatisations explicitement configurées. La présente règle ne les étend pas.
