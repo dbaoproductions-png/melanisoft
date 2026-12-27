@@ -92,3 +92,26 @@ function serialiserValeur_(v){if(v instanceof Date)return v.toISOString();return
 function normaliserValeur_(v){return v instanceof Date?v:v==null?'':v;}
 function verifierNomTable_(nom){if(!TABLES[nom])throw new Error('Table inconnue : '+nom);}
 function verifierInitialisation_(){const ss=SpreadsheetApp.getActiveSpreadsheet();if(!ss.getSheetByName('Parametres'))throw new Error('BudgetSoft n’est pas initialisé.');}
+
+// Cerbère Chat. Lecture d'un seul bilan commun, sans paramètre de feuille.
+function doPost(e){
+  const json=value=>ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);
+  try{
+    const body=e && e.postData && e.postData.contents;
+    if(!body || body.length>160)return json({ok:false});
+    const key=JSON.parse(body).key;
+    if(typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key))return json({ok:false});
+    const hash=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,key,Utilities.Charset.UTF_8)
+      .map(x=>('0'+(x&255).toString(16)).slice(-2)).join('');
+    if(hash!=='c10b05c6759b4fb1618afff79205f117ba40d1757be9f105e9579dec41447723')return json({ok:false});
+    const book=SpreadsheetApp.getActiveSpreadsheet(),sheet=book.getSheetByName('BudgetSoft_History');
+    const [error,raw]=sheet.getRange(sheet.getLastRow(),17,1,2).getValues()[0];
+    if(Number(error)!==0||!raw)return json({ok:false});
+    const c=JSON.parse(raw).dashboard.courtTerme;
+    const bank=book.getSheetByName('Hello_Soldes').getRange('B3:C3');
+    const bankDate=bank.getDisplayValues()[0][0],amount=bank.getValues()[0][1];
+    const rows=c.detailsCartes.allocations.map(x=>[x.categorie,x.allocation,x.reel,x.reste]);
+    return json({date:c.dateReference,start:c.debut,end:c.fin,ep:c.ep,used:c.epConsomme,left:c.epDisponible,rows,
+      bankDate,bank:Number.isFinite(amount)&&Math.abs(amount-c.soldeBancaire)<0.005?amount:null,cb:c.cbFinMoisCivil});
+  }catch(err){return json({ok:false});}
+}
