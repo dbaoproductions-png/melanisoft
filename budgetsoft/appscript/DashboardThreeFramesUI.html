@@ -63,6 +63,21 @@
     const x=document.getElementById('bs-dashboard-detail-dialog');if(x)x.remove();
     if(window.bsDashboardDetailDeclencheur&&window.bsDashboardDetailDeclencheur.isConnected)window.bsDashboardDetailDeclencheur.focus();
   }
+  function mouvementsCompte(d){
+    const l=d.reel||(d.recettes&&d.depenses?d.recettes.constatees.concat(d.depenses.constatees):null);
+    return l&&l.concat(d.tresorerie?.constatees||[],d.salairesReserves||[]);
+  }
+  function projectionCompte(d){
+    const l=d.projection||(d.recettes&&d.depenses?d.recettes.attendues.concat(d.depenses.attendues.filter(a=>a.statut!=='provision_en_attente')):null);
+    return l&&l.concat(d.tresorerie?.attendues||[]);
+  }
+  function cartesTresorerie(x,zone){
+    const t=x.detailsCartes?.tresorerie;
+    if(!t)return '';
+    const carteFlux=(l,k,titre)=>l.length?carteDetail(titre,fmt(x[k]),l.length+' mouvement(s) · hors budget',false,zone+'.'+k):'';
+    return carteFlux(t.constatees,'tresorerieNette','Virements internes et crédits reçus')+
+      carteFlux(t.attendues,'tresoreriePrevue','Trésorerie hors budget prévue');
+  }
   function calcul(cle,b){
     const [zone,k]=cle.split('.');
     const c=dernierDashboard.courtTerme||{},s=dernierDashboard.cycleSuivant||{};
@@ -102,18 +117,20 @@
       if([p.initial,p.recettes,p.fixes,p.hors,p.cartes].some(a=>a==null))return manque();
       const total=p.initial+p.recettes-p.fixes-p.hors-p.cartes;
       const flux=zone==='c'?(enc&&att?enc.concat(att):null):proj?.filter(a=>a.montant>0);
+      const credits=(d.tresorerie?.constatees||[]).concat(d.tresorerie?.attendues||[]).filter(a=>a.montant>0);
+      const avecCredits=flux&&credits.length&&Math.abs(somme(flux.concat(credits))-p.recettes)<.005;
       return note('Capacité soutenable avant les dépenses pilotables, avec un minimum de 0 €.')+
         lines('Calcul avant application du minimum',['Solde initial','Recettes réévaluées','Charges fixes','Hors enveloppe et imprévus','Report de carte'].map((libelle,i)=>({libelle,montant:[p.initial,p.recettes,-p.fixes,-p.hors,-p.cartes][i]})))+
         (Math.abs(Math.max(0,total)-x.pSoutenable)>.005?note('Les composantes publiées ne concordent pas avec la capacité affichée.'): '')+
-        lines(zone==='c'?(budget.ouverture?'Recettes hors salaire déjà inclus dans le solde initial':'Recettes constatées et attendues'):'Recettes de la projection bancaire',flux,p.recettes)+
+        lines(avecCredits?'Crédits du compte, trésorerie comprise':zone==='c'?(budget.ouverture?'Recettes hors salaire déjà inclus dans le solde initial':'Recettes constatées et attendues'):'Recettes de la projection bancaire',avecCredits?flux.concat(credits):flux,p.recettes)+
         lines('Charges retenues',p.frais?.flatMap(a=>a.detail||[{libelle:a.libelle,origine:a.source,categorie:a.dates?.map(dfr).join(', '),montant:-a.retenu}]),-p.fixes)+
-        (p.hors?lines('Hors enveloppe',p.detailHors,-p.hors):'')+(zone==='s'?report():cb());
+        (p.hors?lines('Sorties hors enveloppe, virements internes compris',p.detailHors,-p.hors):'')+(zone==='s'?report():cb());
     }
     function solde(){
       const debut=k==='soldeJ1',jour=debut?x.debut:k==='soldeBancaire'?x.dateReference:k==='soldeMiCycle'?d.milieu:x.fin;
       if(!jour)return manque();
       if(zone==='p'&&debut)return note('Solde avant le premier mouvement du cycle précédent. On retranche du solde bancaire actuel les mouvements des deux cycles.')+
-        lines('Mouvements depuis l’ouverture',reel&&c.detailsCartes?.recettes&&c.detailsCartes?.depenses?reel.concat(c.detailsCartes.recettes.constatees,c.detailsCartes.depenses.constatees):null,c.soldeBancaire-x.soldeJ1);
+        lines('Mouvements depuis l’ouverture',reel&&c.detailsCartes?.recettes&&c.detailsCartes?.depenses?mouvementsCompte(d).concat(mouvementsCompte(c.detailsCartes)):null,c.soldeBancaire-x.soldeJ1);
       const base=zone==='p'?x.soldeJ1:zone==='s'?c.soldeBancaire:d.ouverture;
       let html=note((zone==='s'?'Solde bancaire au '+dfr(c.dateReference):'Solde d’ouverture')+' '+fmt(base)+' + mouvements jusqu’au '+dfr(jour)+' inclus.');
       if(base==null)return html+manque();
@@ -123,12 +140,12 @@
         const a=l.filter(o=>o.date&&o.date<=jour);
         net+=somme(a);return lines(t,a);
       }
-      if(zone!=='s')html+=bloc('Mouvements constatés',reel);
+      if(zone!=='s')html+=bloc('Mouvements constatés',mouvementsCompte(d));
       if(zone==='s'){
         const f=c.detailsCartes;
-        html+=bloc('Fin du cycle courant · projection',f?.recettes&&f?.depenses?f.recettes.attendues.concat(f.depenses.attendues.filter(a=>a.statut!=='provision_en_attente')):null);
+        html+=bloc('Fin du cycle courant · projection',f?projectionCompte(f):null);
       }
-      if(zone==='s'||(zone==='c'&&jour>c.dateReference))html+=bloc('Projection bancaire',proj);
+      if(zone==='s'||(zone==='c'&&jour>c.dateReference))html+=bloc('Projection bancaire',projectionCompte(d));
       const delta=Math.round((x[k]-base-net)*100)/100;
       return html+(delta?note('Écart avec le solde de référence : '+fmt(delta)+'. Les lignes publiées ne suffisent pas à le reconstituer.'):note('Solde reconstitué '+fmt(base+net)));
     }
@@ -152,7 +169,14 @@
         case 'attendu':return lines('Recettes attendues',att,r.attendu);
         case 'resultat':return note(fmt(budget.recu)+' − '+fmt(x.depensesConstatees)+' = '+valeur)+
           lines('Recettes et dépenses du cycle',budget.liste&&d.depenses?.constatees?budget.liste.concat(d.depenses.constatees):null,budget.resultat);
-        case 'revenus':return lines('Encaissements',reel?.filter(o=>o.montant>0),x.revenus);
+        case 'tresorerieNette':case 'tresoreriePrevue':{
+          const l=k==='tresorerieNette'?d.tresorerie.constatees:d.tresorerie.attendues;
+          return note('Les virements entre comptes et les fonds empruntés modifient le solde du compte. Ils sont exclus des recettes et dépenses du budget.')+
+            lines('Fonds empruntés',l.filter(o=>o.categorie.trim().toLowerCase()!=='virements internes'))+
+            lines('Virements internes entrants',l.filter(o=>o.categorie.trim().toLowerCase()==='virements internes'&&o.montant>0))+
+            lines('Virements internes sortants',l.filter(o=>o.montant<0))+note('Variation nette du compte '+fmt(somme(l)));
+        }
+        case 'revenus':return lines('Recettes budgétaires',reel?.filter(o=>o.montant>0),x.revenus);
         case 'depenses':return lines('Débits',reel?.filter(o=>o.montant<0),-x.depenses);
         case 'revenusPrevisionnels':return lines('Crédits prévus',proj?.filter(o=>o.montant>0),x[k]);
         case 'depensesAttenduesEconomiques':case 'depensesPrevisionnelles':
@@ -240,7 +264,7 @@
       carteDetail('Salaire affecté au cycle',fmt(c.recettesBudgetCycle.salaire),'Reçu le '+dfr(c.recettesBudgetCycle.date)+' et inclus dans le solde d’ouverture',false,'c.salaire')+
       carteDetail('Recettes du budget à ce jour',fmt(c.recettesBudgetCycle.acquis),'Salaire déjà reçu + encaissements du cycle',true,'c.acquis')+
       carteDetail('Recettes restant à encaisser',fmt(c.recettesBudgetCycle.attendu),'Total prévu du budget '+fmt(c.recettesBudgetCycle.total),false,'c.attendu'),3):'')+
-    grille(carteDetail('Résultat budgétaire du cycle',fmt(budget.resultat),'Recettes reçues − dépenses constatées',false,'c.resultat'),1);
+    grille(carteDetail('Résultat budgétaire du cycle',fmt(budget.resultat),'Recettes reçues − dépenses constatées',false,'c.resultat')+cartesTresorerie(c,'c'),c.detailsCartes?.tresorerie?.constatees.length?2:1);
     const noteProjection=s.sourceProjection==='tresorerie_unifiee_snapshot'?'Projection canonique intermodule':'Projection de trésorerie';
     if(b)b.innerHTML=`<div class="panel-heading"><div><span class="panel-kicker">Anticipation</span><h2>Cycle suivant · ${ech(s.libelle||'')}</h2></div><span class="badge">Prévision</span></div><div class="helper-text">${dfr(s.debut)} → ${dfr(s.fin)} · la décision EP1 est déjà répercutée dans la trajectoire bancaire et P2</div>`+
     `<div class="helper-text" style="margin-top:12px;font-weight:700">DÉCISION</div>${grille(
@@ -252,7 +276,7 @@
       carteDetail('Solde prévisionnel à mi-cycle',fmt(s.soldeMiCycle),noteProjection,false,'s.soldeMiCycle')+
       carteDetail('Solde prévisionnel au dernier jour',fmt(s.soldeFinCycle),noteProjection,false,'s.soldeFinCycle')+
       carteDetail('Recettes prévisionnelles',fmt(s.revenusPrevisionnels),noteProjection,false,'s.revenusPrevisionnels')+
-      carteDetail('Dépenses prévisionnelles bancaires',fmt(s.depensesPrevisionnelles),noteProjection,false,'s.depensesPrevisionnelles')+
+      carteDetail('Dépenses prévisionnelles du budget',fmt(s.depensesPrevisionnelles),noteProjection,false,'s.depensesPrevisionnelles')+
       (s.depensesAttenduesEconomiquesPubliees===true&&
        Number.isFinite(Number(s.depensesAttenduesEconomiques))&&
        Number(s.reportProvisionsAttenteEconomique)>0?
@@ -261,15 +285,15 @@
        '')+
       carteDetail('CB déjà engagées C1→C2',fmt(s.cbDejaEngagee),'Réel connu',false,'s.cbDejaEngagee')+
       carteDetail('Part différée estimée de l’EP1',fmt(s.cbEpEstimee),'Estimation sur EP1 restant',false,'s.cbEpEstimee')+
-      carteDetail('Impact CB total sur C2',fmt(s.reportCbCycle),'Connu + estimation EP',false,'s.reportCbCycle'),4);
+      carteDetail('Impact CB total sur C2',fmt(s.reportCbCycle),'Connu + estimation EP',false,'s.reportCbCycle')+cartesTresorerie(s,'s'),4);
     if(z)z.innerHTML=`<div class="panel-heading"><div><span class="panel-kicker">Repère</span><h2>Cycle précédent · ${ech(p.libelle||'')}</h2></div><span class="badge">${p.operations||0} opération(s)</span></div><div class="helper-text">${dfr(p.debut)} → ${dfr(p.fin)}</div>${grille(
       carteDetail('Solde à J1',fmt(p.soldeJ1),'Solde d’ouverture, avant les mouvements du premier jour',false,'p.soldeJ1')+
       carteDetail('Solde à mi-cycle',fmt(p.soldeMiCycle),'Milieu du cycle',false,'p.soldeMiCycle')+
       carteDetail('Solde au dernier jour',fmt(p.soldeFinCycle),'Fin du cycle',false,'p.soldeFinCycle')+
-      carteDetail('Encaissements bancaires',fmt(p.revenus),'Selon la date de crédit du compte',false,'p.revenus')+
-      carteDetail('Dépenses budgétaires',fmt(p.depenses),'Opérations de type dépense',false,'p.depenses')+
+      carteDetail('Recettes du cycle',fmt(p.revenus),'Hors virements internes et emprunts',false,'p.revenus')+
+      carteDetail('Dépenses budgétaires',fmt(p.depenses),'Hors virements internes',false,'p.depenses')+
       carteDetail('CB différées engagées',fmt(p.cbDifferees),p.cbDifferees==null?'Historique non encore publié':'Constaté',false,'p.cbDifferees')+
-      carteDetail('Pilotable initial du cycle',fmt(p.pilotableInitial),p.pilotableInitial==null?'Historique non encore publié':'Repère historique',false,'p.pilotableInitial'),4)}`;
+      carteDetail('Pilotable initial du cycle',fmt(p.pilotableInitial),p.pilotableInitial==null?'Historique non encore publié':'Repère historique',false,'p.pilotableInitial')+cartesTresorerie(p,'p'),4)}`;
   }
   let lecture=0,recalcul=false;
   const complet=document.getElementById('bs-rebuild');

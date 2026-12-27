@@ -188,5 +188,59 @@ function composerDashboardSyntheseBudgetSoft20260907_(ctx){
       'non_publie_garde_copro';
     c.depensesAttenduesEconomiquesPubliees=autorise;
   }
+  separerTresorerieDashboard20261227_(r);
   return r;
+}
+
+// Le solde et la capacité du compte conservent les flux. Seul le budget les exclut.
+function separerTresorerieDashboard20261227_(r){
+  const arr=arrDashboardCanonicalOwner20260918_;
+  const hors=o=>{
+    const cat=String(o.categorie||'').trim().toLowerCase();
+    return cat==='virements internes'||(cat==='crédits de trésorerie'&&Number(o.montant)>0);
+  };
+  const somme=l=>l.reduce((s,o)=>s+Math.round(Number(o.montant)*100),0)/100;
+  const retirer=(obj,k,n)=>{if(obj[k]!=null)obj[k]=arr(Number(obj[k])-n);};
+  for(const x of [r.courtTerme,r.cyclePrecedent,r.cycleSuivant]){
+    const d=x&&x.detailsCartes;
+    if(!d||d.tresorerie)continue;
+    const actuel=x===r.courtTerme,precedent=x===r.cyclePrecedent;
+    const entrees=d.recettes,sorties=d.depenses;
+    if(actuel&&(!entrees||!sorties))continue;
+    const reel=actuel?entrees.constatees.concat(sorties.constatees):d.reel||[];
+    const futur=actuel?entrees.attendues.concat(sorties.attendues):d.projection||[];
+    const flux=reel.filter(hors),prev=futur.filter(hors);
+    d.tresorerie={constatees:flux,attendues:prev};
+    x.tresorerieNette=somme(flux);
+    x.tresoreriePrevue=somme(prev);
+    const plus=somme(flux.filter(o=>o.montant>0)),moins=-somme(flux.filter(o=>o.montant<0));
+    const aRecevoir=somme(prev.filter(o=>o.montant>0)),aPayer=-somme(prev.filter(o=>o.montant<0));
+    if(precedent){
+      d.reel=reel.filter(o=>!hors(o));
+      retirer(x,'revenus',plus);retirer(x,'depenses',moins);
+    }else if(actuel){
+      for(const groupe of [entrees,sorties]){
+        for(const cle of ['constatees','attendues'])groupe[cle]=groupe[cle].filter(o=>!hors(o));
+      }
+      retirer(x,'depensesConstatees',moins);retirer(x,'depensesAttendues',moins+aPayer);
+      retirer(x,'revenusConstates',plus);
+      const b=x.recettesBudgetCycle;
+      if(b){
+        x.recettesBudgetCycle=Object.assign({},b);
+        for(const k of ['encaisse','acquis'])retirer(x.recettesBudgetCycle,k,plus);
+        retirer(x.recettesBudgetCycle,'attendu',aRecevoir);
+        retirer(x.recettesBudgetCycle,'total',plus+aRecevoir);
+        x.revenusAttendus=arr(x.recettesBudgetCycle.encaisse+x.recettesBudgetCycle.attendu);
+      }else if(plus||aRecevoir){
+        x.revenusAttendus=arr(x.revenusConstates+somme(entrees.attendues));
+      }
+      x.revenusPrevisionnelsRestants=arr(x.revenusAttendus-x.revenusConstates);
+      x.resultat=arr((b?x.recettesBudgetCycle.acquis:x.revenusConstates)-x.depensesConstatees);
+    }else{
+      d.projection=futur.filter(o=>!hors(o));
+      retirer(x,'revenusPrevisionnels',aRecevoir);
+      retirer(x,'depensesPrevisionnelles',aPayer);
+      retirer(x,'depensesAttenduesEconomiques',aPayer);
+    }
+  }
 }
