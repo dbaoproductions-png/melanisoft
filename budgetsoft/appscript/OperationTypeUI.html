@@ -34,7 +34,7 @@
       compte:document.getElementById('operation-account').value,
       montant:Number(String(document.getElementById('operation-amount').value||'0').replace(/\s/g,'').replace(',','.'))||0,
       type:choix==='tresorerie_sortie'?'depense':'revenu',
-      commentaire:document.getElementById('operation-comment').value.trim()
+      commentaire:enregistrerNoteBS()
     };
     if(!operation.libelle||!operation.compte){if(typeof afficherErreur==='function')afficherErreur('Le libellé et le compte sont obligatoires.');return;}
     const catType=typeCategorie_(operation.categorie);

@@ -28,7 +28,7 @@
     const mois=document.getElementById('operation-month-filter').value;
     return (state.data?.Operations||[]).filter(o=>{
       if(estAuto(o))return false;
-      const texte=[o.libelle,o.categorie,o.commentaire].join(' ').toLowerCase();
+      const texte=[o.libelle,o.categorie,o.commentaire,String(o.commentaire||'').includes('[')?annotationDetailBS(o):''].join(' ').toLowerCase();
       const d=new Date(o.date),moisOperation=isNaN(d)?'':`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
       return (!recherche||texte.includes(recherche))&&(!compte||String(o.compte)===String(compte))&&(!type||type==='charges_a_venir'||String(o.type).toLowerCase()===type)&&(!mois||moisOperation===mois);
     }).sort((a,b)=>new Date(b.date)-new Date(a.date));

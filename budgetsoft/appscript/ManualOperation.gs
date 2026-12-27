@@ -6,9 +6,15 @@ function enregistrerOperationManuelle(operation){
 
   if(existante){
     // Les marqueurs techniques restent internes même si le commentaire métier est modifié.
-    const techniques=(String(existante.commentaire||'').match(/\[(?:RECURRENCE|AUDIT_[A-Z0-9_]*|VALIDATION_RAPPROCHEMENT|AUDIT_RETRO|PDF:HELLOBANK|CARTE_DIFFEREE|CORRESPONDANCE|RAPPROCHEMENT|RAPPROCHEMENT_MANUEL|EXCEPTIONNEL_PREVISION)(?::[^\]]*)?\]/g)||[]);
-    const commentaireMetier=String(o.commentaire||'').trim();
-    o.commentaire=[commentaireMetier,...techniques.filter((v,i,a)=>a.indexOf(v)===i)].filter(Boolean).join(' ');
+    const codes=/\[(?:HB_DATE_PROVISOIRE|SALAIRE_CYCLE|CHARGE_FIXE|RECURRENCE|CLOTURE_DONNEES_20082026|MAINT_GOOGLE_ONE_20260927|DOCTRINE_CF_20260826|AUDIT_[A-Z0-9_]*|VALIDATION_RAPPROCHEMENT|AUDIT_RETRO|PDF:HELLOBANK|CARTE_DIFFEREE|CORRESPONDANCE|RAPPROCHEMENT|RAPPROCHEMENT_MANUEL|EXCEPTIONNEL_PREVISION)(?::[^\]]*)?\]/g;
+    const origine=String(existante.commentaire||'');
+    const saisie=String(o.commentaire||'');
+    const attendus=origine.match(codes)||[];
+    const recus=saisie.match(codes)||[];
+    if(saisie!==origine&&attendus.length){
+      const absents=attendus.filter(c=>!recus.includes(c));
+      o.commentaire=[...new Set(absents),saisie.trim()].filter(Boolean).join(' ');
+    }
   }
 
   if(estLigneBancaire){

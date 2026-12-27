@@ -1,3 +1,8 @@
+<style>
+.operation-label .bs-annotation{display:inline-block;margin:4px 4px 1px 0;padding:2px 8px;border-radius:8px;font-size:12px;line-height:1.45;font-weight:600;background:#edf1f5;color:#38485d}
+.operation-label .bs-annotation-date{background:#fff1d2;color:#70420a}
+.operation-label .bs-annotation-budget{background:#dff4e9;color:#125541}
+</style>
 <script>
 const state={data:null,currentView:'dashboard'};
 const money=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'});
@@ -110,7 +115,7 @@ function operationsFiltrees(){
   const recherche=document.getElementById('operation-search').value.trim().toLowerCase();
   const compte=document.getElementById('operation-account-filter').value,type=document.getElementById('operation-type-filter').value,mois=document.getElementById('operation-month-filter').value;
   return (state.data?.Operations||[]).filter(o=>{
-    const texte=[o.libelle,o.categorie,o.commentaire].join(' ').toLowerCase();
+    const texte=[o.libelle,o.categorie,o.commentaire,String(o.commentaire||'').includes('[')?annotationDetailBS(o):''].join(' ').toLowerCase();
     const d=new Date(o.date),moisOperation=isNaN(d)?'':`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
     return (!recherche||texte.includes(recherche))&&(!compte||String(o.compte)===String(compte))&&(!type||String(o.type).toLowerCase()===type)&&(!mois||moisOperation===mois);
   }).sort((a,b)=>new Date(b.date)-new Date(a.date));
@@ -122,13 +127,58 @@ function rendreListeOperations(){
   const zone=document.getElementById('operations-list');
   if(!operations.length){zone.className='empty-state';zone.textContent='Aucune opération ne correspond aux filtres.';return;}
   const comptes=Object.fromEntries((state.data.Comptes||[]).map(c=>[String(c.id),c.nom]));zone.className='';
-  zone.innerHTML='<div class="operation-table-row header"><span>Date</span><span>Libellé</span><span class="hide-medium">Compte</span><span class="hide-medium">Catégorie</span><span>Montant</span><span></span></div>'+operations.map(o=>{const m=nombre(o.montant),auto=String(o.commentaire||'').includes('[RECURRENCE:');return `<div class="operation-table-row"><div class="operation-date">${formaterDate(o.date)}</div><div class="operation-label"><strong>${echapper(o.libelle||'Opération')} ${auto?'<span class="badge auto-badge">Auto</span>':''}</strong><small>${echapper(String(o.commentaire||'').replace(/\s*\[RECURRENCE:[^\]]+\]/g,''))}</small></div><div class="operation-account hide-medium">${echapper(comptes[String(o.compte)]||o.compte||'—')}</div><div class="operation-category hide-medium">${echapper(o.categorie||'Sans catégorie')}</div><div class="operation-amount ${m>=0?'amount-positive':'amount-negative'}">${money.format(m)}</div><div class="operation-actions"><button class="small-button" onclick="modifierOperation('${echapperAttribut(o.id)}')" title="Modifier">✎</button><button class="small-button danger" onclick="supprimerOperation('${echapperAttribut(o.id)}')" title="Supprimer">🗑</button></div></div>`;}).join('');
+  zone.innerHTML='<div class="operation-table-row header"><span>Date</span><span>Libellé</span><span class="hide-medium">Compte</span><span class="hide-medium">Catégorie</span><span>Montant</span><span></span></div>'+operations.map(o=>{const m=nombre(o.montant),auto=String(o.commentaire||'').includes('[RECURRENCE:');return `<div class="operation-table-row"><div class="operation-date">${formaterDate(o.date)}</div><div class="operation-label"><div style="min-width:0;overflow-wrap:anywhere"><strong>${echapper(o.libelle||'Opération')} ${auto?'<span class="badge auto-badge">Auto</span>':''}</strong>${annotationListeBS(o)}</div></div><div class="operation-account hide-medium">${echapper(comptes[String(o.compte)]||o.compte||'—')}</div><div class="operation-category hide-medium">${echapper(o.categorie||'Sans catégorie')}</div><div class="operation-amount ${m>=0?'amount-positive':'amount-negative'}">${money.format(m)}</div><div class="operation-actions"><button class="small-button" onclick="modifierOperation('${echapperAttribut(o.id)}')" title="Modifier">✎</button><button class="small-button danger" onclick="supprimerOperation('${echapperAttribut(o.id)}')" title="Supprimer">🗑</button></div></div>`;}).join('');
 }
 function reinitialiserFiltresOperations(){['operation-search','operation-account-filter','operation-type-filter','operation-month-filter'].forEach(id=>document.getElementById(id).value='');rendreListeOperations();}
-function ouvrirOperation(operation){document.getElementById('operation-form').reset();rendreOperationsPage();document.getElementById('operation-id').value=operation?.id||'';document.getElementById('operation-date').value=dateInput(operation?.date);document.getElementById('operation-type').value=operation?.type||'depense';document.getElementById('operation-label').value=operation?.libelle||'';document.getElementById('operation-amount').value=Math.abs(nombre(operation?.montant)).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});document.getElementById('operation-account').value=operation?.compte||'';document.getElementById('operation-category').value=operation?.categorie||'';document.getElementById('operation-comment').value=String(operation?.commentaire||'').replace(/\s*\[RECURRENCE:[^\]]+\]/g,'');document.getElementById('operation-modal-title').textContent=operation?'Modifier l’opération':'Ajouter une opération';document.getElementById('operation-modal').classList.remove('hidden');setTimeout(()=>document.getElementById('operation-label').focus(),50);}
+// Séparer les informations automatiques de la note personnelle, sans réécrire le journal.
+function annotationOperationBS(o){
+  const brut=String(o?.commentaire||''),infos=[],codes=brut.match(/\[(?:HB_DATE_PROVISOIRE|SALAIRE_CYCLE|CHARGE_FIXE|RECURRENCE|CLOTURE_DONNEES_20082026|MAINT_GOOGLE_ONE_20260927|DOCTRINE_CF_20260826|AUDIT_[A-Z0-9_]*|VALIDATION_RAPPROCHEMENT|AUDIT_RETRO|PDF:HELLOBANK|CARTE_DIFFEREE|CORRESPONDANCE|RAPPROCHEMENT|RAPPROCHEMENT_MANUEL|EXCEPTIONNEL_PREVISION)(?::[^\]]*)?\]/g)||[];
+  let note=brut.replace(/\[(?:HB_DATE_PROVISOIRE|SALAIRE_CYCLE|CHARGE_FIXE|RECURRENCE|CLOTURE_DONNEES_20082026|MAINT_GOOGLE_ONE_20260927|DOCTRINE_CF_20260826|AUDIT_[A-Z0-9_]*|VALIDATION_RAPPROCHEMENT|AUDIT_RETRO|PDF:HELLOBANK|CARTE_DIFFEREE|CORRESPONDANCE|RAPPROCHEMENT|RAPPROCHEMENT_MANUEL|EXCEPTIONNEL_PREVISION)(?::[^\]]*)?\]/g,' ').trim();
+  const textes=[];
+  if(codes.includes('[HB_DATE_PROVISOIRE]')){
+    const formule=/^Enregistrée sans date le (\d{2}\/\d{2}\/\d{4})\.?(?=\s|$)/i;
+    const m=note.match(formule);
+    if(m){textes.push(m[0]);note=note.slice(m[0].length).trim();}
+    infos.push({style:'date',titre:'Date à confirmer',aide:'La banque n’a pas précisé la date de cette opération.'+(m?' BudgetSoft l’a enregistrée le '+m[1]+'.':'')});
+  }
+  const paie=brut.match(/\[SALAIRE_CYCLE:(\d{4})-(\d{2})-(\d{2})\]/);
+  if(paie){
+    const mois=Number(paie[2]),annee=Number(paie[1]);
+    const periode=mois>=1&&mois<=12?new Date(annee,mois,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'}):'';
+    const m=note.match(/^Paie de [^.\n]+ affectée au budget de [^.\n]+\. Déjà encaissée le \d{2}\/\d{2} et comprise dans le solde d’ouverture\./i);
+    if(m){textes.push(m[0]);note=note.slice(m[0].length).trim();}
+    infos.push({style:'budget',titre:periode?'Budget de '+periode:'Salaire affecté au cycle',aide:'Salaire affecté au cycle qui commence le '+paie[3]+'/'+paie[2]+'/'+paie[1]+'. La date bancaire reste inchangée.'});
+  }
+  if(codes.some(x=>x.startsWith('[CHARGE_FIXE:')||x==='[CHARGE_FIXE]'))infos.push({style:'fixe',titre:'Charge fixe',aide:'Opération associée à une charge fixe.'});
+  return {brut,codes,textes,note,infos};
+}
+function annotationListeBS(o){
+  const a=annotationOperationBS(o);
+  return a.infos.map(i=>'<span class="bs-annotation bs-annotation-'+i.style+'" title="'+echapper(i.aide)+'">'+echapper(i.titre)+'</span>').join(' ')+
+    (a.note?'<small style="display:block;white-space:pre-wrap;overflow-wrap:anywhere">'+echapper(a.note)+'</small>':'');
+}
+function annotationDetailBS(o){
+  const a=annotationOperationBS(o);
+  return [...a.infos.map(i=>i.titre+' · '+i.aide),a.note].filter(Boolean).join('\n');
+}
+function ouvrirNoteBS(o){
+  const t=document.getElementById('operation-comment'),a=annotationOperationBS(o);
+  t.value=a.note;
+  t.bsOriginal={id:String(o?.id||''),a};
+  const info=document.getElementById('bs-operation-info');
+  if(info){info.textContent=a.infos.map(i=>i.titre+' · '+i.aide).join('\n');info.hidden=!info.textContent;}
+}
+function enregistrerNoteBS(){
+  const t=document.getElementById('operation-comment'),id=document.getElementById('operation-id').value;
+  const note=t.value.trim(),a=t.bsOriginal?.id===id?t.bsOriginal.a:null;
+  if(!a||!id)return note;
+  if(note===a.note)return a.brut;
+  return [...a.codes,...a.textes,note].filter(Boolean).join(' ');
+}
+function ouvrirOperation(operation){document.getElementById('operation-form').reset();rendreOperationsPage();document.getElementById('operation-id').value=operation?.id||'';document.getElementById('operation-date').value=dateInput(operation?.date);document.getElementById('operation-type').value=operation?.type||'depense';document.getElementById('operation-label').value=operation?.libelle||'';document.getElementById('operation-amount').value=Math.abs(nombre(operation?.montant)).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});document.getElementById('operation-account').value=operation?.compte||'';document.getElementById('operation-category').value=operation?.categorie||'';ouvrirNoteBS(operation);document.getElementById('operation-modal-title').textContent=operation?'Modifier l’opération':'Ajouter une opération';document.getElementById('operation-modal').classList.remove('hidden');setTimeout(()=>document.getElementById('operation-label').focus(),50);}
 function fermerOperation(){document.getElementById('operation-modal').classList.add('hidden');}
 function modifierOperation(id){const operation=(state.data.Operations||[]).find(o=>String(o.id)===String(id));if(operation)ouvrirOperation(operation);}
-function enregistrerOperation(e){e.preventDefault();const operation={id:document.getElementById('operation-id').value,date:document.getElementById('operation-date').value,libelle:document.getElementById('operation-label').value.trim(),categorie:document.getElementById('operation-category').value,compte:document.getElementById('operation-account').value,montant:nombre(document.getElementById('operation-amount').value),type:document.getElementById('operation-type').value,commentaire:document.getElementById('operation-comment').value.trim()};if(!operation.libelle||!operation.compte){afficherErreur('Le libellé et le compte sont obligatoires.');return;}document.getElementById('save-operation').disabled=true;google.script.run.withSuccessHandler(()=>{document.getElementById('save-operation').disabled=false;fermerOperation();charger();ouvrirVue('operations');}).withFailureHandler(err=>{document.getElementById('save-operation').disabled=false;afficherErreur(err.message||String(err));}).enregistrerLigne('Operations',operation);}
+function enregistrerOperation(e){e.preventDefault();const operation={id:document.getElementById('operation-id').value,date:document.getElementById('operation-date').value,libelle:document.getElementById('operation-label').value.trim(),categorie:document.getElementById('operation-category').value,compte:document.getElementById('operation-account').value,montant:nombre(document.getElementById('operation-amount').value),type:document.getElementById('operation-type').value,commentaire:enregistrerNoteBS()};if(!operation.libelle||!operation.compte){afficherErreur('Le libellé et le compte sont obligatoires.');return;}document.getElementById('save-operation').disabled=true;google.script.run.withSuccessHandler(()=>{document.getElementById('save-operation').disabled=false;fermerOperation();charger();ouvrirVue('operations');}).withFailureHandler(err=>{document.getElementById('save-operation').disabled=false;afficherErreur(err.message||String(err));}).enregistrerLigne('Operations',operation);}
 function supprimerOperation(id){if(!confirm('Supprimer définitivement cette opération ?'))return;google.script.run.withSuccessHandler(()=>{charger();ouvrirVue('operations');}).withFailureHandler(err=>afficherErreur(err.message||String(err))).supprimerLigne('Operations',id);}
 
 function rendreChargesFixes(){
