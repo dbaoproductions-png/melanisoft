@@ -41,12 +41,16 @@ function assurerHistoriqueStructurelAnalyses20260922_(){
   return sh;
 }
 
+function moisHistoriqueAnalyse20261227_(v){
+  if(v instanceof Date && !isNaN(v))return Utilities.formatDate(v,Session.getScriptTimeZone(),'yyyy-MM');
+  return String(v||'').trim();
+}
 function lireHistoriqueStructurelAnalyses20260922_(){
   const sh=SpreadsheetApp.getActiveSpreadsheet().getSheetByName(BUDGETSOFT_ANALYSIS_STRUCTURAL_HISTORY_SHEET_20260922);
   if(!sh||sh.getLastRow()<2)return[];
   const h=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(x){return String(x||'').trim();});
   return sh.getRange(2,1,sh.getLastRow()-1,h.length).getValues().filter(function(r){return r.some(function(v){return v!==''&&v!==null;});}).map(function(r){
-    const o={};h.forEach(function(k,i){if(k)o[k]=serialiserValeur_(r[i]);});return o;
+    const o={};h.forEach(function(k,i){if(k)o[k]=k==='periode'?moisHistoriqueAnalyse20261227_(r[i]):serialiserValeur_(r[i]);});return o;
   });
 }
 
@@ -83,14 +87,14 @@ function enregistrerHistoriqueStructurelAnalysesBudgetSoft20260922_(etat){
     const sh=assurerHistoriqueStructurelAnalyses20260922_(),h=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(x){return String(x||'').trim();});
     const exist=sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-1,h.length).getValues():[];
     const idxPer=h.indexOf('periode'),idxFam=h.indexOf('famille'),idxSous=h.indexOf('sous_poste');
-    const map={};exist.forEach(function(r,i){map[String(r[idxPer])+'|'+String(r[idxFam])+'|'+String(r[idxSous])]=i+2;});
+    const map={};exist.forEach(function(r,i){map[moisHistoriqueAnalyse20261227_(r[idxPer])+'|'+String(r[idxFam])+'|'+String(r[idxSous])]=i+2;});
     const clesCourantes=new Set(lignes.map(function(o){return o.periode+'|'+o.famille+'|'+o.sous_poste;}));
     let ajoutes=0,maj=0,zeroises=0;
     // Une ligne du cycle courant qui n'existe plus chez le propriétaire vaut 0
     // en fin de cycle ; elle ne doit jamais survivre avec un ancien montant.
     exist.forEach(function(r,i){
-      const per=String(r[idxPer]||''),fam=String(r[idxFam]||''),sous=String(r[idxSous]||''),key=per+'|'+fam+'|'+sous;
-      if(per!==periode||!['dettes','capital'].includes(fam)||clesCourantes.has(key))return;
+      const per=moisHistoriqueAnalyse20261227_(r[idxPer]),fam=String(r[idxFam]||''),sous=String(r[idxSous]||''),key=per+'|'+fam+'|'+sous;
+      if(map[per+'|'+fam+'|'+sous]!==i+2||per!==periode||!['dettes','capital'].includes(fam)||clesCourantes.has(key))return;
       const o={periode:periode,date_point:datePoint,revision_budgetsoft:revision,famille:fam,sous_poste:sous,montant:0,source:'Propriétaire courant · absent = 0',maj_le:new Date().toISOString()};
       const row=h.map(function(k){return Object.prototype.hasOwnProperty.call(o,k)?o[k]:'';});
       sh.getRange(i+2,1,1,h.length).setValues([row]);zeroises++;
@@ -129,16 +133,7 @@ function seriesDepuisMatriceAnalyse20260922_(periodes,noms,valeurs,totalNom){
 
 
 function dateImputationSalaireAnalyseSeries20260922_(o){
-  const texte=[o&&o.libelle_bancaire,o&&o.libelle,o&&o.details,o&&o.commentaire].filter(Boolean).join(' ').toUpperCase();
-  let m=texte.match(/\bPAYE\s*([01]?\d)[\s\/\-]+(20\d{2})\b/);
-  if(!m)m=texte.match(/\bPAYE([01]?\d)[\s\/\-]?(20\d{2})\b/);
-  if(m){
-    const mois=Math.max(1,Math.min(12,parseInt(m[1],10))),annee=parseInt(m[2],10);
-    if(Number.isFinite(mois)&&Number.isFinite(annee))return new Date(annee,mois-1,15,12,0,0,0);
-  }
-  return typeof dateOperationCouranteBudgetSoft_==='function'
-    ?dateOperationCouranteBudgetSoft_(o)
-    :dateAnalyseSeries20260922_(o&&o.date_comptable||o&&o.date);
+  return dateSalaireCycleAnalyse20261227_(o);
 }
 
 function dateImputationChargeFixeAnalyse20260924_(o,cfId,chargesById){
@@ -171,8 +166,7 @@ function construireSerieSalairesEconomiqueAnalyse20260922_(periodes,operations){
     const montant=Number(o&&o.montant||0);if(!Number.isFinite(montant)||montant<=0)return;
     const d=dateImputationSalaireAnalyseSeries20260922_(o);if(!d)return;
     const idx=(periodes||[]).findIndex(function(p){
-      const cle=clePeriodeAnalyseSeries20260922_(p),ym=Utilities.formatDate(d,Session.getScriptTimeZone(),'yyyy-MM');
-      return cle===ym;
+      return d>=new Date(p.debut)&&d<=new Date(p.fin);
     });
     if(idx>=0)vals[idx]+=montant;
   });
@@ -181,7 +175,9 @@ function construireSerieSalairesEconomiqueAnalyse20260922_(periodes,operations){
 
 function construireSeriesFluxAnalysesBudgetSoft20260922_(periodes,operations,categories,charges){
   const periodesVent=(periodes||[]).map(function(p){return{debut:p.debut,fin:p.fin};});
-  const ops=(operations||[]).map(function(o){const x=Object.assign({},o);if(typeof categorieCibleBudgetSoft_==='function')x.categorie=categorieCibleBudgetSoft_(x.categorie);return x;});
+  const finJour=new Date();finJour.setHours(23,59,59,999);
+  const ops=(operations||[]).filter(o=>!previsionAnalyse20261227_(o) &&
+    (Number(o.montant)<0 || dateAnalyseSeries20260922_(o.date_comptable||o.date)<=finJour)).map(function(o){const x=Object.assign({},o);if(typeof categorieCibleBudgetSoft_==='function')x.categorie=categorieCibleBudgetSoft_(x.categorie);return x;});
   let canon=null;try{canon=typeof chargerCanonCerbereV1==='function'?chargerCanonCerbereV1():null;}catch(e){canon=null;}
   const p0Cats=new Set((canon&&canon.postes||[]).map(function(x){return String(x&&x.categorie||'').trim();}).filter(Boolean));
   const vent=construireVentilationOperationsBudgetSoft_(ops,categories||[],periodesVent,p0Cats);
@@ -205,7 +201,7 @@ function construireSeriesFluxAnalysesBudgetSoft20260922_(periodes,operations,cat
     if(!cfId&&typeof chargeFixeLieeOperation20260828_==='function')cfId=String(chargeFixeLieeOperation20260828_(o)||'').trim();
     if(!cfId||!cfVals[cfId])return;
     const d=dateImputationChargeFixeAnalyse20260924_(o,cfId,chargesById);
-    if(!d)return;
+    if(!d||d>finJour)return;
     const idx=(periodes||[]).findIndex(function(p){const a=dateAnalyseSeries20260922_(p.debut),z=dateAnalyseSeries20260922_(p.fin);return a&&z&&d>=a&&d<=z;});
     if(idx>=0)cfVals[cfId][idx]+=Math.abs(m);
   });
@@ -221,7 +217,7 @@ function construireSeriesFluxAnalysesBudgetSoft20260922_(periodes,operations,cat
   });
 
   return{
-    revenus:Object.assign({titre:'Revenus',unite:'€',source:'Operations · revenus économiques',doctrine:'Réel économique par cycle ; une ligne par catégorie canonique de revenu.'},seriesDepuisMatriceAnalyse20260922_(periodes,revenuCanon,revenusVals,'Total revenus')),
+    revenus:Object.assign({titre:'Revenus',unite:'€',source:'Operations · revenus économiques',doctrine:'Revenus réalisés par cycle financé, paies anticipées décalées au début du cycle.'},seriesDepuisMatriceAnalyse20260922_(periodes,revenuCanon,revenusVals,'Total revenus')),
     chargesFixes:Object.assign({titre:'Charges fixes',unite:'€',source:'Operations · rapprochements Charges_fixes',doctrine:'Réel bancaire explicitement rattaché aux charges fixes ; total + une ligne par catégorie de charge fixe.'},seriesDepuisMatriceAnalyse20260922_(periodes,Object.keys(cfParCategorie).sort(function(a,b){return a.localeCompare(b,'fr');}),cfParCategorie,'Total charges fixes')),
     pilotable:Object.assign({titre:'Dépenses pilotables',unite:'€',source:'OperationsVentilation · P0 Cerbère',doctrine:'Même classification P0 que Cerbère ; CB imputées à la date d’achat, Santé nette, charges fixes exclues.'},seriesDepuisMatriceAnalyse20260922_(periodes,Object.keys(pilotVals).sort(function(a,b){return a.localeCompare(b,'fr');}),pilotVals,'Total pilotable'))
   };
@@ -257,6 +253,8 @@ function referencesExactesCreditAnalyse20260929_(credit){
   try{if(typeof referenceReleveFloa20260916_==='function')ajouter(referenceReleveFloa20260916_(credit),'relevé exact FLOA');}catch(e){}
   try{if(typeof referenceReleveOney20260916_==='function')ajouter(referenceReleveOney20260916_(credit),'relevé exact Oney');}catch(e){}
   try{if(typeof referenceSiteCofidis20260915_==='function')ajouter(referenceSiteCofidis20260915_(credit),'référence exacte espace Cofidis');}catch(e){}
+  if(typeof referenceContractuelleCreditRattrapage20260915_==='function' && credit.statut_documentaire==='documente')
+    ajouter(referenceContractuelleCreditRattrapage20260915_(credit));
   return refs.sort(function(a,b){return a.date-b.date;});
 }
 function capitalCreditHistoriqueAnalyse20260929_(credit,cible,journal){

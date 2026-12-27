@@ -29,6 +29,15 @@ function referenceContractuelleCreditRattrapage20260915_(credit){
   const dateDoc=instant&&!isNaN(instant)?Utilities.formatDate(instant,Session.getScriptTimeZone(),'yyyy-MM-dd'):String(brute||'').slice(0,10);
   const sourceDoc=String(credit&&credit.source_reference_documentaire||'');
   const capitalDoc=Number(credit&&credit.capital_reference_documentaire);
+  // Échéancier rectificatif après remboursement partiel, hors renouvelables.
+  if(credit && credit.statut_documentaire==='documente' &&
+     credit.type_credit==='amortissable' && /échéancier/i.test(sourceDoc) &&
+     /^20\d{2}-\d{2}-\d{2}$/.test(dateDoc) && credit.capital_reference_documentaire!=='' &&
+     credit.capital_reference_documentaire!=null && Number.isFinite(capitalDoc) && capitalDoc>=0){
+    const jour=dateIsoRattrapageCredit20260915_(dateDoc);
+    if(jour && jour<=new Date() && Utilities.formatDate(jour,Session.getScriptTimeZone(),'yyyy-MM-dd')===dateDoc)
+      return {date:jour,capital:capitalDoc,source:sourceDoc};
+  }
   // Le capital constaté prime sur les commentaires historiques. Les
   // ventilations ultérieures restent simulées sans échéancier officiel.
   if(credit&&credit.statut_documentaire==='solde_confirme_echeancier_simule'&&

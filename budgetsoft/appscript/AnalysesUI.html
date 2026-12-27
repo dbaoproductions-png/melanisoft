@@ -77,16 +77,17 @@ function rendreAnalyseGenerale(d,zone){
   const evolutionTexte=couranteComplete?`${formatEvolution(d.indicateurs.evolutionDepenses)} depuis la période précédente`:'Cycle en cours · comparaison différée à la clôture';
   const baseTexte=i.nombre===1?'1 période complète':`${i.nombre} périodes complètes`;
   zone.innerHTML=`
+    <p class="helper-text">Salaires affectés au cycle financé. Dépenses brutes à la date du débit, hors prévisions manuelles provisoires. Les courbes pilotables utilisent la date d’achat des cartes. Les remboursements santé et Pluxee figurent dans le détail.</p>
     <div class="cards analyses-metrics">
       <article class="card metric-card"><span>Revenus moyens</span><strong>${money.format(i.revenusMoyens)}</strong><small>Sur ${baseTexte}</small></article>
       <article class="card metric-card"><span>Dépenses moyennes</span><strong>${money.format(i.depensesMoyennes)}</strong><small>${evolutionTexte}</small></article>
-      <article class="card metric-card"><span>Épargne moyenne</span><strong>${money.format(i.epargneMoyenne)}</strong><small>Taux moyen ${Number(i.tauxEpargneMoyen||0).toLocaleString('fr-FR')} %</small></article>
+      <article class="card metric-card"><span>Solde moyen du cycle</span><strong>${money.format(i.epargneMoyenne)}</strong><small>Solde / revenus ${Number(i.tauxEpargneMoyen||0).toLocaleString('fr-FR')} %</small></article>
     </div>
     <div class="analysis-grid">
       <section class="analysis-block"><h3>Revenus et dépenses</h3><div class="flow-chart">${d.periodes.map(p=>`<div class="flow-column"><div class="flow-bars"><span class="flow-bar income" style="height:${Math.max(3,p.revenus/maxFlux*150)}px"></span><span class="flow-bar expense" style="height:${Math.max(3,p.depenses/maxFlux*150)}px"></span></div><small>${echapper(courtLibelleAnalyse(p.libelle))}${p.periodeComplete===false?' *':''}</small><strong class="${p.solde>=0?'amount-positive':'amount-negative'}">${money.format(p.solde)}</strong></div>`).join('')}</div><div class="analysis-legend"><span>■ Revenus</span><span>■ Dépenses</span>${d.courante&&d.courante.periodeComplete===false?'<span>* cycle en cours</span>':''}</div></section>
-      <section class="analysis-block"><h3>Dépenses par catégorie</h3>${d.categories.length?`<div class="category-analysis">${d.categories.slice(0,8).map(c=>`<div class="category-analysis-row"><div><strong>${echapper(c.nom)}</strong><small>${Number(c.part).toLocaleString('fr-FR')} %</small></div><div class="analysis-track"><span style="width:${Math.max(2,c.montant/maxCategorie*100)}%"></span></div><strong>${money.format(c.montant)}</strong></div>`).join('')}</div>`:'<div class="empty-state">Aucune dépense sur la période.</div>'}</section>
+      <section class="analysis-block"><h3>Dépenses du cycle par catégorie</h3>${d.categories.length?`<div class="category-analysis">${d.categories.map(c=>`<div class="category-analysis-row"><div><strong>${echapper(c.nom)}</strong><small>${Number(c.part).toLocaleString('fr-FR')} %</small></div><div class="analysis-track"><span style="width:${Math.max(2,c.montant/maxCategorie*100)}%"></span></div><strong>${money.format(c.montant)}</strong></div>`).join('')}</div>`:'<div class="empty-state">Aucune dépense sur la période.</div>'}</section>
     </div>
-    <section class="analysis-block analysis-alerts"><h3>Écarts au budget</h3>${d.alertes.length?d.alertes.map(a=>`<div class="account-row"><div><strong>${echapper(a.poste)}</strong><small>${a.taux} % de l’enveloppe consommée</small></div><span>Prévu ${money.format(a.prevu)}</span><strong class="amount-negative">Dépassement ${money.format(Math.abs(a.ecart))}</strong></div>`).join(''):'<div class="empty-state">Aucune enveloppe budgétaire dépassée.</div>'}</section>`;
+    <section class="analysis-block analysis-alerts"><h3>Écarts au budget</h3>${d.alertes.length?d.alertes.map(a=>`<div class="account-row"><div><strong>${echapper(a.poste)}</strong><small>${a.taux} % de l’enveloppe consommée</small></div><span>Prévu ${money.format(a.prevu)}</span><strong class="amount-negative">Dépassement ${money.format(Math.abs(a.ecart))}</strong></div>`).join(''):'<div class="empty-state">'+(d.budgetRenseigne?'Aucune enveloppe budgétaire dépassée.':'Aucune enveloppe renseignée pour ce cycle. Comparaison indisponible.')+'</div>'}</section>`;
 }
 
 function rendreAnalyseRecettes(d,zone){
@@ -95,17 +96,17 @@ function rendreAnalyseRecettes(d,zone){
   const prod=f.producteurs||{};
   zone.innerHTML=`
     <div class="cards analyses-metrics analyses-metrics-4">
-      <article class="card metric-card"><span>Revenus économiques</span><strong>${money.format(f.revenusEconomiques)}</strong><small>${money.format(f.moyenneMensuelle)}/mois</small></article>
+      <article class="card metric-card"><span>Revenus des cycles sélectionnés</span><strong>${money.format(f.revenusEconomiques)}</strong><small>${money.format(f.moyenneMensuelle)}/mois sur ${f.baseMoyenneMensuelle} cycles complets</small></article>
       <article class="card metric-card"><span>Revenus structurels</span><strong>${money.format(f.revenusStructurels)}</strong><small>France Travail inclus dans l’activité intermittente</small></article>
       <article class="card metric-card"><span>Part variable</span><strong>${Number(f.partVariable||0).toLocaleString('fr-FR',{maximumFractionDigits:1})} %</strong><small>Revenus structurels variables compris</small></article>
-      <article class="card metric-card warning-card"><span>Dépendance au crédit</span><strong>${money.format(f.creditsTresorerie)}</strong><small>${f.moisAvecSauvetage} mois concernés · ${Number(f.dependanceCredit||0).toLocaleString('fr-FR',{maximumFractionDigits:1})} % des revenus</small></article>
+      <article class="card metric-card warning-card"><span>Crédits de trésorerie reçus</span><strong>${money.format(f.creditsTresorerie)}</strong><small>${f.moisAvecSauvetage} cycles, travaux compris · ${Number(f.dependanceCredit||0).toLocaleString('fr-FR',{maximumFractionDigits:1})} % des revenus</small></article>
     </div>
     <div class="analysis-grid">
       <section class="analysis-block"><h3>Producteurs de revenus</h3>${barresSimplesAnalyse([['Patrick',prod.Patrick||0],['Madame',prod.Madame||0],['Foyer',prod.Foyer||0]])}</section>
       <section class="analysis-block"><h3>Sources</h3>${barresSimplesAnalyse((f.sources||[]).map(x=>[x.nom,x.montant]))}</section>
     </div>
     <section class="analysis-block analysis-alerts"><h3>Références actuelles</h3>
-      <div class="account-row"><div><strong>Salaire Patrick</strong><small>Dernier salaire net versé sur le compte</small></div><strong>${money.format(r.references.salairePatrick||0)}</strong></div>
+      <div class="account-row"><div><strong>Salaire Patrick</strong><small>Dernier salaire encaissé, même si affecté au cycle suivant</small></div><strong>${money.format(r.references.salairePatrick||0)}</strong></div>
       <div class="account-row"><div><strong>Foncier</strong><small>Appartement + garage</small></div><strong>${money.format((r.references.loyerAppartement||0)+(r.references.garage||0))}/mois</strong></div>
       <div class="account-row"><div><strong>Pluxee</strong><small>Avantage affecté · mois de carence : mai</small></div><strong>${money.format(r.references.pluxeeMensuel||0)}/mois</strong></div>
     </section>`;
@@ -120,7 +121,7 @@ function rendreAnalyseDepenses(d,zone){
       <article class="card metric-card"><span>Courses réelles</span><strong>${money.format(a.coursesReelles)}</strong><small>Banque + Pluxee</small></article>
       <article class="card metric-card"><span>Restaurants réels</span><strong>${money.format(a.restaurantsReels)}</strong><small>Banque + Pluxee</small></article>
       <article class="card metric-card"><span>Santé nette</span><strong>${money.format(s.coutNet)}</strong><small>Soins + couverture − remboursements</small></article>
-      <article class="card metric-card"><span>Charges fixes</span><strong>${money.format(x.fixes.montantMensuelReference||0)}/mois</strong><small>${x.fixes.nombre} charge(s) active(s) · référence mensuelle</small></article>
+      <article class="card metric-card"><span>Charges fixes</span><strong>${money.format(x.fixes.montantMensuelReference||0)}/mois</strong><small>${x.fixes.nombre} charges du cycle · référence mensualisée</small></article>
     </div>
     <div class="analysis-grid">
       <section class="analysis-block"><h3>Alimentation</h3>
@@ -132,12 +133,13 @@ function rendreAnalyseDepenses(d,zone){
       </section>
       <section class="analysis-block"><h3>Santé</h3>
         <div class="account-row"><div><strong>Soins bruts</strong></div><strong>${money.format(s.soinsBruts)}</strong></div>
-        <div class="account-row"><div><strong>Couverture MNT + Audiens</strong></div><strong>${money.format(s.couvertureMntAudiens)}</strong></div>
+        <div class="account-row"><div><strong>Couverture MNT, Audiens et Aésio</strong></div><strong>${money.format(s.couvertureMntAudiens)}</strong></div>
         <div class="account-row"><div><strong>Remboursements</strong></div><strong class="amount-positive">− ${money.format(s.remboursements)}</strong></div>
         <div class="account-row total-row"><div><strong>Coût net santé</strong></div><strong>${money.format(s.coutNet)}</strong></div>
       </section>
     </div>
-    <section class="analysis-block analysis-alerts"><h3>Regroupements thématiques</h3>${barresSimplesAnalyse((f.themes||[]).map(x=>[x.nom,x.montant]))}</section>`;
+    <section class="analysis-block"><h3>Financement estimé</h3><p class="helper-text">Estimation forfaitaire de la part de capital (${Number((f.financement?.ratioCapitalEstime||0)*100).toLocaleString('fr-FR',{maximumFractionDigits:2})} %). Ces montants ne s’ajoutent pas aux dépenses.</p>${(f.themes||[]).filter(t=>['Capital remboursé estimé','Réinjections de crédit','Désendettement net estimé'].includes(t.nom)).map(t=>'<p>'+echapper(t.nom)+' · '+money.format(t.montant)+'</p>').join('')}</section>
+    <section class="analysis-block analysis-alerts"><h3>Dépenses par thème</h3>${barresSimplesAnalyse((f.themes||[]).filter(t=>!['Capital remboursé estimé','Réinjections de crédit','Désendettement net estimé'].includes(t.nom)).map(x=>[x.nom,x.montant]))}</section>`;
 }
 
 
@@ -268,7 +270,7 @@ function rendreAnalyseCourbes(d,zone){
 
 function barresSimplesAnalyse(lignes){
   const max=Math.max(1,...lignes.map(x=>Number(x[1]||0)));
-  return `<div class="category-analysis">${lignes.map(x=>`<div class="category-analysis-row"><div><strong>${echapper(x[0])}</strong></div><div class="analysis-track"><span style="width:${Math.max(2,Number(x[1]||0)/max*100)}%"></span></div><strong>${money.format(Number(x[1]||0))}</strong></div>`).join('')}</div>`;
+  return `<div class="category-analysis">${lignes.map(x=>`<div class="category-analysis-row"><div><strong>${echapper(x[0])}</strong></div><div class="analysis-track"><span style="width:${Math.max(0,Number(x[1]||0)/max*100)}%"></span></div><strong>${money.format(Number(x[1]||0))}</strong></div>`).join('')}</div>`;
 }
 
 function installerStylesAnalyses(){
