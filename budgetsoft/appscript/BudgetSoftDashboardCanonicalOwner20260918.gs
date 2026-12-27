@@ -114,9 +114,12 @@ function composerDashboardSyntheseBudgetSoft20260907_(ctx){
     const a=new Date(String(cible.debut)+'T12:00:00'),b=new Date(String(cible.fin)+'T12:00:00');
     if(isNaN(a.getTime())||isNaN(b.getTime()))return;
     const mi=Utilities.formatDate(new Date(a.getTime()+Math.floor((b.getTime()-a.getTime())/2)),Session.getScriptTimeZone(),'yyyy-MM-dd');
-    cible.detailsCartes.milieu=mi;
-    cible.soldeMiCycle=Number(pointProjectionTresorerieUnifiee20260907_(proj,mi));
-    cible.soldeFinCycle=Number(pointProjectionTresorerieUnifiee20260907_(proj,cible.fin));
+    const courant=cible===r.courtTerme;
+    const jourMi=courant&&cible.detailsCartes.milieu||mi;
+    cible.detailsCartes.milieu=jourMi;
+    // Un point de projection antérieur à la référence renverrait le solde du jour.
+    if(!courant||jourMi>cible.dateReference)cible.soldeMiCycle=Number(pointProjectionTresorerieUnifiee20260907_(proj,jourMi));
+    if(!courant||cible.fin>cible.dateReference)cible.soldeFinCycle=Number(pointProjectionTresorerieUnifiee20260907_(proj,cible.fin));
     if(cible!==r.courtTerme)cible.soldeJ1=Number(pointProjectionTresorerieUnifiee20260907_(proj,cible.debut));
     cible.sourceSoldesPrevisionnels='projectionEtendue canonique';
     cible.proprietaireSoldesPrevisionnels='construireTrajectoireTresorerieCanoniqueBudgetSoft20260907';

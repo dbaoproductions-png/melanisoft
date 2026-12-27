@@ -175,6 +175,12 @@ function composerDashboardSyntheseSourceBudgetSoft20260907_(ctx){
   precedent.detailsCartes={milieu:isoDashboardSynthese20260907_(milieuPrec),
     salairesReserves:opValides.filter(o=>dateOp(o)>=cp.debut&&dateOp(o)<=cp.fin&&paieReserveeApres20261227_(o,cp.fin)).map(ligneReelleDetail),
     reel:opValides.filter(o=>dateOp(o)>=cp.debut&&dateOp(o)<=cp.fin&&!paieReserveeApres20261227_(o,cp.fin)).map(ligneReelleDetail)};
+  const salairePrec=salaireAvantCycleBudgetSoft20261221_(opValides,cp.debut);
+  if(salairePrec){
+    precedent.detailsCartes.salaireOuverture=ligneReelleDetail(salairePrec);
+    precedent.revenus=arrDashboardSynthese20260907_(precedent.revenus+signeDashboardSynthese20260907_(salairePrec));
+  }
+  precedent.operations=precedent.detailsCartes.reel.length+precedent.detailsCartes.salairesReserves.length;
   suivant.detailsCartes={projection:projEntre(cs.debut,cs.fin).lignes.map(ligneProjeteeDetail)};
   return{ok:true,version:BUDGETSOFT_DASHBOARD_SYNTHESE_VERSION,versionCorrection:'3.3',sourceBudgetSoft:'composition_snapshot',doctrine:'Dashboard de synthèse : aucune vérité métier recalculée quand un propriétaire BudgetSoft/Cerbère existe ; une projection indisponible est affichée comme telle plutôt qu’inventée. Historique : solde J1 = solde d’ouverture avant les opérations du premier jour.',courtTerme:courant,cycleSuivant:suivant,cyclePrecedent:precedent,provenance:{solde:'tresorerieComptable',previsionsCourant:'projectionEtendue',previsionsCycleSuivant:'Cerbère/Cerbère Express uniquement ; soldes masqués tant que la trésorerie future complète n’a pas de propriétaire fiable',pilotable:'cerbereExpress',cbDifferees:'Operations canoniques · CB différées déjà engagées dont le débit comptable tombe après la fin du cycle et avant la fin du mois',historique:'Operations canoniques + solde canonique ; frontière J1 en ouverture'}};
 }
