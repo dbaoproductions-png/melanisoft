@@ -39,7 +39,7 @@ function revenusConstatesCycleCerbereRevenueDueOwner20260922_(debut,fin){
   ops.forEach(function(o){
     if(rattachement&&String(o.compte)!==String(rattachement.compte))return;
     const m=Number(o&&o.montant||0);if(!Number.isFinite(m)||m<=0)return;
-    const d=dateCerbereRevenueDueOwner20260919_(o&&(o.date_comptable||o.date||o.date_operation));if(!d||d<debut||d>fin)return;
+    const d=dateCerbereRevenueDueOwner20260919_(o&&(o.date_comptable||o.date||o.date_operation));if(!d||d<debut||d>fin||paieReserveeApres20261227_(o,fin))return;
     const cat=String(o&&o.categorie||'').trim(),type=types[cat]||String(o&&o.type||'').trim().toLowerCase();
     const revenuEconomique=type==='revenu';
     const remboursementSante=cat==='Remboursements santé';

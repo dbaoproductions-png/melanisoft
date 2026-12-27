@@ -58,6 +58,21 @@ function decomposerTrajectoireTresorerieCanoniqueBudgetSoft20260907_(r){
 }
 
 /** Propriétaire canonique BudgetSoft du prévisionnel bancaire. */
+function retirerPrevisionPaieRecue20261227_(lignes,operations,reference){
+  const payees=new Set();
+  (operations||[]).forEach(o=>{
+    const cycle=cyclePaieAnticipee20261227_(o);
+    if(cycle&&dateDashboardSynthese20260907_(o.date_comptable||o.date)<=reference)payees.add(cycle);
+  });
+  return (Array.isArray(lignes)?lignes:[]).filter(l=>{
+    if(!payees.size||l.source!=='revenu_recurrent'||!(Number(l.montantSigne)>0)||
+       !/^salaires?$/i.test(String(l.categorie||l.libelle||'').trim()))return true;
+    const jour=dateDashboardSynthese20260907_(l.date);
+    if(!jour||jour.getDate()<27)return true;
+    return !payees.has(isoDashboardSynthese20260907_(jour).slice(0,7)+'-28');
+  });
+}
+
 function construireTrajectoireTresorerieCanoniqueBudgetSoft20260907(dateCible,cerberePrecharge,ctx){
   if(typeof chargerTresoreriePrevisionnelle20260901!=='function')return{ok:false,version:BUDGETSOFT_TREASURY_CANONICAL_20260907_VERSION,erreur:'Moteur doctrinal 20260901 absent.'};
   const r=chargerTresoreriePrevisionnelle20260901(dateCible,cerberePrecharge,ctx);
@@ -81,7 +96,7 @@ function construireTrajectoireTresorerieCanoniqueBudgetSoft20260907(dateCible,ce
   const dus=typeof occurrencesRecettesCertainesDuesRevenuePublicationFix20260922_==='function'
     ?occurrencesRecettesCertainesDuesRevenuePublicationFix20260922_(reference,debutCycle,finCycle)
     :[];
-  const lignes=Array.isArray(r.lignes)?r.lignes.slice():[];
+  const lignes=retirerPrevisionPaieRecue20261227_(r.lignes,ctx&&ctx.operationsPaie,reference);
   const report=new Date(reference);report.setDate(report.getDate()+1);report.setHours(12,0,0,0);
   const ajoutes=[];
 

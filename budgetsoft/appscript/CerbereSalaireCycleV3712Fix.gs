@@ -35,8 +35,11 @@ function appliquerConventionSalaireTousCyclesV3712_(base){
 
     const candidats=operations.map(o=>({o:o,d:jourCivilV3712_(dateOperationBanqueV377_(o))}))
       .filter(x=>x.d&&Number(x.o&&x.o.montant||0)>0&&normaliserV377_(x.o&&x.o.categorie)==='salaires')
-      .filter(x=>Math.abs((x.d-debut)/86400000)<=1)
-      .sort((a,b)=>Math.abs(a.d-debut)-Math.abs(b.d-debut));
+      .filter(x=>{
+        const cycle=cyclePaieAnticipee20261227_(x.o);
+        return cycle?cycle===isoDashboardSynthese20260907_(debut):Math.abs((x.d-debut)/86400000)<=1;
+      })
+      .sort((a,b)=>Number(!!cyclePaieAnticipee20261227_(b.o))-Number(!!cyclePaieAnticipee20261227_(a.o))||Math.abs(a.d-debut)-Math.abs(b.d-debut));
     const candidat=candidats[0]||null;
 
     const hist=v.rt1Audit&&v.rt1Audit.canonEffectifParCategorie&&v.rt1Audit.canonEffectifParCategorie['Salaires'];

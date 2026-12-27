@@ -138,7 +138,7 @@ function reconstruireSnapshotGlobalSyntheseBudgetSoft20260907(origine){
       const projectionEtendue=prendre('projectionEtendue',()=>{
         if(typeof construireTrajectoireTresorerieCanoniqueBudgetSoft20260907!=='function')return{ok:false,erreur:'Propriétaire canonique de trésorerie absent.'};
         if(typeof sousVueTrajectoireTresorerieCanoniqueBudgetSoft20260910_!=='function')return{ok:false,erreur:'Sous-vue canonique anti-régression absente.'};
-        projectionCalculUnique=construireTrajectoireTresorerieCanoniqueBudgetSoft20260907(cibleCalculUnique,cerbereBase&&cerbereBase.ok!==false?cerbereBase:null,{comptes:comptes,tresorerieComptable:tresorerieComptable,pluxee:pluxee});
+        projectionCalculUnique=construireTrajectoireTresorerieCanoniqueBudgetSoft20260907(cibleCalculUnique,cerbereBase&&cerbereBase.ok!==false?cerbereBase:null,{operationsPaie:sources.Operations,comptes:comptes,tresorerieComptable:tresorerieComptable,pluxee:pluxee});
         if(!projectionCalculUnique||projectionCalculUnique.ok===false)return projectionCalculUnique;
         // Repli documentaire : le 28/10, la base Cerbere partagee peut omettre
         // le cycle termine le 27/10 alors que son debit CB reste du le 31/10.
@@ -412,12 +412,29 @@ function auditerSnapshotDashboardSynthesePublie20260907(){const s=chargerSnapsho
 // Un salaire explicitement affecté au cycle suivant finance son budget.
 // Le solde d'ouverture du compte l'inclut déjà. Seules les entrées du cycle
 // et les recettes projetées par la trésorerie peuvent augmenter P1.
+// Une paie anticipée reste sur le relevé bancaire. Seul le budget change de cycle.
+function cyclePaieAnticipee20261227_(o){
+  if(!o||o.categorie!=='Salaires'||!(Number(o.montant)>0)||!o.compte||o.source_bancaire==='manuel')return '';
+  const date=dateDashboardSynthese20260907_(o.date_comptable||o.date);
+  if(!date||!(o.date_comptable||o.date))return '';
+  const iso=isoDashboardSynthese20260907_(date);
+  const tag=String(o.commentaire||'').match(/\[SALAIRE_CYCLE:(\d{4}-\d\d-\d\d)\]/);
+  if(tag)return iso<tag[1]?tag[1]:'';
+  // Le flux bancaire peut remplacer la ligne provisoire et perdre son commentaire.
+  const motif=String(o.libelle_bancaire||'')+' '+String(o.libelle||'');
+  if(iso.slice(5,7)==='12'&&iso.slice(8)<'28'&&/MAIRIE\s+DE\s+TOULOUSE/i.test(motif)&&
+      /(?:PAYE|PAY)\s*12[\s/.-]*/i.test(motif)&&motif.includes(iso.slice(0,4)))return iso.slice(0,7)+'-28';
+  return '';
+}
+function paieReserveeApres20261227_(o,fin){
+  const cycle=cyclePaieAnticipee20261227_(o);
+  return !!cycle&&cycle>isoDashboardSynthese20260907_(fin);
+}
+
 function salaireAvantCycleBudgetSoft20261221_(ops,debut){
   if(!debut)return null;
-  const cle='[SALAIRE_CYCLE:'+isoDashboardSynthese20260907_(debut)+']';
-  const salaires=(ops||[]).filter(o=>String(o.commentaire||'').includes(cle)&&
-    o.categorie==='Salaires'&&o.compte&&Number(o.montant)>0&&o.source_bancaire!=='manuel'&&
-    (o.date_comptable||o.date)&&dateDashboardSynthese20260907_(o.date_comptable||o.date)<debut);
+  const cle=isoDashboardSynthese20260907_(debut);
+  const salaires=(ops||[]).filter(o=>cyclePaieAnticipee20261227_(o)===cle);
   if(salaires.length>1)throw new Error('Plusieurs salaires affectés au même cycle. Vérifier les rattachements.');
   return salaires[0]||null;
 }
@@ -438,7 +455,7 @@ function integrerSalaireAvantCycleBudgetSoft20261221_(base,sources,tres,projecti
   reel.forEach(o=>{
     if(comptes.size?!comptes.has(String(o.compte)):o.compte!==salaire.compte)return;
     const jour=dateDashboardSynthese20260907_(o.date_comptable||o.date);
-    if(!jour||jour<debut||jour>ref||jour>fin)return;
+    if(!jour||jour<debut||jour>ref||jour>fin||paieReserveeApres20261227_(o,fin))return;
     if(typeof operationReelleCanoniqueBudgetSoft20260906_==='function'&&!operationReelleCanoniqueBudgetSoft20260906_(o))return;
     const montant=signeDashboardSynthese20260907_(o);
     if(montant>0)encaisse+=Math.round(montant*100);
