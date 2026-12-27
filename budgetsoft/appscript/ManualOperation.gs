@@ -1,3 +1,21 @@
+// Ne confirmer au navigateur que la ligne effectivement relue dans le journal.
+function sauvegarderEtVerifierOperationBS(operation,tresorerie){
+  const saved=tresorerie?enregistrerOperationManuelle(operation):enregistrerLigne('Operations',operation);
+  const id=String(operation.id||saved&&saved.id||'');
+  if(!id)throw new Error('Identifiant absent après écriture. Vérifiez le journal avant de recommencer.');
+  SpreadsheetApp.flush();
+  const sheet=SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Operations');
+  const cols=TABLES.Operations;
+  const ids=sheet.getRange(2,cols.indexOf('id')+1,sheet.getLastRow()-1,1).getValues();
+  const i=ids.findIndex(r=>String(r[0])===id);
+  if(i<0)throw new Error('Opération introuvable après écriture.');
+  const raw=sheet.getRange(i+2,1,1,cols.length).getValues()[0];
+  const row=Object.fromEntries(cols.map((k,j)=>[k,serialiserValeur_(raw[j])]));
+  if(String(row.id)!==id||String(row.categorie||'').trim()!==String(operation.categorie||'').trim())
+    throw new Error('La catégorie relue dans le journal ne correspond pas au choix demandé.');
+  return row;
+}
+
 function enregistrerOperationManuelle(operation){
   if(!operation||typeof operation!=='object')throw new Error('Opération invalide.');
   const o=Object.assign({},operation),existante=o.id?lireTable_('Operations').find(x=>String(x.id)===String(o.id)):null;

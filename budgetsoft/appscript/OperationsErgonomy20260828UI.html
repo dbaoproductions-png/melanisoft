@@ -123,6 +123,13 @@
     });
   }
 
+  window.actualiserCacheOperationBS=function(row){
+    if(donneesOperationsCompletes?.Operations&&donneesOperationsCompletes.Operations!==state.data?.Operations){
+      const liste=donneesOperationsCompletes.Operations;
+      const i=liste.findIndex(o=>String(o.id)===String(row.id));
+      if(i<0)liste.push(row);else liste[i]=row;
+    }
+  };
   function chargerOperations(force){
     installerLimiteur();brancherResetLimite();masquerChargement();
     if(chargementOperations)return;

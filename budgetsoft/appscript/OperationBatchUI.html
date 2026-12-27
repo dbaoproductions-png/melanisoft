@@ -83,14 +83,27 @@
   function mettreAJourBarreLot_(){
     const n=selectionOperationsLot.size;
     const c=document.getElementById('operation-batch-count'),a=document.getElementById('operation-batch-apply'),e=document.getElementById('operation-batch-clear');
-    if(c)c.textContent=n+' sélectionnée'+(n>1?'s':'');if(a)a.disabled=!n;if(e)e.disabled=!n;
+    if(c)c.textContent=n+' sélectionnée'+(n>1?'s':'');if(a)a.disabled=!n||a.dataset.busy==='1';if(e)e.disabled=!n;
   }
 
   function appliquerCategorieLot_(){
     const ids=[...selectionOperationsLot],cat=document.getElementById('operation-batch-category')?.value||'',status=document.getElementById('operation-batch-status'),btn=document.getElementById('operation-batch-apply');
     if(!ids.length)return;if(!cat){status.textContent='Choisissez une catégorie.';return;}
-    btn.disabled=true;btn.textContent='Application…';status.textContent='Modification des opérations sélectionnées…';
-    google.script.run.withSuccessHandler(r=>{status.textContent=`${r.modifiees} opération(s) classée(s) en ${r.categorie}${r.dejaCorrectes?` · ${r.dejaCorrectes} déjà correcte(s)`:''}.`;selectionOperationsLot.clear();btn.textContent='Appliquer';if(typeof charger==='function')charger();setTimeout(()=>{mettreAJourBarreLot_();decorerListeLot_();},400);}).withFailureHandler(e=>{btn.disabled=false;btn.textContent='Appliquer';status.textContent='Erreur : '+(e.message||String(e));}).categoriserOperationsParLot(ids,cat);
+    if(btn.dataset.busy==='1')return;
+    btn.dataset.busy='1';btn.disabled=true;btn.textContent='Classement…';
+    status.setAttribute('role','status');status.textContent='Classement de '+ids.length+' opération(s) en '+cat+'…';
+    const echec=e=>{delete btn.dataset.busy;btn.disabled=false;btn.textContent='Appliquer';status.textContent='Classement non confirmé. '+(e?.message||String(e));};
+    try{google.script.run.withSuccessHandler(r=>{
+      if(!r||Number(r.modifiees||0)+Number(r.dejaCorrectes||0)!==ids.length||r.categorie!==cat){
+        echec('Toutes les lignes n’ont pas été confirmées. Actualisez la liste.');return;
+      }
+      delete btn.dataset.busy;btn.textContent='Appliquer';
+      const selection=new Set(ids.map(String));
+      (state.data.Operations||[]).forEach(o=>{if(selection.has(String(o.id))){o.categorie=cat;window.actualiserCacheOperationBS?.(o);}});
+      ids.forEach(id=>selectionOperationsLot.delete(id));
+      const message='Classement terminé · '+ids.length+' opération(s) en '+cat+'.';
+      status.textContent=message;recuOperationBS(message);mettreAJourBarreLot_();rendreListeOperations();
+    }).withFailureHandler(echec).categoriserOperationsParLot(ids,cat);}catch(e){echec(e);}
   }
 
   const ancienRendre=window.rendreListeOperations;

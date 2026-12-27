@@ -1,4 +1,10 @@
 <style>
+#bs-save-progress,#bs-save-receipt{padding:10px 14px;border-radius:10px;margin:12px 0;font-size:14px;line-height:1.45;background:#e4f6ef;color:#075b44;overflow-wrap:anywhere}
+#bs-save-receipt{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;box-shadow:0 4px 20px #0002;z-index:3000;pointer-events:none}
+#bs-save-progress[data-error],#bs-save-receipt[data-error]{background:#fff0df;color:#803700}
+#operation-form[aria-busy="true"] #bs-save-progress:before{content:"";display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;margin-right:9px;vertical-align:-2px;animation:bsOperationTour .8s linear infinite}
+@keyframes bsOperationTour{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#operation-form[aria-busy="true"] #bs-save-progress:before{animation:none}}
 .operation-label .bs-annotation{display:inline-block;margin:4px 4px 1px 0;padding:2px 8px;border-radius:8px;font-size:12px;line-height:1.45;font-weight:600;background:#edf1f5;color:#38485d}
 .operation-label .bs-annotation-date{background:#fff1d2;color:#70420a}
 .operation-label .bs-annotation-budget{background:#dff4e9;color:#125541}
@@ -21,6 +27,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   document.getElementById('close-operation-modal').addEventListener('click',fermerOperation);
   document.getElementById('cancel-operation').addEventListener('click',fermerOperation);
   document.getElementById('operation-form').addEventListener('submit',enregistrerOperation);
+  document.getElementById('operation-category').addEventListener('change',()=>{
+    if(!sauvegardeActiveBS)messageOperationBS('Catégorie modifiée. Cliquez sur « Enregistrer » pour valider.');
+  });
   document.getElementById('operation-modal').addEventListener('click',e=>{if(e.target.id==='operation-modal')fermerOperation();});
   document.getElementById('add-fixed-charge-button').addEventListener('click',()=>ouvrirChargeFixe());
   document.getElementById('close-fixed-charge-modal').addEventListener('click',fermerChargeFixe);
@@ -161,7 +170,64 @@ function annotationDetailBS(o){
   const a=annotationOperationBS(o);
   return [...a.infos.map(i=>i.titre+' · '+i.aide),a.note].filter(Boolean).join('\n');
 }
+let sauvegardeActiveBS=null,minuterieRecuBS;
+function messageOperationBS(texte,erreur=false){
+  const el=document.getElementById('bs-save-progress');
+  el.textContent=texte;el.hidden=!texte;el.toggleAttribute('data-error',erreur);
+}
+function recuOperationBS(texte,erreur=false){
+  const el=document.getElementById('bs-save-receipt');
+  clearTimeout(minuterieRecuBS);
+  el.textContent=texte;el.hidden=!texte;el.toggleAttribute('data-error',erreur);
+  if(texte)minuterieRecuBS=setTimeout(()=>{el.hidden=true;},erreur?15000:7000);
+}
+function demanderSauvegardeBS(operation,tresorerie){
+  if(sauvegardeActiveBS)return;
+  const q=id=>document.getElementById(id),form=q('operation-form'),btn=q('save-operation');
+  const controls=[...form.querySelectorAll('input,select,textarea,button'),q('close-operation-modal')].filter(el=>!el.disabled);
+  const ticket={};sauvegardeActiveBS=ticket;
+  const cat=operation.categorie||'Sans catégorie';
+  recuOperationBS('');messageOperationBS('Enregistrement et vérification de la catégorie « '+cat+' »…');
+  controls.forEach(el=>el.disabled=true);form.setAttribute('aria-busy','true');btn.textContent='Enregistrement…';
+  const lent=setTimeout(()=>messageOperationBS('Toujours en cours. BudgetSoft attend la confirmation du journal.'),8000);
+  const long=setTimeout(()=>{
+    ticket.fermeture=true;q('close-operation-modal').disabled=false;
+    messageOperationBS('Confirmation en attente. Vous pouvez fermer cette fenêtre avec ×. Vérifiez le journal avant toute nouvelle saisie.',true);
+  },60000);
+  function finir(){
+    if(sauvegardeActiveBS!==ticket)return false;
+    clearTimeout(lent);clearTimeout(long);sauvegardeActiveBS=null;
+    controls.forEach(el=>el.disabled=false);form.removeAttribute('aria-busy');btn.textContent='Enregistrer';return true;
+  }
+  function erreur(e){
+    if(!finir())return;
+    const msg='Enregistrement non confirmé. '+String(e?.message||e||'Vérifiez le journal avant de réessayer.');
+    if(q('operation-modal').classList.contains('hidden'))recuOperationBS(msg,true);
+    else messageOperationBS(msg,true);
+  }
+  function succes(row){
+    if(!row?.id||(operation.id&&String(row.id)!==String(operation.id))||
+       String(row.categorie||'').trim()!==String(operation.categorie||'').trim())
+      return erreur('La catégorie n’a pas pu être vérifiée. Vérifiez le journal.');
+    if(!finir())return;
+    messageOperationBS('');fermerOperation();
+    const texte='Enregistré · '+operation.libelle+' · '+cat;
+    try{
+      const liste=state.data.Operations;
+      const i=liste.findIndex(o=>String(o.id)===String(row.id));
+      if(i<0)liste.push(row);else liste[i]=row;
+      window.actualiserCacheOperationBS?.(row);
+      rendreListeOperations();
+      const filtre=q('operation-category-filter');
+      const retire=filtre?.value==='__sans__'&&operation.categorie&&i>=0;
+      recuOperationBS(texte+(retire?' · Retirée de la liste « Sans catégorie ».':''));
+    }catch(e){recuOperationBS(texte+'. Actualisez la liste pour voir la modification.',true);}
+  }
+  try{google.script.run.withSuccessHandler(succes).withFailureHandler(erreur).sauvegarderEtVerifierOperationBS(operation,tresorerie);}
+  catch(e){erreur(e);}
+}
 function ouvrirNoteBS(o){
+  messageOperationBS('');recuOperationBS('');
   const t=document.getElementById('operation-comment'),a=annotationOperationBS(o);
   t.value=a.note;
   t.bsOriginal={id:String(o?.id||''),a};
@@ -176,9 +242,9 @@ function enregistrerNoteBS(){
   return [...a.codes,...a.textes,note].filter(Boolean).join(' ');
 }
 function ouvrirOperation(operation){document.getElementById('operation-form').reset();rendreOperationsPage();document.getElementById('operation-id').value=operation?.id||'';document.getElementById('operation-date').value=dateInput(operation?.date);document.getElementById('operation-type').value=operation?.type||'depense';document.getElementById('operation-label').value=operation?.libelle||'';document.getElementById('operation-amount').value=Math.abs(nombre(operation?.montant)).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});document.getElementById('operation-account').value=operation?.compte||'';document.getElementById('operation-category').value=operation?.categorie||'';ouvrirNoteBS(operation);document.getElementById('operation-modal-title').textContent=operation?'Modifier l’opération':'Ajouter une opération';document.getElementById('operation-modal').classList.remove('hidden');setTimeout(()=>document.getElementById('operation-label').focus(),50);}
-function fermerOperation(){document.getElementById('operation-modal').classList.add('hidden');}
+function fermerOperation(){if(sauvegardeActiveBS&&!sauvegardeActiveBS.fermeture)return;if(sauvegardeActiveBS)recuOperationBS('Enregistrement en attente. Si la connexion a été interrompue, rechargez la page et vérifiez le journal.',true);document.getElementById('operation-modal').classList.add('hidden');}
 function modifierOperation(id){const operation=(state.data.Operations||[]).find(o=>String(o.id)===String(id));if(operation)ouvrirOperation(operation);}
-function enregistrerOperation(e){e.preventDefault();const operation={id:document.getElementById('operation-id').value,date:document.getElementById('operation-date').value,libelle:document.getElementById('operation-label').value.trim(),categorie:document.getElementById('operation-category').value,compte:document.getElementById('operation-account').value,montant:nombre(document.getElementById('operation-amount').value),type:document.getElementById('operation-type').value,commentaire:enregistrerNoteBS()};if(!operation.libelle||!operation.compte){afficherErreur('Le libellé et le compte sont obligatoires.');return;}document.getElementById('save-operation').disabled=true;google.script.run.withSuccessHandler(()=>{document.getElementById('save-operation').disabled=false;fermerOperation();charger();ouvrirVue('operations');}).withFailureHandler(err=>{document.getElementById('save-operation').disabled=false;afficherErreur(err.message||String(err));}).enregistrerLigne('Operations',operation);}
+function enregistrerOperation(e){e.preventDefault();const operation={id:document.getElementById('operation-id').value,date:document.getElementById('operation-date').value,libelle:document.getElementById('operation-label').value.trim(),categorie:document.getElementById('operation-category').value,compte:document.getElementById('operation-account').value,montant:nombre(document.getElementById('operation-amount').value),type:document.getElementById('operation-type').value,commentaire:enregistrerNoteBS()};if(!operation.libelle||!operation.compte){messageOperationBS('Le libellé et le compte sont obligatoires.',true);return;}demanderSauvegardeBS(operation,false);}
 function supprimerOperation(id){if(!confirm('Supprimer définitivement cette opération ?'))return;google.script.run.withSuccessHandler(()=>{charger();ouvrirVue('operations');}).withFailureHandler(err=>afficherErreur(err.message||String(err))).supprimerLigne('Operations',id);}
 
 function rendreChargesFixes(){

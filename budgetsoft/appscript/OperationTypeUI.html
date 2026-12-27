@@ -36,13 +36,12 @@
       type:choix==='tresorerie_sortie'?'depense':'revenu',
       commentaire:enregistrerNoteBS()
     };
-    if(!operation.libelle||!operation.compte){if(typeof afficherErreur==='function')afficherErreur('Le libellé et le compte sont obligatoires.');return;}
+    if(!operation.libelle||!operation.compte){messageOperationBS('Le libellé et le compte sont obligatoires.',true);return;}
     const catType=typeCategorie_(operation.categorie);
     if(!['tresorerie','epargne'].includes(catType)){
-      if(typeof afficherErreur==='function')afficherErreur('Pour un mouvement de trésorerie, choisissez une catégorie de type trésorerie ou épargne.');return;
+      messageOperationBS('Pour un mouvement de trésorerie, choisissez une catégorie de type trésorerie ou épargne.',true);return;
     }
-    document.getElementById('save-operation').disabled=true;
-    google.script.run.withSuccessHandler(()=>{document.getElementById('save-operation').disabled=false;if(typeof fermerOperation==='function')fermerOperation();if(typeof charger==='function')charger();if(typeof ouvrirVue==='function')ouvrirVue('operations');}).withFailureHandler(err=>{document.getElementById('save-operation').disabled=false;if(typeof afficherErreur==='function')afficherErreur(err.message||String(err));}).enregistrerOperationManuelle(operation);
+    demanderSauvegardeBS(operation,true);
   };
 })();
 </script>
