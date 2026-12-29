@@ -1,6 +1,6 @@
 # BudgetSoft — Supradoctrine fonctionnelle
 
-**Version : 2026-12-27**
+**Version : 2026-12-29**
 
 Ce document est normatif. Il précise et, en cas de contradiction, prévaut sur les formulations historiques de `BUDGETSOFT_DOCTRINE.md`, `docs/DOCTRINE_BUDGETSOFT.md` et des doctrines de modules antérieures.
 
@@ -387,3 +387,19 @@ Le billet aide le foyer à comprendre sa situation, à anticiper la prochaine di
 Cerbère Express reprend les indicateurs de Cerbère et la trajectoire de trésorerie de la même révision. Les comparaisons historiques utilisent les agrégats vérifiés des modules responsables. Ne jamais additionner des instantanés cumulés. Respecter les règles de santé nette, de charges fixes, de dépenses non classées et de Pluxee. Exclure les prévisions du réalisé et les virements internes des recettes et dépenses. Ne pas déduire deux fois les cartes engagées.
 
 Vérifier la fraîcheur des imports et la concordance des totaux au centime. Si les données principales divergent, suspendre le bilan et signaler le contrôle nécessaire. Une donnée complémentaire incertaine est omise ou indiquée comme telle, jamais remplacée par zéro. Le billet commun ne contient que des agrégats partageables. Les destinataires, autorisations d’envoi, durées et délais de surveillance relèvent des automatisations explicitement configurées. La présente règle ne les étend pas.
+
+## 24. Filtre obligatoire avant toute réponse Cerbère (2026-12-29)
+
+Cette règle complète les articles 5, 6 et 23. Elle s’applique au billet, aux réponses par mail et au chat, en français et en chinois. Avant de rédiger, identifier pour chaque question ou rubrique la décision recherchée, le périmètre, la période et la source compétente. Le canal ne détermine jamais le calcul.
+
+### Quelle question est posée ?
+
+- **Pilotage — Cerbère.** « Combien reste-t-il pour les courses ? » Reprendre le reste du poste sur le cycle concerné, avec son allocation et sa consommation. Un reste négatif est un dépassement. Pour le rythme quotidien, appliquer l’article 23. Une enveloppe disponible ne garantit pas la trésorerie.
+- **Trésorerie — BudgetSoft.** « À combien serai-je en fin de mois ? » Donner le solde prévisionnel du compte joint à la fin du mois civil demandé. La fin de cycle est une autre échéance. Pour le découvert, consulter aussi le point bas daté. Le moteur BudgetSoft établit d’abord la trajectoire. Les annonces bancaires la précisent à titre provisoire, puis les écritures rapprochées confirment, modifient ou invalident les prévisions correspondantes. Ne jamais cumuler une prévision et sa réalisation ni reconstruire une trajectoire en soustrayant les seules cartes du solde courant.
+- **Décision mixte — les deux.** « Peut-on consacrer 300 € à cet achat ? » Confronter l’effet sur le poste et l’enveloppe globale à l’effet sur le solde et le point bas jusqu’au débit et à la prochaine recette fiable. Présenter les deux résultats séparément, préciser les hypothèses et signaler la contrainte. Sans les deux contrôles, ne pas conclure que l’achat est soutenable.
+
+### Contrôle avant restitution
+
+Une carte différée est une seule opération. Vérifier la date d’achat, le cycle d’application et les molettes selon les articles 5 et 6. Une carte appliquée à M+1 ne consomme le budget de M que pour une catégorie pilotée en M. En trésorerie, retenir une seule sortie à la date de débit prévue puis constatée. Ne jamais additionner le détail des achats et leur règlement global pour le même périmètre.
+
+Vérifier la date, la révision commune, le rapprochement et les droits de partage. Signaler les données de secours. Si la question est ambiguë, distinguer les deux lectures ou demander la précision qui change la réponse. Si la source nécessaire manque, nommer l’indicateur indisponible et limiter la réponse à ce qui est vérifié. Maintenir les critères de suspension de l’article 23.
