@@ -150,6 +150,34 @@ function serialiserEtatGlobalBudgetSoft20260906_(v){if(v instanceof Date)return 
 function encoderEtatGlobalBudgetSoft20260906_(texte){return Utilities.base64EncodeWebSafe(Utilities.gzip(Utilities.newBlob(String(texte||''),'application/json','budgetsoft-global.json')).getBytes());}
 function decoderEtatGlobalBudgetSoft20260906_(texte){return Utilities.ungzip(Utilities.newBlob(Utilities.base64DecodeWebSafe(String(texte||'')),'application/gzip','budgetsoft-global.json.gz')).getDataAsString('UTF-8');}
 
+// Expose uniquement les clôtures de la projection canonique, sans détail des écritures.
+function cloturesCerbereTelegram20261229_(etat,jour){
+  try{
+    const p=etat.modules.projectionEtendue,c=etat.modules.dashboard.courtTerme;
+    if(!p||p.ok===false||!Array.isArray(p.lignes)||c.dateReference!==jour)return '';
+    const iso=x=>isoDashboardSynthese20260907_(dateDashboardSynthese20260907_(x));
+    const cents=x=>{if(!Number.isFinite(x))throw Error('Montant absent');return Math.round(x*100);};
+    const fin=iso(p.dateCible), flux=new Map();
+    if(iso(p.dateReference)!==jour||fin<c.fin||!Number.isFinite(Date.parse(fin))||Date.parse(fin)-Date.parse(jour)>100*86400000)return '';
+    let solde=cents(p.soldeReel);
+    if(solde!==cents(c.soldeBancaire))return '';
+    for(const l of p.lignes){
+      const date=iso(l.date);
+      if(!date||date<=jour||date>fin)return '';
+      flux.set(date,(flux.get(date)||0)+cents(l.montantSigne));
+    }
+    const points=[];
+    for(let t=Date.parse(jour);t<=Date.parse(fin);t+=86400000){
+      const date=new Date(t).toISOString().slice(0,10);
+      solde+=flux.get(date)||0;
+      if(date===c.fin&&solde!==cents(c.soldeFinCycle))return '';
+      points.push([date,solde]);
+    }
+    if(!points.length||solde!==cents(p.soldePrevisionnel))return '';
+    return JSON.stringify({rev:etat.revisionBudgetSoft,unite:'centimes',points});
+  }catch(e){return '';}
+}
+
 function archiverEtatBudgetSoftSiNecessaire20260906_(etat,origine){
   if(!etat||!etat.revisionBudgetSoft||etat.ok!==true)return;
   const ss=SpreadsheetApp.getActiveSpreadsheet();let sh=ss.getSheetByName(BUDGETSOFT_HISTORY_SHEET);
@@ -167,13 +195,23 @@ function archiverEtatBudgetSoftSiNecessaire20260906_(etat,origine){
   }):tc;
   const net=estimation&&estimation.ok?estimation.patrimoineNetEstime:pat.patrimoineNet;
   const compact={transversales:t,estimation:estimation&&estimation.ok?{...totaux,patrimoineNet:net}:null,cycle:m.cerbereExpress&&m.cerbereExpress.cycle||null,patrimoine:{net:pat.patrimoineNet},dashboard:{courtTerme:dash.courtTerme||null}};
-  sh.appendRow([
+  const ligne=[
     aujourd,etat.revisionBudgetSoft,String(origine||''),etat.versionDoctrine||'',Number.isFinite(Number(tt.soldeReel))?Number(tt.soldeReel):'',Number.isFinite(Number(tt.soldePrevisionnel))?Number(tt.soldePrevisionnel):'',
     Number.isFinite(Number(tcer.cbDejaEngagee))?Number(tcer.cbDejaEngagee):'',Number.isFinite(Number(tcer.p1))?Number(tcer.p1):'',Number.isFinite(Number(tcer.restePilotable))?Number(tcer.restePilotable):'',
     Number.isFinite(Number(totaux.capitalAmortissable))?Number(totaux.capitalAmortissable):'',Number.isFinite(Number(totaux.encoursRevolving))?Number(totaux.encoursRevolving):'',Number.isFinite(Number(totaux.dettesHorsCredit))?Number(totaux.dettesHorsCredit):'',
     Number.isFinite(Number(net))?Number(net):'',Number.isFinite(Number(dash.courtTerme&&dash.courtTerme.revenusConstates))?Number(dash.courtTerme.revenusConstates):'',Number.isFinite(Number(dash.courtTerme&&dash.courtTerme.depensesConstatees))?Number(dash.courtTerme.depensesConstatees):'',
     pluxee,(etat.erreurs||[]).length,JSON.stringify(compact)
-  ]);
+  ];
+  // S est facultative. Une colonne déjà affectée à un autre usage reste intacte.
+  try{
+    const titre='cerbere_clotures_centimes_v1';
+    if(sh.getMaxColumns()>=19){
+      const h=sh.getRange(1,19);
+      if(h.isBlank()&&sh.getRange(1,19,sh.getLastRow(),1).isBlank())h.setValue(titre);
+      if(h.getValue()===titre)ligne.push(cloturesCerbereTelegram20261229_(etat,aujourd));
+    }
+  }catch(e){console.warn('Export Cerbère indisponible');}
+  sh.appendRow(ligne);
 }
 
 function installerActualisationGlobaleBudgetSoft20260906(){
