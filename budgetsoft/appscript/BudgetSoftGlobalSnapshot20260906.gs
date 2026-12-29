@@ -211,6 +211,9 @@ function archiverEtatBudgetSoftSiNecessaire20260906_(etat,origine){
       if(h.getValue()===titre)ligne.push(cloturesCerbereTelegram20261229_(etat,aujourd));
     }
   }catch(e){console.warn('Export Cerbère indisponible');}
+  try{
+    if(ligne.length===19&&colonneCartesTelegram20261229_(sh))ligne.push(cartesTelegram20261229_(etat,aujourd));
+  }catch(e){console.warn('Cartes Telegram indisponibles');}
   sh.appendRow(ligne);
 }
 
@@ -233,4 +236,56 @@ function auditerSnapshotGlobalLegacyBudgetSoft20260906_(){
     projectionEtendue:m.projectionEtendue?{soldeReel:m.projectionEtendue.soldeReel,soldePrevisionnel:m.projectionEtendue.soldePrevisionnel,dateCible:m.projectionEtendue.dateCible}:null,
     cerbereExpress:m.cerbereExpress?{contexte:m.cerbereExpress.contexte,pilotable:m.cerbereExpress.pilotable}:null,
     patrimoine:m.patrimoine?{patrimoineNet:m.patrimoine.patrimoineNet,totalDettes:m.patrimoine.totalDettes}:null};
+}
+
+// Projection de lecture seule des indicateurs de la révision courante.
+// Aucun identifiant, texte libre de mouvement, référence de contrat ou commentaire.
+function cartesTelegram20261229_(e,jour){
+  const m=e.modules,c=m.dashboard.courtTerme, cr=m.credits||{}, est=m.situationPatrimonialeEstimee||{};
+  if(!e.ok||!e.revisionBudgetSoft||jour!==c.dateReference||(e.erreurs||[]).length)return '';
+  const pick=(o,names)=>{
+    const out={};
+    for(const k of names.split(' ')){
+      const v=o&&o[k];
+      if(Number.isFinite(v)||typeof v==='boolean')out[k]=typeof v==='number'?Math.round(v*10000)/10000:v;
+      else if(typeof v==='string'&&/^\d{4}-\d\d-\d\d(?:T.*)?$/.test(v))out[k]=v.length===10?v:Utilities.formatDate(new Date(v),'Europe/Paris','yyyy-MM-dd');
+    }
+    return out;
+  };
+  const arr=x=>Array.isArray(x)?x:[];
+  const title=x=>String(x||'').replace(/\d{5,}/g,'…').replace(/[\r\n]/g,' ').slice(0,65);
+  const loans=arr(cr.lignes).map(l=>{
+    const row=pick(l,'capital_restant mensualite date_fin plafond_credit disponible_credit taux_nominal assurance_mensuelle date_reference_documentaire date_dernier_paiement_confirme');
+    const sim=arr(est.credits).find(x=>x.id&&x.id===l.id);
+    if(est.ok!==false&&String(est.dateReference).slice(0,10)===jour&&sim&&sim.estimationDisponible===true&&Number.isFinite(sim.capitalEstime)&&Math.round(sim.capitalReference*100)===Math.round(l.capital_restant*100))row.capitalEstime=sim.capitalEstime;
+    return Object.assign({nom:title(l.nom),renouvelable:l.type_credit==='revolving'},row);
+  });
+  const a=m.analyses?.variantes?.[12]||m.analyses?.variantes?.[6]||{}, plan=m.cerbere?.plan||{};
+  const fixes={};
+  for(const x of arr(c.detailsCartes?.chargesFixes)){
+    const k=title(x.categorie)||'Divers';
+    if(Number.isFinite(x.montant))fixes[k]=Math.round(((Object.hasOwnProperty.call(fixes,k)?fixes[k]:0)+x.montant)*100)/100;
+  }
+  const modules={
+    credits:{...pick(cr,'capitalCredits dettesHorsCredit endettementTotal mensualitesCredits mensualitesDettes capitalAmortissable capitalRenouvelable disponibleRenouvelable'),...pick(est,'capitalCreditsEstime endettementTotalEstime'),prets:loans},
+    patrimoine:{...pick(m.patrimoine,'totalActifsPatrimoniaux totalLivrets totalPlacements totalFinancier totalActifs totalDettes patrimoineNet'),...pick(est,'patrimoineNetEstime'),actifs:arr(m.patrimoine?.actifs).map(x=>({nom:title(x.nom),...pick(x,'valeur date_valeur')}))},
+    comptes:pick(m.comptes?.synthese,'disponible epargne placements pluxee'),
+    pluxee:{...pick(m.pluxee,'solde dateReference netMouvements nombreOperations'),categories:Object.fromEntries(Object.entries(m.pluxee?.depensesParCategorie||{}).filter(([k,v])=>Number.isFinite(v)).map(([k,v])=>[title(k),v]))},
+    budget:{periode:typeof m.budget?.periode==='string'?title(m.budget.periode):pick(m.budget?.periode,'debut fin'),...pick(m.budget?.totaux,'depensesPrevues depensesReelles revenusPrevus revenusReels'),postes:arr(m.budget?.postes).map(x=>({poste:title(x.poste),...pick(x,'prevu reel ecart')}))},
+    analyses:arr(a.periodes).map(x=>pick(x,'debut fin constateJusquAu periodeComplete revenus depenses solde tauxEpargne tresorerie')),
+    conseiller:{...pick(m.conseiller,'score'),...pick(m.conseiller?.indicateurs,'revenusMoyens depensesMoyennes epargneMoyenne tauxEndettement poidsChargesFixes'),categories:arr(m.conseiller?.categories).map(x=>({nom:title(x.nom),...pick(x,'montant part')}))},
+    plan:{objectifs:arr(plan.objectifs).map(x=>({nom:title(x.nom),statut:title(x.statut),...pick(x,'montant_cible date_cible')})),actions:arr(plan.actions_valides).map(x=>({type:title(x.type),...pick(x,'date_prevue date_effet impact_montant')}))},
+    charges:{...pick(m.cerbere?.cf0,'nombreActives totalCourant totalPondereCourant'),...pick(c,'chargesFixesReference chargesFixesReevaluees'),echeancesCycleParCategorie:fixes},
+    engagements:pick(m.engagementsBancaires?.resultat,'prelevements nombrePrelevements cbDifferees nombreCb chargesFixesRestantes nombreChargesFixesRestantes chargesFixesCouvertes'),
+    cycle:pick(c,'debut fin revenusConstates revenusAttendus depensesConstatees depensesAttendues ep epConsomme epDisponible pilotableParJour pSoutenable pDisponible cbFinMoisCivil soldeMiCycle soldeFinCycle'),
+    suivant:pick(m.dashboard.cycleSuivant,'debut fin soldeJ1 soldeMiCycle soldeFinCycle revenusPrevisionnels depensesPrevisionnelles epPrevisionnel p2Previsionnel')
+  };
+  const raw=JSON.stringify({rev:e.revisionBudgetSoft,jour,modules});
+  return raw.length<49000?raw:'';
+}
+function colonneCartesTelegram20261229_(sh){
+  if(sh.getMaxColumns()<20)return false;
+  const h=sh.getRange(1,20), titre='cerbere_cartes_v1';
+  if(h.isBlank()&&sh.getRange(1,20,sh.getLastRow(),1).isBlank())h.setValue(titre);
+  return h.getValue()===titre;
 }
