@@ -403,3 +403,14 @@ Cette règle complète les articles 5, 6 et 23. Elle s’applique au billet, aux
 Une carte différée est une seule opération. Vérifier la date d’achat, le cycle d’application et les molettes selon les articles 5 et 6. Une carte appliquée à M+1 ne consomme le budget de M que pour une catégorie pilotée en M. En trésorerie, retenir une seule sortie à la date de débit prévue puis constatée. Ne jamais additionner le détail des achats et leur règlement global pour le même périmètre.
 
 Vérifier la date, la révision commune, le rapprochement et les droits de partage. Signaler les données de secours. Si la question est ambiguë, distinguer les deux lectures ou demander la précision qui change la réponse. Si la source nécessaire manque, nommer l’indicateur indisponible et limiter la réponse à ce qui est vérifié. Maintenir les critères de suspension de l’article 23.
+
+## 25. Vocabulaire de référence de Cerbère — le solde (2026-12-30)
+
+Règle validée par Patrick, applicable à l’assistant, au bulletin Cerbère Express et au bot Telegram `@CerbereBudgetSoftBot`, en français comme en chinois.
+
+- **Solde** (余额), lorsque le terme n'est pas qualifié, désigne exclusivement le solde instantané du compte joint communiqué par Hello Bank (XPCD, `Hello_Soldes!B3:C3` pour la date et le montant). Afficher sa date et signaler toute donnée ancienne. « Quel est notre solde ? » appelle ce montant ; ce n’est ni le solde du livret ni le reste du budget.
+- Le **solde comptable** (CLBD) est une donnée technique conservée dans BudgetSoft pour les contrôles et les rapprochements. Il n’est pas utilisé comme synonyme de solde dans les échanges courants avec le couple, sauf demande explicite de diagnostic.
+- Le **solde prévu au [date]** (预计余额) reste une clôture de la trajectoire canonique calculée par BudgetSoft pour cette date, distincte du solde courant ; le **budget restant** (剩余预算) et l’**épargne** (储蓄) sont également distincts.
+- Les mouvements en cours déjà intégrés au solde instantané ne doivent jamais être déduits une seconde fois. Une projection réconciliée en centimes et provenant de la même révision est nécessaire : ne pas substituer simplement le solde instantané à la base d'une trajectoire comptable si des flux risquent d’être omis ou comptés deux fois. En cas d’écart non résolu ou de données périmées, signaler la limite et appliquer les contrôles de publication de l’article 23.
+
+La terminologie simplifiée ne change ni les écritures bancaires, ni les rapprochements, ni la propriété canonique des calculs de BudgetSoft. Les valeurs techniques restent accessibles dans le site BudgetSoft.
