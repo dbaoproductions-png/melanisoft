@@ -1,4 +1,4 @@
-const BUDGETSOFT_REVENUE_ARREARS_20260908_VERSION='2026-09-28.2';
+const BUDGETSOFT_REVENUE_ARREARS_20260908_VERSION='2026-12-31.1';
 
 /**
  * Une recette structurelle échue mais non encaissée reste due dans la trajectoire
@@ -86,9 +86,14 @@ function revenusCanoniquesTresorerie20260831_(ops,lignesExistantes,reference,cib
 
   function operationsCategorieMois_(cat,annee,mois){
     const cle=norm(cat),aliases=aliasesRevenuCanonBudgetSoft20260908_(cat);
+    // Les cibles du 5 couvrent le cycle du 28 au 27, y compris au changement d'année.
+    const parCycle=cle==='cours'||cle==='concerts';
+    const debut=new Date(annee,mois-(parCycle?1:0),parCycle?28:1);
+    const finExclusive=new Date(annee,mois+(parCycle?0:1),parCycle?28:1);
     return (ops||[]).filter(o=>{
       const d=dateOpTresorerie_(o),s=montantSigneOperationRevenuBudgetSoft20260908_(o);
-      if(!d||d.getFullYear()!==annee||d.getMonth()!==mois||!(s>0))return false;
+      if(!(d>=debut&&d<finExclusive)||!(s>0))return false;
+      if(parCycle)return norm(o.categorie)===cle;
       const catOp=norm(o&&o.categorie||''),texte=texteOperationRevenuBudgetSoft20260908_(o);
       return (catOp&&catOp===cle)||aliases.some(a=>a&&texte.includes(a));
     });
